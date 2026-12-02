@@ -204,6 +204,18 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
     if (cells[i].right) n = 1
     return n
   }
+  // room for an alternate chord: up to the next alternate chord, ending bracket or bar line
+  const altSpanOf = (i: number) => {
+    let n = 1
+    if (cells[i].right) return n
+    for (let j = i + 1; j < cells.length && j % CELLS_PER_ROW !== 0; j++) {
+      const c = cells[j]
+      if (c.alt || c.ending || c.left) break
+      n++
+      if (c.right) break
+    }
+    return n
+  }
 
   const tr = (c: Chord) => transposeChord(c, transpose, sharps)
 
@@ -213,15 +225,24 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
   useLayoutEffect(() => {
     const fit = () => {
       // clear, then measure everything, then apply, so layout is computed once
-      const items = [...(grid.current?.querySelectorAll<HTMLElement>('.cell[data-span]') ?? [])].flatMap((cell) => {
+      const root = grid.current
+      if (!root) return
+      const items: { cell: HTMLElement; el: HTMLElement; span: number; left: () => number }[] = []
+      root.querySelectorAll<HTMLElement>('.cell[data-span]').forEach((cell) => {
         const el = cell.querySelector<HTMLElement>(':scope > .chord, :scope > .nc')
-        if (el) el.style.transform = ''
-        return el ? [{ cell, el }] : []
+        if (el) items.push({ cell, el, span: Number(cell.dataset.span) * 0.96 - Number(cell.dataset.bar ?? 0), left: () => el.offsetLeft })
       })
-      const scales = items.map(({ cell, el }) => ((Number(cell.dataset.span) * 0.96 - Number(cell.dataset.bar ?? 0)) * cell.offsetWidth - el.offsetLeft) / el.offsetWidth)
+      root.querySelectorAll<HTMLElement>('.cell[data-altspan]').forEach((cell) => {
+        const box = cell.querySelector<HTMLElement>(':scope > .alt')
+        const el = box?.querySelector<HTMLElement>(':scope > .chord')
+        if (box && el) items.push({ cell, el, span: Number(cell.dataset.altspan) * 0.92, left: () => box.offsetLeft })
+      })
+      for (const { el } of items) el.style.transform = ''
+      const scales = items.map(({ cell, el, span, left }) => (span * cell.offsetWidth - left()) / el.offsetWidth)
       items.forEach(({ el }, n) => {
         const s = scales[n]
-        if (s < 1) el.style.transform = `scale(${Math.max(0.2, s)}, ${Math.max(0.62, Math.min(1, Math.sqrt(s) * 1.05))})`
+        // below about half width a chord stops being readable, so it may run over a little instead
+        if (s < 1) el.style.transform = `scale(${Math.max(0.45, s)}, ${Math.max(0.62, Math.min(1, Math.sqrt(s) * 1.05))})`
       })
     }
     fit()
@@ -260,6 +281,7 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
                   <div
                     key={k}
                     data-span={c.chord || c.sym === 'n' ? spanOf(i) : undefined}
+                    data-altspan={showAlt && c.alt ? altSpanOf(i) : undefined}
                     data-bar={c.chord || c.sym === 'n' ? BAR_ROOM[cells[i + spanOf(i) - 1]?.right ?? ''] : undefined}
                     className={`cell${k === 0 ? ' first' : ''}${active ? ' active' : ''}${inMeasure ? ' in-measure' : ''}${small ? ' small' : ''}`}
                     onClick={onCellTap ? () => onCellTap(i) : undefined}

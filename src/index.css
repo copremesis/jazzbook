@@ -762,7 +762,7 @@ svg.bar.repeat-close {
 .cell:not(.first):has(.time):has(.double-open) :is(.chord, .sym.nc, .sym.slash) {
   left: calc(var(--cell) * 0.74);
 }
-.cell:has(.repeat-open) .chord {
+.cell:has(.repeat-open) :is(.chord, .sym.nc, .sym.slash) {
   left: calc(var(--cell) * 0.22);
 }
 .cell:not(.first):has(.time):has(.repeat-open) .time {
