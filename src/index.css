@@ -569,7 +569,7 @@ svg {
   align-items: baseline;
   z-index: 1;
 }
-.cell.small .chord {
+.cell.small > .chord {
   font-size: calc(var(--cell) * 1.02);
 }
 .chord .root {
@@ -733,13 +733,13 @@ svg.bar.repeat-close {
 }
 /* at the start of a row the time signature sits in the left margin */
 .time.wide {
-  font-size: calc(var(--cell) * 0.66);
+  font-size: calc(var(--cell) * 0.6);
 }
 .cell.first .time {
   left: calc(var(--cell) * -0.6);
 }
 .cell.first .time.wide {
-  left: calc(var(--cell) * -0.72);
+  left: calc(var(--cell) * -0.64);
 }
 /* mid-row time changes sit inside the bar, a little smaller */
 .cell:not(.first) .time {
@@ -770,6 +770,16 @@ svg.bar.repeat-close {
 }
 .cell:not(.first):has(.time):has(.repeat-open) .chord {
   left: calc(var(--cell) * 0.85);
+}
+/* a one-cell chord after a mid-row time change: smaller time, chord closer */
+.cell:not(.first)[data-span='1'] .time {
+  font-size: calc(var(--cell) * 0.6);
+}
+.cell:not(.first)[data-span='1']:has(.time) .chord {
+  left: calc(var(--cell) * 0.44);
+}
+.cell:not(.first)[data-span='1']:has(.time):is(:has(.double-open), :has(.repeat-open)) .chord {
+  left: calc(var(--cell) * 0.6);
 }
 /* the reference shows no key on screen; keep it on printouts */
 .chart-key {
