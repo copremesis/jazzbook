@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { CELLS_PER_ROW, parseMusic, type Cell } from '../lib/chart'
 import { chordParts, transposeChord, transposeKey, useSharps, type Chord } from '../lib/chords'
 import type { Song } from '../lib/ireal'
@@ -12,6 +12,11 @@ interface Props {
   activeCell: number | null
   activeMeasure: [number, number] | null // cell range
   onCellTap?: (cell: number) => void
+  /** cells [start, end) of the selected (looped) measures */
+  selection?: [number, number] | null
+  /** drag across cells to select measures; `done` is set when the finger or mouse lifts */
+  onSelect?: (fromCell: number, toCell: number, done: boolean) => void
+  onClearSelection?: () => void
   styleLabel?: string
   compact?: boolean
 }
@@ -162,7 +167,7 @@ const BAR_ROOM: Record<string, number> = { '}': 0.34, Z: 0.24, ']': 0.2 }
 
 const SECTION_LABEL: Record<string, string> = { i: 'In', v: 'V' }
 
-export function ChartView({ song, transpose, notation, showAlt, activeCell, activeMeasure, onCellTap, styleLabel, compact }: Props) {
+export function ChartView({ song, transpose, notation, showAlt, activeCell, activeMeasure, onCellTap, selection, onSelect, onClearSelection, styleLabel, compact }: Props) {
   const cells = useMemo(() => parseMusic(song.music), [song.music])
   const key = transposeKey(song.key || 'C', transpose)
   const sharps = useSharps(key)
@@ -253,6 +258,96 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
     }
   }, [cells, transpose, notation, showAlt])
 
+  // selecting measures: drag with a mouse, or touch and hold then drag on a phone or tablet
+  const drag = useRef<{ start: number; last: number; x: number; y: number; selecting: boolean; timer: number; noTap: boolean } | null>(null)
+  // a finger that stops a scrolling chart is not a tap on a bar
+  const lastScroll = useRef(0)
+  useEffect(() => {
+    const h = () => {
+      lastScroll.current = performance.now()
+    }
+    document.addEventListener('scroll', h, { capture: true, passive: true })
+    return () => document.removeEventListener('scroll', h, { capture: true })
+  }, [])
+  const cb = useRef({ onSelect, onCellTap, onClearSelection, selection })
+  cb.current = { onSelect, onCellTap, onClearSelection, selection }
+  const cellAt = (x: number, y: number) => {
+    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('.cell[data-i]')
+    return el && grid.current?.contains(el) ? Number(el.dataset.i) : null
+  }
+  useEffect(() => {
+    const root = grid.current
+    if (!root || !onSelect) return
+    // while selecting on a touch screen, the finger must not scroll the chart
+    const block = (e: TouchEvent) => {
+      if (drag.current?.selecting) e.preventDefault()
+    }
+    const menu = (e: Event) => {
+      if (drag.current) e.preventDefault()
+    }
+    root.addEventListener('touchmove', block, { passive: false })
+    root.addEventListener('contextmenu', menu)
+    return () => {
+      root.removeEventListener('touchmove', block)
+      root.removeEventListener('contextmenu', menu)
+    }
+  }, [!!onSelect])
+  useEffect(() => () => clearTimeout(drag.current?.timer), [])
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (!onSelect && !onCellTap) return
+    // one pointer at a time: a second finger (pinch) leaves the first gesture alone
+    if (e.button !== 0 || !e.isPrimary || drag.current) return
+    const i = cellAt(e.clientX, e.clientY)
+    if (i === null) return
+    const d = { start: i, last: i, x: e.clientX, y: e.clientY, selecting: false, timer: 0, noTap: performance.now() - lastScroll.current < 150 }
+    drag.current = d
+    if (e.pointerType !== 'mouse' && onSelect)
+      d.timer = window.setTimeout(() => {
+        if (drag.current !== d) return
+        d.selecting = true
+        navigator.vibrate?.(8)
+        cb.current.onSelect?.(d.start, d.start, false)
+      }, 380)
+    const pid = e.pointerId
+    const move = (ev: PointerEvent) => {
+      if (drag.current !== d || ev.pointerId !== pid) return
+      if (!d.selecting) {
+        if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 6) return
+        clearTimeout(d.timer)
+        // a moving finger before the hold is a scroll, a moving mouse is a selection
+        if (ev.pointerType !== 'mouse' || !cb.current.onSelect) return finish()
+        d.selecting = true
+        cb.current.onSelect?.(d.start, d.start, false)
+      }
+      const c = cellAt(ev.clientX, ev.clientY)
+      if (c !== null && c !== d.last) {
+        d.last = c
+        cb.current.onSelect?.(d.start, c, false)
+      }
+    }
+    const up = (ev: PointerEvent) => {
+      if (drag.current !== d || ev.pointerId !== pid) return
+      clearTimeout(d.timer)
+      if (d.selecting) cb.current.onSelect?.(d.start, d.last, true)
+      else if (ev.type === 'pointerup' && !d.noTap) {
+        if (cb.current.selection) cb.current.onClearSelection?.()
+        else cb.current.onCellTap?.(d.start)
+      }
+      finish()
+    }
+    const finish = () => {
+      clearTimeout(d.timer)
+      if (drag.current === d) drag.current = null
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+
   return (
     <div className={`chart${compact ? ' compact' : ''}`}>
       <header className="chart-head">
@@ -261,7 +356,7 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
         <div className="chart-composer">{song.composer}</div>
         <div className="chart-key">Key of {key.replace('-', 'm').replace('b', '♭').replace('#', '♯')}</div>
       </header>
-      <div className="grid" ref={grid}>
+      <div className={`grid${onSelect ? ' selectable' : ''}`} ref={grid} onPointerDown={onPointerDown}>
         {rows.map((row, r) => {
           const spacer = row.reduce((a, c) => Math.max(a, c.spacer ?? 0), 0)
           return (
@@ -270,6 +365,7 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
                 const i = r * CELLS_PER_ROW + k
                 const active = activeCell === i
                 const inMeasure = activeMeasure && i >= activeMeasure[0] && i < activeMeasure[1]
+                const sel = selection && i >= selection[0] && i < selection[1]
                 const small = c.small
                 let chordEl = null
                 if (c.chord) {
@@ -283,8 +379,8 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
                     data-span={c.chord || c.sym === 'n' ? spanOf(i) : undefined}
                     data-altspan={showAlt && c.alt ? altSpanOf(i) : undefined}
                     data-bar={c.chord || c.sym === 'n' ? BAR_ROOM[cells[i + spanOf(i) - 1]?.right ?? ''] : undefined}
-                    className={`cell${k === 0 ? ' first' : ''}${active ? ' active' : ''}${inMeasure ? ' in-measure' : ''}${small ? ' small' : ''}`}
-                    onClick={onCellTap ? () => onCellTap(i) : undefined}
+                    data-i={i}
+                    className={`cell${k === 0 ? ' first' : ''}${active ? ' active' : ''}${inMeasure ? ' in-measure' : ''}${sel ? ' sel' : ''}${small ? ' small' : ''}`}
                   >
                     {c.left && <Bar kind={c.left} side="left" />}
                     {c.right && <Bar kind={c.right} side="right" />}

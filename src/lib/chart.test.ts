@@ -97,3 +97,62 @@ describe('chords', () => {
     expect(useSharps('E')).toBe(true)
   })
 })
+
+describe('loop playback', () => {
+  const play = async () => (await import('../audio/engine')) as typeof import('../audio/engine')
+  test('a selected range plays only those bars, in order, pass after pass', async () => {
+    const { buildPerformance, DEFAULT_SETTINGS } = await play()
+    const perf = buildPerformance(byTitle("Ain't She Sweet"), { ...DEFAULT_SETTINGS, countIn: 'off', loop: [4, 6] })
+    const seq = perf.visuals.filter((v) => v.beat === 0).map((v) => v.measure)
+    expect(seq.slice(0, 6)).toEqual([4, 5, 6, 4, 5, 6])
+    expect(new Set(seq)).toEqual(new Set([4, 5, 6]))
+  })
+  test('a loop is built a couple of minutes at a time and the next block carries on the pass count', async () => {
+    const { buildPerformance, DEFAULT_SETTINGS } = await play()
+    const song = byTitle("Ain't She Sweet")
+    const s = { ...DEFAULT_SETTINGS, countIn: 'off' as const, loop: [0, 1] as [number, number] }
+    const a = buildPerformance(song, s)
+    expect(a.end).toBeGreaterThan(110)
+    expect(a.end).toBeLessThan(200)
+    expect(a.nextPass).toBe(Math.max(...a.visuals.map((v) => v.chorus)) + 1)
+    const b = buildPerformance(song, s, 0, a.nextPass)
+    expect(b.visuals[0].chorus).toBe(a.nextPass!)
+    expect(b.visuals[0].measure).toBe(0)
+    // the form and exports are not loops
+    expect(buildPerformance(song, { ...s, loop: null }).nextPass).toBeUndefined()
+  })
+  test('a loop starting on a held bar plays the chord written before it', async () => {
+    const { buildPerformance, DEFAULT_SETTINGS } = await play()
+    // a bar that only continues the chord before it, as written in the library
+    const song = byTitle('All Of A Sudden My Heart Sings')
+    const ms = measuresOf(song.music)
+    const i = ms.findIndex((m, k) => k > 0 && !m.chords.length && !m.repeatSym && !ms[k - 1].repeatSym)
+    expect(i).toBeGreaterThan(0)
+    const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', loop: [i, i + 1], instruments: { chords: '', pad: 'off', bass: '', drums: 'off' } })
+    expect(perf.events.filter((e) => e.kind === 'note' && e.time < 0.2).length).toBeGreaterThan(0)
+  })
+  test('practice tempo tops out on a long loop', async () => {
+    const { buildPerformance, DEFAULT_SETTINGS, MAX_PRACTICE_TEMPO } = await play()
+    const perf = buildPerformance(byTitle("Ain't She Sweet"), { ...DEFAULT_SETTINGS, countIn: 'off', practiceTempo: 5, loop: [0, 1] }, 0, 400)
+    expect(Math.max(...perf.visuals.map((v) => v.tempo))).toBe(MAX_PRACTICE_TEMPO)
+  })
+  test('a short loop does not crash or fill on every pass', async () => {
+    const { buildPerformance, DEFAULT_SETTINGS } = await play()
+    const perf = buildPerformance(byTitle("Ain't She Sweet"), { ...DEFAULT_SETTINGS, countIn: 'off', loop: [0, 1] })
+    const passes = perf.visuals.filter((v) => v.beat === 0 && v.measure === 0).length
+    const crashes = perf.events.filter((e) => e.kind === 'drum' && e.drum === 'crash').length
+    expect(passes).toBeGreaterThan(30)
+    expect(crashes).toBeLessThanOrEqual(1)
+  })
+  test('later loop blocks and restarts do not crash at their first bar', async () => {
+    const { buildPerformance, DEFAULT_SETTINGS } = await play()
+    const s = { ...DEFAULT_SETTINGS, countIn: 'off' as const, loop: [0, 1] as [number, number] }
+    const b = buildPerformance(byTitle("Ain't She Sweet"), s, 0, 40)
+    expect(b.events.filter((e) => e.kind === 'drum' && e.drum === 'crash').length).toBe(0)
+  })
+  test('resuming past the end of a loop block starts it again', async () => {
+    const { buildPerformance, DEFAULT_SETTINGS } = await play()
+    const perf = buildPerformance(byTitle("Ain't She Sweet"), { ...DEFAULT_SETTINGS, countIn: 'off', loop: [2, 3] }, 10_000_001)
+    expect(perf.visuals.find((v) => v.order >= 0)?.measure).toBe(3)
+  })
+})

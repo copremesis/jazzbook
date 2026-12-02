@@ -4,6 +4,7 @@ import { buildMeasures, parseMusic, playOrder, resolvedChords, type Measure } fr
 import { transposeChord, useSharps, transposeKey, type Chord } from '../lib/chords'
 import type { Song } from '../lib/ireal'
 import { playDrum, type ClickSound, type Drum } from './drums'
+import { KIT, kitFile } from './kit'
 import { generate, resetGenerators, styleFor, STYLES, type StyleDef, type Track } from './styles'
 
 export const INSTRUMENTS: Record<string, { name: string; lo: number; hi: number; release: number; tracks: Track[] }> = {
@@ -35,6 +36,8 @@ export interface PlaySettings {
   volumes: Record<Track, number>
   master: number
   reverb: number
+  /** selected measures (first, last) to play over and over instead of the form */
+  loop?: [number, number] | null
 }
 
 export const DEFAULT_SETTINGS: PlaySettings = {
@@ -62,6 +65,7 @@ type Ev =
   | { time: number; kind: 'drum'; drum: Drum; vel: number; click?: boolean }
 
 export interface Visual {
+  loop: boolean // playing a selected loop (each pass is a chorus)
   time: number
   order: number // index in play order (-1 = count-in)
   measure: number
@@ -76,6 +80,8 @@ export interface Performance {
   events: Ev[]
   visuals: Visual[]
   duration: number
+  end: number // where the next block of a loop starts (duration adds the release tail)
+  nextPass?: number // loops are built a block at a time: the first pass of the next block
   measures: Measure[]
   style: StyleDef
 }
@@ -89,14 +95,23 @@ export function effectiveTempo(song: Song, s: PlaySettings): number {
   return s.tempo || song.bpm || resolveStyle(song, s).tempo
 }
 
-/** Build every event of a performance starting at play-order position `startAt`. */
-export function buildPerformance(song: Song, s: PlaySettings, startAt = 0): Performance {
+/**
+ * Build every event of a performance starting at play-order position `startAt`.
+ * A loop is built a couple of minutes at a time, starting at pass `firstPass`; the player
+ * appends the next block before this one runs out.
+ */
+export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, firstPass = 0): Performance {
   const style = resolveStyle(song, s)
   const measures = buildMeasures(parseMusic(song.music)).map((m) => ({ ...m, beats: m.beats * s.barLength }))
   // rescale chord positions for bar length
   for (const m of measures) m.chords = m.chords.map((c) => ({ ...c, beat: c.beat * s.barLength, beats: c.beats * s.barLength }))
-  const order = playOrder(measures, Math.max(1, s.repeats))
   const baseTempo = effectiveTempo(song, s)
+  const order = s.loop ? loopOrder(measures, s.loop, practiceTempoAt(baseTempo, s.practiceTempo, firstPass), firstPass) : playOrder(measures, Math.max(1, s.repeats))
+  // a short loop is one phrase played over and over: no crash or fill at every turn
+  const loopLen = s.loop ? Math.abs(s.loop[1] - s.loop[0]) + 1 : 0
+  const phrased = !s.loop || loopLen >= 8
+  // resuming a loop (after a tempo change) past this block starts it again
+  if (s.loop && startAt >= order.length && loopLen) startAt %= loopLen
   const events: Ev[] = []
   const visuals: Visual[] = []
   const inst = (t: Track) => {
@@ -114,19 +129,22 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0): Perf
   const firstM = measures[order[startAt]?.measure ?? 0]
   const beatsPerBar = firstM ? Math.max(2, Math.round(firstM.beats)) : 4
   const ciBars = s.countIn === 'off' ? 0 : s.countIn === '2' ? 2 : s.countIn === '1' ? 1 : baseTempo >= 180 ? 2 : 1
-  const startTempo = baseTempo + s.practiceTempo * (order[startAt]?.chorus ?? 0)
+  const startTempo = practiceTempoAt(baseTempo, s.practiceTempo, order[startAt]?.chorus ?? 0)
   const spbStart = 60 / startTempo
   for (let b = 0; b < ciBars * beatsPerBar; b++) {
     const accent = b % beatsPerBar === 0
     events.push({ time, kind: 'drum', drum: accent ? s.click1 : s.click2, vel: s.countInVolume, click: true })
-    visuals.push({ time, order: -1, measure: -1, cell: null, chorus: 0, transpose: s.transpose, tempo: startTempo, beat: b })
+    visuals.push({ time, order: -1, measure: -1, cell: null, chorus: 0, transpose: s.transpose, tempo: startTempo, beat: b, loop: !!s.loop })
     time += spbStart
   }
   let prevChorus = -1
+  let chorusStart = 0
   for (let k = startAt; k < order.length; k++) {
     const { measure: mi, chorus } = order[k]
+    // choruses are contiguous in the order, so only a mid-chorus start needs a search
+    if (chorus !== prevChorus) chorusStart = prevChorus === -1 ? order.findIndex((o) => o.chorus === chorus) : k
     const m = measures[mi]
-    const tempo = baseTempo + s.practiceTempo * chorus
+    const tempo = practiceTempoAt(baseTempo, s.practiceTempo, chorus)
     const spb = 60 / tempo
     const transpose = s.transpose + s.practiceTranspose * chorus
     const sharps = useSharps(transposeKey(song.key || 'C', transpose))
@@ -136,15 +154,17 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0): Perf
     let effective = chords
     const firstBeat = chords.length ? chords[0].beat : m.beats
     if (firstBeat > 0) {
-      for (let j = k - 1; j >= 0; j--) {
-        const pc = resolvedChords(measures, order[j].measure)
+      // the chord sounding before this bar: earlier in the form, or for a loop the bar written before it
+      for (let j = k - 1, w = mi - 1; s.loop ? w >= 0 : j >= 0; j--, w--) {
+        const pc = resolvedChords(measures, s.loop ? w : order[j].measure)
         if (pc.length) {
           effective = [{ chord: tr(pc[pc.length - 1].chord), beat: 0, beats: firstBeat, cell: -1 }, ...chords]
           break
         }
       }
     }
-    const nextIdx = order[k + 1]
+    // the last bar of a loop block leads back into the loop's first bar
+    const nextIdx = order[k + 1] ?? (s.loop ? { measure: Math.min(s.loop[0], s.loop[1]), chorus: chorus + 1 } : undefined)
     let next: Chord | null = null
     if (nextIdx) {
       const nc = resolvedChords(measures, nextIdx.measure)
@@ -157,9 +177,9 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0): Perf
         chords: effective,
         beats: m.beats,
         next,
-        barInPhrase: k - (order.findIndex((o) => o.chorus === chorus) || 0),
-        first: !!m.section || chorus !== prevChorus,
-        lastOfChorus: !order[k + 1] || order[k + 1].chorus !== chorus,
+        barInPhrase: k - chorusStart,
+        first: phrased ? !!m.section || chorus !== prevChorus : k === startAt && firstPass === 0,
+        lastOfChorus: phrased && (!order[k + 1] || order[k + 1].chorus !== chorus),
         rich: s.rich,
         pad: !!inst('pad'),
       },
@@ -177,12 +197,32 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0): Perf
     for (let b = 0; b < Math.ceil(m.beats); b++) {
       let cell: number | null = null
       for (const c of m.chords) if (c.beat <= b + 1e-6) cell = c.cell
-      visuals.push({ time: time + b * spb, order: k, measure: mi, cell, chorus, transpose, tempo, beat: b })
+      visuals.push({ time: time + b * spb, order: k, measure: mi, cell, chorus, transpose, tempo, beat: b, loop: !!s.loop })
     }
     time += m.beats * spb
   }
   events.sort((a, b) => a.time - b.time)
-  return { events, visuals, duration: time + 1.5, measures, style }
+  const last = order[order.length - 1]
+  return { events, visuals, duration: time + 1.5, end: time, nextPass: s.loop && last ? last.chorus + 1 : undefined, measures, style }
+}
+
+/** Practice tempo climbs each chorus (or loop pass) but stops at a playable ceiling. */
+export const MAX_PRACTICE_TEMPO = 360
+function practiceTempoAt(base: number, step: number, chorus: number): number {
+  const t = base + step * chorus
+  return step > 0 ? Math.min(t, Math.max(base, MAX_PRACTICE_TEMPO)) : t
+}
+
+/** One block of a loop: the selected measures as written, about two minutes of passes (each pass is a chorus). */
+function loopOrder(measures: Measure[], [a, b]: [number, number], tempo: number, firstPass: number): { measure: number; chorus: number }[] {
+  const lo = Math.max(0, Math.min(a, b))
+  const hi = Math.min(measures.length - 1, Math.max(a, b))
+  let beats = 0
+  for (let i = lo; i <= hi; i++) beats += measures[i].beats
+  const passes = Math.max(2, Math.min(500, Math.ceil(120 / Math.max(0.1, (beats * 60) / tempo))))
+  const out: { measure: number; chorus: number }[] = []
+  for (let c = firstPass; c < firstPass + passes; c++) for (let i = lo; i <= hi; i++) out.push({ measure: i, chorus: c })
+  return out
 }
 
 // ---------------- audio graph ----------------
@@ -216,6 +256,77 @@ export function loadInstrument(ctx: BaseAudioContext, inst: string): Promise<voi
   return p
 }
 
+// ---- recorded drum kit ----
+const kitCache = new Map<string, AudioBuffer>()
+const kitLoading = new Map<string, Promise<void>>()
+
+/** fetch and decode the recorded hits for these pieces (decoded buffers work in any context) */
+export function loadKit(ctx: BaseAudioContext, drums: Iterable<Drum>): Promise<void> {
+  const jobs: Promise<void>[] = []
+  for (const drum of drums) {
+    const p = KIT[drum]
+    if (!p) continue
+    p.layers.forEach((names, layer) =>
+      names.forEach((_, rr) => {
+        const url = kitFile(drum, layer, rr)
+        if (kitCache.has(url)) return
+        let job = kitLoading.get(url)
+        if (!job) {
+          job = fetch(url)
+            .then((r) => {
+              if (!r.ok) throw new Error(url)
+              return r.arrayBuffer()
+            })
+            .then((b) => ctx.decodeAudioData(b))
+            .then((buf) => void kitCache.set(url, buf))
+            .finally(() => kitLoading.delete(url))
+          kitLoading.set(url, job)
+        }
+        jobs.push(job)
+      }),
+    )
+  }
+  return Promise.all(jobs).then(() => undefined)
+}
+
+// loudness of each recorded piece next to the rest of the band
+const KIT_GAIN: Partial<Record<Drum, number>> = {
+  kick: 1.07, snare: 1.9, ghost: 4.2, rim: 1.65, hat: 0.35, hatFoot: 1.7, hatOpen: 1.25, ride: 1.4, rideBell: 3, crash: 3, tom: 3.6,
+  congaHigh: 2.5, congaLow: 3.3, congaSlap: 3.8, bongo: 3.8, shaker: 1.8, clave: 5.2, cowbell: 1.37, guiro: 5.2, tambourine: 4.7,
+}
+const robin = new Map<string, number>()
+let openHat: { g: GainNode; ctx: BaseAudioContext } | null = null
+
+/** play a recorded hit; false when the piece is not sampled or not loaded yet (the synth plays instead) */
+function playKit(ctx: BaseAudioContext, out: AudioNode, drum: Drum, t: number, vel: number): boolean {
+  const p = KIT[drum]
+  if (!p) return false
+  const L = p.layers.length
+  const layer = Math.max(0, Math.min(L - 1, Math.floor(((vel - 0.3) / 0.7) * L)))
+  const n = p.layers[layer].length
+  const rkey = `${drum}-${layer}`
+  const rr = (robin.get(rkey) ?? 0) % n
+  robin.set(rkey, rr + 1)
+  const buf = kitCache.get(kitFile(drum, layer, rr))
+  if (!buf) return false
+  const src = ctx.createBufferSource()
+  src.buffer = buf
+  // a touch of pitch variation keeps repeated hits from sounding machine-made
+  src.playbackRate.value = 1 + (Math.random() - 0.5) * 0.012
+  const g = ctx.createGain()
+  // layers are level-matched at build time: the layer sets the tone, velocity sets the loudness
+  g.gain.value = (KIT_GAIN[drum] ?? 0.8) * 0.87 * ((0.12 + 0.88 * Math.pow(vel, 1.6)) / (0.12 + 0.88 * Math.pow(0.8, 1.6)))
+  src.connect(g).connect(out)
+  src.start(t)
+  // the hi-hat pedal closes an open hat
+  if (drum === 'hatOpen') openHat = { g, ctx }
+  else if ((drum === 'hat' || drum === 'hatFoot') && openHat && openHat.ctx === ctx) {
+    openHat.g.gain.setTargetAtTime(0, t, 0.02)
+    openHat = null
+  }
+  return true
+}
+
 function playSample(ctx: BaseAudioContext, out: AudioNode, inst: string, midi: number, t: number, dur: number, vel: number) {
   const d = INSTRUMENTS[inst]
   if (!d) return
@@ -235,17 +346,36 @@ function playSample(ctx: BaseAudioContext, out: AudioNode, inst: string, midi: n
   const end = t + dur
   g.gain.setValueAtTime(peak, end)
   g.gain.exponentialRampToValueAtTime(0.0001, end + d.release)
-  src.connect(g).connect(out)
+  if (BRIGHTNESS[inst]) {
+    // softer notes sound darker, as on a real piano
+    const f = ctx.createBiquadFilter()
+    f.type = 'lowpass'
+    f.frequency.value = BRIGHTNESS[inst] * (0.25 + 0.75 * vel * vel)
+    f.Q.value = 0.5
+    src.connect(f).connect(g).connect(out)
+  } else src.connect(g).connect(out)
   src.start(t)
   src.stop(end + d.release + 0.05)
 }
 
-function makeImpulse(ctx: BaseAudioContext, seconds = 2.2): AudioBuffer {
-  const len = Math.floor(ctx.sampleRate * seconds)
-  const b = ctx.createBuffer(2, len, ctx.sampleRate)
+const BRIGHTNESS: Record<string, number> = { piano: 14000, epiano: 9000, vibes: 12000, guitar: 9000 }
+
+/** a small warm room: short pre-delay, decorrelated stereo tail that loses its highs as it decays */
+function makeImpulse(ctx: BaseAudioContext, seconds = 1.9): AudioBuffer {
+  const rate = ctx.sampleRate
+  const len = Math.floor(rate * seconds)
+  const pre = Math.floor(rate * 0.012)
+  const b = ctx.createBuffer(2, len, rate)
   for (let ch = 0; ch < 2; ch++) {
     const d = b.getChannelData(ch)
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3)
+    let lp = 0
+    for (let i = pre; i < len; i++) {
+      const x = (i - pre) / (len - pre)
+      // one-pole low-pass whose cutoff falls over time (air absorbs highs first)
+      const a = 0.08 + 0.85 * x
+      lp = lp * a + (Math.random() * 2 - 1) * (1 - a)
+      d[i] = lp * Math.exp(-6.2 * x) * (1 + 1.5 * (1 - x))
+    }
   }
   return b
 }
@@ -259,8 +389,10 @@ interface Graph {
 
 function buildGraph(ctx: BaseAudioContext, s: PlaySettings): Graph {
   const comp = ctx.createDynamicsCompressor()
-  comp.threshold.value = -10
-  comp.ratio.value = 3
+  comp.threshold.value = -14
+  comp.ratio.value = 2.5
+  comp.attack.value = 0.01
+  comp.release.value = 0.2
   const master = ctx.createGain()
   master.gain.value = s.master
   master.connect(comp).connect(ctx.destination)
@@ -269,18 +401,23 @@ function buildGraph(ctx: BaseAudioContext, s: PlaySettings): Graph {
   const reverbSend = ctx.createGain()
   reverbSend.gain.value = s.reverb
   reverbSend.connect(reverb).connect(master)
-  const mk = (v: number) => {
+  // a little stereo placement, like a trio on a small stage
+  const mk = (v: number, pan: number, send: number) => {
     const g = ctx.createGain()
     g.gain.value = v
-    g.connect(master)
-    g.connect(reverbSend)
+    const p = ctx.createStereoPanner()
+    p.pan.value = pan
+    g.connect(p).connect(master)
+    const sg = ctx.createGain()
+    sg.gain.value = send
+    g.connect(sg).connect(reverbSend)
     return g
   }
   const tracks = {
-    chords: mk(s.volumes.chords),
-    pad: mk(s.volumes.pad),
-    bass: mk(s.volumes.bass * 1.3),
-    drums: mk(s.volumes.drums),
+    chords: mk(s.volumes.chords, -0.2, 1),
+    pad: mk(s.volumes.pad, 0.25, 1.2),
+    bass: mk(s.volumes.bass * 1.3, 0.05, 0.4),
+    drums: mk(s.volumes.drums, 0.1, 0.7),
   }
   const clickGain = ctx.createGain()
   clickGain.gain.value = 1
@@ -291,13 +428,21 @@ function buildGraph(ctx: BaseAudioContext, s: PlaySettings): Graph {
 function scheduleEvent(ctx: BaseAudioContext, g: Graph, e: Ev, offset: number) {
   const t = e.time + offset
   if (e.kind === 'note') playSample(ctx, g.tracks[e.track], e.inst, e.midi, t, e.dur, e.vel)
-  else playDrum(ctx, e.click ? g.clickGain : g.tracks.drums, e.drum, t, e.vel)
+  else if (e.click) playDrum(ctx, g.clickGain, e.drum, t, e.vel)
+  else if (!playKit(ctx, g.tracks.drums, e.drum, t, e.vel)) playDrum(ctx, g.tracks.drums, e.drum, t, e.vel)
 }
 
 function neededInstruments(p: Performance): string[] {
   const set = new Set<string>()
   for (const e of p.events) if (e.kind === 'note') set.add(e.inst)
   return [...set]
+}
+
+/** recorded drum pieces the groove uses (count-in and metronome clicks stay synthesized) */
+function kitPieces(p: Performance): Set<Drum> {
+  const set = new Set<Drum>()
+  for (const e of p.events) if (e.kind === 'drum' && !e.click && KIT[e.drum]) set.add(e.drum)
+  return set
 }
 
 // ---------------- live player ----------------
@@ -349,7 +494,7 @@ export class Player {
     for (const l of this.listeners) l(this.last, this.playing, this.loading)
   }
 
-  async play(song: Song, s: PlaySettings, startAt = 0) {
+  async play(song: Song, s: PlaySettings, startAt = 0, firstPass = 0) {
     this.stop(false)
     const token = ++this.token
     const ctx = this.ensureCtx()
@@ -360,12 +505,12 @@ export class Player {
     silent.start()
     this.song = song
     this.settings = s
-    const perf = buildPerformance(song, s, startAt)
+    const perf = buildPerformance(song, s, startAt, firstPass)
     this.loading = true
     this.playing = true
     this.emit()
     try {
-      await Promise.all(neededInstruments(perf).map((i) => loadInstrument(ctx, i)))
+      await Promise.all([...neededInstruments(perf).map((i) => loadInstrument(ctx, i)), loadKit(ctx, kitPieces(perf))])
     } catch {
       if (token !== this.token) return
       this.stop()
@@ -398,7 +543,22 @@ export class Player {
       if (ev[this.idx].time >= now - 0.05) scheduleEvent(this.ctx, this.graph, ev[this.idx], this.startTime)
       this.idx++
     }
+    if (this.perf.nextPass !== undefined && now > this.perf.end - 5) this.extendLoop()
     if (now > this.perf.duration) this.stop()
+  }
+
+  /** append the next block of a loop, so it plays until stopped */
+  private extendLoop() {
+    const p = this.perf
+    if (!p || p.nextPass === undefined || !this.song) return
+    const next = buildPerformance(this.song, { ...this.settings, countIn: 'off' }, 0, p.nextPass)
+    // every new event starts at or after p.end, so the arrays stay in time order
+    const shift = p.end - 0.05
+    for (const e of next.events) p.events.push({ ...e, time: e.time + shift })
+    for (const v of next.visuals) p.visuals.push({ ...v, time: v.time + shift })
+    p.end = next.end + shift
+    p.duration = next.duration + shift
+    p.nextPass = next.nextPass
   }
 
   private updateVisual() {
@@ -428,7 +588,14 @@ export class Player {
   /** restart from the current position with new settings */
   restart(song: Song, s: PlaySettings) {
     if (!this.playing) return
-    const pos = this.last && this.last.order >= 0 ? this.last.order + 1 : 0
+    const last = this.last
+    if (s.loop && last?.loop && last.measure >= 0) {
+      // keep the pass count (and so the practice tempo and key) where it was
+      const lo = Math.min(s.loop[0], s.loop[1])
+      void this.play(song, { ...s, countIn: 'off' }, last.measure - lo + 1, last.chorus)
+      return
+    }
+    const pos = last && last.order >= 0 ? last.order + 1 : 0
     void this.play(song, { ...s, countIn: 'off' }, pos)
   }
 
@@ -468,10 +635,10 @@ export const player = new Player()
 // ---------------- export ----------------
 
 export async function renderWav(song: Song, s: PlaySettings, onProgress?: (p: number) => void): Promise<Blob> {
-  const perf = buildPerformance(song, { ...s, countIn: 'off' })
+  const perf = buildPerformance(song, { ...s, countIn: 'off', loop: null })
   const rate = 44100
   const ctx = new OfflineAudioContext(2, Math.ceil(perf.duration * rate), rate)
-  await Promise.all(neededInstruments(perf).map((i) => loadInstrument(ctx, i)))
+  await Promise.all([...neededInstruments(perf).map((i) => loadInstrument(ctx, i)), loadKit(ctx, kitPieces(perf))])
   const g = buildGraph(ctx, s)
   for (const e of perf.events) scheduleEvent(ctx, g, e, 0)
   onProgress?.(0.5)
@@ -527,7 +694,7 @@ const GM_DRUM: Partial<Record<Drum, number>> = {
 }
 
 export function renderMidi(song: Song, s: PlaySettings): Blob {
-  const perf = buildPerformance(song, { ...s, countIn: 'off' })
+  const perf = buildPerformance(song, { ...s, countIn: 'off', loop: null })
   const tempo = effectiveTempo(song, s)
   const PPQ = 480
   const toTicks = (sec: number) => Math.round((sec * tempo * PPQ) / 60)

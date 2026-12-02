@@ -39,6 +39,7 @@
   --paper: #000;
   --ink: #fff;
   --hl: rgba(255, 196, 0, 0.22);
+  --sel: #77762a;
   --hl-cell: rgba(255, 196, 0, 0.55);
   --danger: #ff5a52;
   --chord-font: 'Chart Sans', 'Arial Narrow', sans-serif;
@@ -69,6 +70,7 @@
   --paper: #fffdf8;
   --ink: #111;
   --hl: rgba(255, 170, 0, 0.2);
+  --sel: rgba(170, 165, 40, 0.42);
   --hl-cell: rgba(255, 170, 0, 0.5);
   color-scheme: light;
 }
@@ -197,6 +199,27 @@ svg {
   height: 22px;
   border-radius: 5px;
   flex: none;
+}
+.brand .gh {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.brand .gh:hover {
+  color: var(--text);
+  background: var(--select);
+}
+.brand .gh svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.topbar .brand .gh {
+  margin-left: 6px;
 }
 .brand em {
   font-style: normal;
@@ -614,6 +637,17 @@ svg {
 }
 .cell.in-measure {
   background: var(--hl);
+}
+.cell.sel {
+  background: var(--sel);
+}
+.cell.sel.in-measure {
+  background: linear-gradient(var(--hl), var(--hl)), var(--sel);
+}
+.grid.selectable {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .cell.active::after {
   content: '';
@@ -1745,7 +1779,8 @@ input.range::-moz-range-thumb {
     --cell: calc(7.2in / 16.95);
     max-width: none;
   }
-  .cell.in-measure {
+  .cell.in-measure,
+  .cell.sel {
     background: none;
   }
 }

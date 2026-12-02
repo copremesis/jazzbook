@@ -138,7 +138,7 @@ export function Transport({ song, settings, onChange, onPlay, onStop, playing, l
             </svg>
           )}
         </button>
-        <div className="chorus-info">{playing && visual ? (visual.order < 0 ? `Count-in ${visual.beat + 1}` : `Chorus ${visual.chorus + 1}/${settings.repeats}`) : ''}</div>
+        <div className="chorus-info">{playing && visual ? (visual.order < 0 ? `Count-in ${visual.beat + 1}` : visual.loop ? `Loop ${visual.chorus + 1}` : `Chorus ${visual.chorus + 1}/${settings.repeats}`) : ''}</div>
       </div>
       <div className="steppers">
         <div className="stepper">

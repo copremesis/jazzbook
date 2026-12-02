@@ -199,6 +199,13 @@ export default function App() {
 
   // per-song settings
   const songPrefs = song ? user.songPrefs[song.id] : undefined
+  // measures picked on the chart to loop (first, last); not saved
+  const [loop, setLoop] = useState<[number, number] | null>(null)
+  // an edit can change the bars, so a selection does not survive it
+  useEffect(() => {
+    setLoop(null)
+    if (player.playing && player.settings.loop) player.stop()
+  }, [song?.music])
   const settings: PlaySettings = useMemo(
     () => ({
       ...prefs.play,
@@ -206,8 +213,9 @@ export default function App() {
       transpose: songPrefs?.transpose ?? song?.transpose ?? 0,
       style: songPrefs?.style ?? '',
       repeats: songPrefs?.repeats ?? (song?.repeats || prefs.play.repeats || 3),
+      loop,
     }),
-    [prefs.play, songPrefs, song?.repeats, song?.transpose],
+    [prefs.play, songPrefs, song?.repeats, song?.transpose, loop],
   )
 
   const changeSettings = useCallback(
@@ -289,8 +297,9 @@ export default function App() {
     let c: Chord | undefined
     if (visual && visual.measure >= 0) {
       // follow % repeats and held bars back to the chord that is sounding
-      for (let k = visual.order; k >= 0 && !c; k--) {
-        const mi = k === visual.order ? visual.measure : order[k]?.measure
+      // (through the form, or for a loop through the bars written before)
+      for (let k = visual.order, w = visual.measure; (visual.loop ? w : k) >= 0 && !c; k--, w--) {
+        const mi = k === visual.order ? visual.measure : visual.loop ? w : order[k]?.measure
         if (mi === undefined) break
         const rc = resolvedChords(measures, mi)
         const beat = k === visual.order ? visual.beat : Infinity
@@ -323,6 +332,34 @@ export default function App() {
     },
     [song, measures, order, ps.playing, play],
   )
+
+  const measureOf = useCallback(
+    // -1 for blank cells that belong to no bar (for example before a 2nd ending)
+    (cell: number) => measures.findIndex((m) => cell >= m.cellStart && cell < m.cellEnd),
+    [measures],
+  )
+  const onSelect = useCallback(
+    (from: number, to: number, done: boolean) => {
+      if (!song || !measures.length) return
+      const a = measureOf(from)
+      const b = measureOf(to)
+      if (a < 0 || b < 0) return
+      const l: [number, number] = [Math.min(a, b), Math.max(a, b)]
+      setLoop((old) => (old && old[0] === l[0] && old[1] === l[1] ? old : l))
+      // already playing: jump into the loop once the selection is made
+      if (done && ps.playing) void player.play(song, { ...settings, loop: l, countIn: 'off' }, 0)
+    },
+    [song, measures, measureOf, ps.playing, settings],
+  )
+  const onClearSelection = useCallback(() => {
+    setLoop(null)
+    if (!song || !ps.playing) return
+    // carry on through the form from the bar after the one playing
+    const mi = visual && visual.measure >= 0 ? visual.measure : -1
+    const pos = mi < 0 ? 0 : order.findIndex((o) => o.measure === mi) + 1
+    void player.play(song, { ...settings, loop: null, countIn: 'off' }, pos < order.length ? pos : 0)
+  }, [song, ps.playing, visual, order, settings])
+  const selection = useMemo<[number, number] | null>(() => (loop && measures[loop[1]] ? [measures[loop[0]].cellStart, measures[loop[1]].cellEnd] : null), [loop, measures])
 
   const songMenu = (s: Song, x: number, y: number) => {
     const items: Menu['items'] = [
@@ -631,6 +668,9 @@ export default function App() {
               activeCell={visual?.cell ?? null}
               activeMeasure={activeMeasure}
               onCellTap={onCellTap}
+              selection={selection}
+              onSelect={onSelect}
+              onClearSelection={onClearSelection}
               styleLabel={styleLabel}
             />
             {prefs.diagrams !== 'off' && (
@@ -853,13 +893,15 @@ function SettingsDialog({ prefs, onClose, onToast }: { prefs: AppPrefs; onClose:
       </button>
       <hr />
       <p className="muted small">
-        Jazzbook is free. Chord charts come from the free community playlists shared for iReal-format players (chord changes only). Instrument sounds: FluidR3 GM soundfont by Frank Wen (CC BY 3.0), via midi-js-soundfonts. Drums are synthesized.
+        Jazzbook is free. Source code: <a href={REPO_URL} target="_blank" rel="noreferrer">github.com/ytkimirti/jazzbook</a>. Chord charts come from the free community playlists shared for iReal-format players (chord changes only). Piano: Salamander Grand Piano by Alexander Holm (CC BY 3.0). Other instruments: MusyngKite soundfont (CC BY-SA 3.0), via midi-js-soundfonts. Drums and percussion: Virtuosity Drums by Versilian Studios and Karoryfer Samples (CC0); brushes are synthesized.
       </p>
     </Sheet>
   )
 }
 
-/** App icon and the jazzbook.app wordmark, top left of the library. */
+const REPO_URL = 'https://github.com/ytkimirti/jazzbook'
+
+/** App icon and the jazzbook.app wordmark, top left of the library, with a link to the source. */
 function Brand() {
   return (
     <div className="brand" aria-label="Jazzbook">
@@ -867,6 +909,11 @@ function Brand() {
       <span>
         jazzbook<em>.app</em>
       </span>
+      <a className="gh" href={REPO_URL} target="_blank" rel="noreferrer" title="Source code on GitHub" aria-label="Source code on GitHub">
+        <svg viewBox="0 0 16 16" aria-hidden>
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" />
+        </svg>
+      </a>
     </div>
   )
 }
