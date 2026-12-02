@@ -207,6 +207,12 @@ export function voiceChord(c: Chord, prev: number[] | null, rich = false): numbe
   if (c.root === 'W') return prev ?? []
   const root = pitchClass(c.root)
   const t = chordTones(c.quality)
+  if (t.third === null && !t.sus) {
+    // power chord: root, fifth, octave
+    const base = 48 + ((root - 48) % 12 + 12) % 12
+    const r = base < 52 ? base + 12 : base
+    return [r, r + 7, r + 12]
+  }
   const pcs: number[] = []
   const third = t.third ?? 5
   pcs.push(third)

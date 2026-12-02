@@ -141,6 +141,7 @@ export interface MeasureInput {
   first: boolean // first measure of a section / chorus
   lastOfChorus: boolean
   rich: boolean // embellished chords
+  pad: boolean // pad track enabled
 }
 
 let seed = 1
@@ -279,7 +280,6 @@ function padTrack(m: MeasureInput, out: NoteEvent[]) {
     const v = voiceChord(ch.chord, null).map((n) => n + 12)
     out.push({ t: ch.beat, d: ch.beats, notes: v, v: 0.35, track: 'pad' })
   }
-  if (!m.chords.length) return
 }
 
 /** chords that change in this measure, for "on the change" comping */
@@ -325,7 +325,6 @@ export function generate(style: StyleDef, m: MeasureInput, tempo: number): { not
             ]
       if (style.family === 'balladSwing') comp(m, notes, multi ? ch.map((b) => [b, 1.8] as [number, number]) : [[0, B - 0.1, 0.5], [s8(2), 1.2, 0.35]])
       else comp(m, notes, pick(options).map(([t, d, v]) => [t, d, v ?? 0.55]))
-      if (style.pad) padTrack(m, notes)
       // drums
       if (brushes) {
         for (let b = 0; b < B; b++) {
@@ -371,7 +370,6 @@ export function generate(style: StyleDef, m: MeasureInput, tempo: number): { not
         out(notes, ch.beat, ch.beats - 0.05, v, 0.45)
         if (ch.beats >= 2) for (let k = 0; k < Math.min(v.length, ch.beats * 2 - 1); k++) out(notes, ch.beat + 0.5 + k * 0.5, 0.45, [v[(k + 1) % v.length] + 12], 0.3)
       }
-      if (style.pad) padTrack(m, notes)
       if (style.family === 'ballad') {
         for (let b = 0; b < B; b++) {
           D(b, 'brush', 0.7)
@@ -393,7 +391,6 @@ export function generate(style: StyleDef, m: MeasureInput, tempo: number): { not
       rootFifthBass(m, notes, [[0, 'r', 1.4], [1.5, 'r', 0.45], [2, '5', 1.4], [3.5, '5', 0.45]])
       const odd = m.barInPhrase % 2 === 1
       comp(m, notes, odd ? [[1, 0.45], [2.5, 0.9]] : [[0, 0.9], [1.5, 0.45], [3, 0.45]], 'chords')
-      if (style.pad) padTrack(m, notes)
       for (let k = 0; k < B * 2; k++) D(k / 2, 'shaker', k % 2 ? 0.4 : 0.7)
       for (const t of odd ? [1, 2.5] : [0, 1.5, 3]) D(t, 'rim', 0.7)
       D(0, 'kick', 0.6)
@@ -434,7 +431,6 @@ export function generate(style: StyleDef, m: MeasureInput, tempo: number): { not
     case 'bolero': {
       rootFifthBass(m, notes, [[0, 'r', 1.4], [1.5, '5', 0.45], [2, '5', 1.9]])
       comp(m, notes, [[0, 0.45, 0.5], [0.5, 0.45, 0.4], [1.5, 0.45, 0.45], [2, 0.45, 0.4], [3, 0.45, 0.4]])
-      if (style.pad) padTrack(m, notes)
       for (let k = 0; k < B * 2; k++) D(k / 2, 'shaker', 0.35)
       for (const t of [0, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5]) D(t, 'bongo', t % 1 === 0 ? 0.5 : 0.3)
       D(0, 'kick', 0.4)
@@ -457,7 +453,6 @@ export function generate(style: StyleDef, m: MeasureInput, tempo: number): { not
         D(4.5, 'rim', 0.5)
       }
       comp(m, notes, [[0, 1.4], [2.5, 0.4], [4, 1]])
-      if (style.pad) padTrack(m, notes)
       break
     }
     case 'even8':
@@ -473,7 +468,6 @@ export function generate(style: StyleDef, m: MeasureInput, tempo: number): { not
         rootFifthBass(m, notes, [[0, 'r', 1.4], [1.5, 'r', 0.45], [2, '5', 1.4], [3.5, '5', 0.45]])
         comp(m, notes, pick([[[0, 1.4], [1.5, 0.9], [3, 0.9]], [[0, 0.9], [2.5, 1.2]], [[0.5, 1], [2, 1.5]]]))
       }
-      if (style.pad) padTrack(m, notes)
       for (let k = 0; k < B * 2; k++) D(k / 2, 'hat', k % 2 ? 0.4 : 0.65)
       D(0, 'kick', 0.8)
       D(2, 'kick', 0.8)
@@ -491,7 +485,6 @@ export function generate(style: StyleDef, m: MeasureInput, tempo: number): { not
         : [[0, 'r', 0.9], [1.5, 'r', 0.4], [2, '5', 0.9], [3.5, 'r', 0.4]]
       rootFifthBass(m, notes, pat)
       comp(m, notes, funk ? [[0.5, 0.2], [1.25, 0.2], [2.5, 0.2], [3.25, 0.2]] : [[0, 1.4], [1.5, 0.4], [2.5, 1.2]])
-      if (style.pad) padTrack(m, notes)
       for (let k = 0; k < B * (funk ? 4 : 2); k++) D(k / (funk ? 4 : 2), 'hat', k % 2 ? 0.3 : 0.55)
       D(0, 'kick', 0.85)
       D(funk ? 0.75 : 2.5, 'kick', 0.6)
@@ -511,7 +504,6 @@ export function generate(style: StyleDef, m: MeasureInput, tempo: number): { not
         if (c) notes.push({ t, d: 0.4, notes: [inRange(root(c)) + (k % 2 ? 12 : 0)], v: hum(0.7), track: 'bass' })
       }
       comp(m, notes, [[0.5, 0.3], [1.5, 0.3], [2.5, 0.3], [3.5, 0.3]])
-      if (style.pad) padTrack(m, notes)
       for (let b = 0; b < B; b++) {
         D(b, 'kick', 0.85)
         D(b + 0.5, 'hatOpen', 0.5)
@@ -570,10 +562,10 @@ export function generate(style: StyleDef, m: MeasureInput, tempo: number): { not
         if (c) notes.push({ t: b, d: 0.4, notes: [inRange(b % 2 ? fifthOf(c) : root(c))], v: hum(b === 0 ? 0.85 : 0.65), track: 'bass' })
       }
       comp(m, notes, [[0, 0.4, 0.7], [1, 0.3], [2, 0.3], [3, 0.3]])
-      if (style.pad) padTrack(m, notes)
       break
     }
   }
+  if (m.pad) padTrack(m, notes)
   if (nc) return { notes: [], drums }
   return { notes, drums }
 }

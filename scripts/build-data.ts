@@ -21,7 +21,18 @@ const NAMES: Record<string, string> = {
   'Country 50': 'Country',
 }
 
-type Row = [string, string, string, string, number, string, string, number, number]
+type Row = [string, string, string, string, number, string, string, number, number, string]
+
+// stable id from title + composer, so saved favorites/edits survive library rebuilds
+function fnv(s: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h.toString(36)
+}
+const usedIds = new Set<string>()
 const songs: Row[] = []
 const seen = new Map<string, number>()
 const playlists: { name: string; songs: number[] }[] = []
@@ -35,7 +46,10 @@ for (const link of links) {
     if (idx === undefined) {
       idx = songs.length
       seen.set(key, idx)
-      songs.push([s.title, s.composer, s.style, s.key, s.transpose, s.music, s.groove, s.bpm, s.repeats])
+      let id = 'b' + fnv(`${s.title.toLowerCase()}|${s.composer.toLowerCase()}`)
+      for (let n = 2; usedIds.has(id); n++) id = 'b' + fnv(`${s.title.toLowerCase()}|${s.composer.toLowerCase()}|${n}`)
+      usedIds.add(id)
+      songs.push([s.title, s.composer, s.style, s.key, s.transpose, s.music, s.groove, s.bpm, s.repeats, id])
     }
     pl.songs.push(idx)
   }

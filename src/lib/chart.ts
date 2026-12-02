@@ -287,28 +287,19 @@ export function buildMeasures(cells: Cell[]): Measure[] {
     void _e
     applyMarks(measures[measures.length - 1], rest)
   }
-  // compute beat positions
+  // compute beat positions: one cell per beat when the measure has at least as many
+  // cells as beats (extra cells are layout space); shorter measures stretch
   for (const m of measures) {
     const n = Math.max(1, m.cellEnd - m.cellStart)
-    const scale = m.beats / n
+    const eighths = m.time[1] === '8' || m.time === '12'
+    const direct = !eighths && n >= m.beats && m.chords.every((c) => c.beat < m.beats)
+    const scale = direct ? 1 : m.beats / n
     for (let k = 0; k < m.chords.length; k++) {
       const ch = m.chords[k]
       const start = ch.beat * scale
       const end = k + 1 < m.chords.length ? m.chords[k + 1].beat * scale : m.beats
       ch.beat = start
       ch.beats = end - start
-    }
-    // chords placed at the "even" positions get even durations (e.g. 2 chords in a 5-cell measure = 2+2 beats)
-    const k = m.chords.length
-    if (k > 1) {
-      const pos = m.chords.map((c) => Math.round(c.beat / scale))
-      const expected = k === 2 ? [0, Math.floor(n / 2)] : pos.map((_, j) => Math.floor((j * n) / k))
-      if (pos.every((p, j) => p === expected[j]) && n !== k) {
-        m.chords.forEach((ch, j) => {
-          ch.beat = (j * m.beats) / k
-          ch.beats = m.beats / k
-        })
-      }
     }
   }
   // drop measures that are pure spacing (no content, no bars) at the end
@@ -355,12 +346,10 @@ export function expandForm(measures: Measure[], opts: { last: boolean; first: bo
   let jumpEnding: number | null = null
   while (i < measures.length && guard++ < 4000) {
     const m = measures[i]
-    if (m.open === '{') {
-      if (!(passCount.get(i) ?? 0) || i !== repeatStart) {
-        // entering a new repeat
-        if (repeatStart !== i) pass = 1
-        repeatStart = i
-      }
+    if (m.open === '{' && i !== repeatStart) {
+      // entering a new repeat
+      repeatStart = i
+      pass = 1
     }
     // intro played only on the first chorus
     if (!opts.first && m.section === 'i' && !jumped) {
@@ -415,10 +404,17 @@ export function expandForm(measures: Measure[], opts: { last: boolean; first: bo
     if (m.end && opts.last && (jumped || !hasDaCapo)) return out
     // repeats
     if (m.close === '}') {
-      const times = repeatCountFromText(m.text) ?? 2
-      const taken = passCount.get(i) ?? 0
-      if (!jumped && taken + 1 < times) {
-        passCount.set(i, taken + 1)
+      // passes are counted per repeat (so a 3rd ending gets a 3rd pass)
+      let maxEnding = 2
+      for (let j = repeatStart + 1; j < measures.length; j++) {
+        const x = measures[j]
+        if (j > i && (x.open === '{' || (x.section && !x.ending))) break
+        if (x.ending) maxEnding = Math.max(maxEnding, Number(x.ending))
+      }
+      const times = repeatCountFromText(m.text) ?? maxEnding
+      const taken = passCount.get(repeatStart) ?? 0
+      if (!jumped && taken + 1 < times && pass < times) {
+        passCount.set(repeatStart, taken + 1)
         pass = taken + 2
         i = repeatStart
         continue

@@ -158,14 +158,15 @@ export function useSong(id: string | null): Song | undefined {
 }
 
 export async function init() {
-  const [user, prefs] = await Promise.all([get<UserData>('user'), get<AppPrefs>('prefs')])
   const res = await fetch('/data/library.json')
   const lib = (await res.json()) as {
-    songs: [string, string, string, string, number, string, string, number, number][]
+    songs: [string, string, string, string, number, string, string, number, number, string][]
     playlists: { name: string; songs: number[] }[]
   }
-  const builtin: Song[] = lib.songs.map((r, i) => ({
-    id: `b${i}`,
+  // read saved data after the download so a save from another tab meanwhile isn't lost
+  const [user, prefs] = await Promise.all([get<UserData>('user'), get<AppPrefs>('prefs')])
+  const builtin: Song[] = lib.songs.map((r) => ({
+    id: r[9],
     title: r[0],
     composer: r[1],
     style: r[2],
@@ -176,7 +177,7 @@ export async function init() {
     bpm: r[7],
     repeats: r[8],
   }))
-  const builtinPlaylists: Playlist[] = lib.playlists.map((p, i) => ({ id: `bp${i}`, name: p.name, songs: p.songs.map((n) => `b${n}`), builtin: true }))
+  const builtinPlaylists: Playlist[] = lib.playlists.map((p, i) => ({ id: `bp${i}`, name: p.name, songs: p.songs.map((n) => lib.songs[n][9]), builtin: true }))
   state = {
     ready: true,
     builtin,

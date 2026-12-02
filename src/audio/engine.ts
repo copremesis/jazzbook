@@ -163,6 +163,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0): Perf
         first: !!m.section || chorus !== prevChorus,
         lastOfChorus: !order[k + 1] || order[k + 1].chorus !== chorus,
         rich: s.rich,
+        pad: !!inst('pad'),
       },
       tempo,
     )

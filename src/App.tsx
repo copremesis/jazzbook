@@ -6,7 +6,7 @@ import { ChordDiagram } from './components/ChordDiagram'
 import { Editor } from './components/Editor'
 import { PlayerPanel, Transport, usePlayerState } from './components/PlayerPanel'
 import { filterSongs, SongList, sortSongs } from './components/SongList'
-import { buildMeasures, parseMusic, playOrder } from './lib/chart'
+import { buildMeasures, parseMusic, playOrder, resolvedChords } from './lib/chart'
 import { transposeChord, transposeKey, useSharps, voiceChord, type Chord } from './lib/chords'
 import { encodeLink, newId, parseLink, type Song } from './lib/ireal'
 import {
@@ -125,9 +125,9 @@ export default function App() {
   // handle shared links: #import=<irealb link>
   useEffect(() => {
     if (!ready) return
-    const h = location.hash
-    const m = /^#import=(.*)$/s.exec(h)
-    if (m) {
+    const run = () => {
+      const m = /^#import=(.*)$/s.exec(location.hash)
+      if (!m) return
       try {
         const link = decodeURIComponent(m[1])
         const { name, songs } = parseLink(link)
@@ -135,10 +135,17 @@ export default function App() {
         go({ list: 'imported', song: ids[0] ?? null }, true)
         setToast(`Imported ${songs.length} song${songs.length === 1 ? '' : 's'}`)
       } catch {
+        history.replaceState(null, '', '#')
         setToast('Could not read the shared link')
       }
     }
+    run()
+    window.addEventListener('hashchange', run)
+    return () => window.removeEventListener('hashchange', run)
   }, [ready, go])
+
+  // freeze the Last Viewed order while browsing it, so arrow keys don't bounce
+  const viewedSnapshot = useMemo(() => (route.list === 'viewed' ? { ...getState().user.viewed } : null), [route.list])
 
   const lists = useMemo(() => {
     const all = allSongs().filter((s) => !user.deleted[s.id])
@@ -155,7 +162,7 @@ export default function App() {
   const currentList: { songs: Song[]; sorted: boolean; title: string; playlist?: string; builtinPl?: boolean } = useMemo(() => {
     const { live, all, byTime } = lists
     const l = route.list
-    if (l === 'viewed') return { songs: byTime(user.viewed).slice(0, 100), sorted: false, title: 'Last Viewed' }
+    if (l === 'viewed') return { songs: byTime(viewedSnapshot ?? user.viewed).slice(0, 100), sorted: false, title: 'Last Viewed' }
     if (l === 'imported') return { songs: byTime(user.imported), sorted: false, title: 'Last Imported' }
     if (l === 'edited') return { songs: byTime(user.edited), sorted: false, title: 'Last Edited' }
     if (l === 'favorites') return { songs: byTime(user.favorites), sorted: false, title: 'Favorites' }
@@ -170,7 +177,7 @@ export default function App() {
       }
     }
     return { songs: live, sorted: true, title: 'All Songs' }
-  }, [lists, route.list, user, builtinPlaylists])
+  }, [lists, route.list, user, builtinPlaylists, viewedSnapshot])
 
   const visibleList = useMemo(() => {
     const f = filterSongs(currentList.songs, query)
@@ -255,6 +262,7 @@ export default function App() {
   }, [ps.playing, play, stop, visibleList, route, go, wide, changeSettings, settings.transpose])
 
   const measures = useMemo(() => (song ? buildMeasures(parseMusic(song.music)) : []), [song])
+  const order = useMemo(() => playOrder(measures, settings.repeats), [measures, settings.repeats])
   const visual = ps.playing ? ps.v : null
   const shownTranspose = visual ? visual.transpose : settings.transpose
   const activeMeasure: [number, number] | null = visual && visual.measure >= 0 ? [measures[visual.measure]?.cellStart ?? 0, measures[visual.measure]?.cellEnd ?? 0] : null
@@ -265,15 +273,19 @@ export default function App() {
     const cells = parseMusic(song.music)
     const key = transposeKey(song.key || 'C', shownTranspose)
     let c: Chord | undefined
-    if (visual && visual.cell !== null) {
-      for (let i = visual.cell; i >= 0; i--)
-        if (cells[i]?.chord) {
-          c = cells[i].chord
-          break
-        }
-    } else c = cells.find((x) => x.chord)?.chord
+    if (visual && visual.measure >= 0) {
+      // follow % repeats and held bars back to the chord that is sounding
+      for (let k = visual.order; k >= 0 && !c; k--) {
+        const mi = k === visual.order ? visual.measure : order[k]?.measure
+        if (mi === undefined) break
+        const rc = resolvedChords(measures, mi)
+        const beat = k === visual.order ? visual.beat : Infinity
+        for (const x of rc) if (x.beat <= beat + 1e-6 && x.chord) c = x.chord
+      }
+    } else if (!visual) c = cells.find((x) => x.chord)?.chord
+    else return null
     return c ? transposeChord(c, shownTranspose, useSharps(key)) : null
-  }, [song, visual, shownTranspose, prefs.diagrams])
+  }, [song, visual, shownTranspose, prefs.diagrams, measures, order])
 
   const uniqueChords = useMemo(() => {
     if (!song || prefs.diagrams === 'off' || ps.playing) return []
@@ -292,11 +304,10 @@ export default function App() {
       if (!song) return
       const mi = measures.findIndex((m) => cell >= m.cellStart && cell < m.cellEnd)
       if (mi < 0) return
-      const order = playOrder(measures, settings.repeats)
       const pos = order.findIndex((o) => o.measure === mi)
       if (pos >= 0 && ps.playing) play(pos)
     },
-    [song, measures, settings.repeats, ps.playing, play],
+    [song, measures, order, ps.playing, play],
   )
 
   const songMenu = (s: Song, x: number, y: number) => {
