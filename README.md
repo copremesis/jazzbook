@@ -1,4 +1,6 @@
-# Changes
+<img src="public/icon-192.png" width="72" alt="" align="left" />
+
+# Jazzbook
 
 A free chord-chart player for jazz standards and more. It runs in the browser on iPhone, iPad and desktop, installs as an app, and works offline.
 

@@ -116,7 +116,7 @@ export default function App() {
   useEffect(() => {
     const t = prefs.theme === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : prefs.theme
     document.documentElement.dataset.theme = t
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#f4f4f2' : '#111214')
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#f4f4f2' : '#1e1e1e')
   }, [prefs.theme])
 
   useEffect(() => {
@@ -396,6 +396,7 @@ export default function App() {
 
   const sidebarEl = (
     <nav className={`sidebar${sidebar ? '' : ' hidden'}`}>
+      <Brand />
       <div className="search">
         <input type="search" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search songs" />
       </div>
@@ -475,11 +476,15 @@ export default function App() {
       {wide && sidebarEl}
       {showList && (
         <section className="library">
+          {!wide && <Brand />}
           <div className="topbar">
             {wide ? (
+              <>
               <button className="btn-icon" onClick={() => setSidebar(!sidebar)} aria-label="Toggle sidebar">
                 <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M9 5v14" stroke="currentColor" strokeWidth="1.7" /></svg>
               </button>
+              {!sidebar && <Brand />}
+              </>
             ) : (
               <select className="list-picker" value={route.list} onChange={(e) => go({ list: e.target.value as ListId })} aria-label="List">
                 <option value="all">All Songs</option>
@@ -848,9 +853,21 @@ function SettingsDialog({ prefs, onClose, onToast }: { prefs: AppPrefs; onClose:
       </button>
       <hr />
       <p className="muted small">
-        Changes is free. Chord charts come from the free community playlists shared for iReal-format players (chord changes only). Instrument sounds: FluidR3 GM soundfont by Frank Wen (CC BY 3.0), via midi-js-soundfonts. Drums are synthesized.
+        Jazzbook is free. Chord charts come from the free community playlists shared for iReal-format players (chord changes only). Instrument sounds: FluidR3 GM soundfont by Frank Wen (CC BY 3.0), via midi-js-soundfonts. Drums are synthesized.
       </p>
     </Sheet>
+  )
+}
+
+/** App icon and the jazzbook.app wordmark, top left of the library. */
+function Brand() {
+  return (
+    <div className="brand" aria-label="Jazzbook">
+      <img src="/favicon.svg" alt="" width={22} height={22} />
+      <span>
+        jazzbook<em>.app</em>
+      </span>
+    </div>
   )
 }
 
