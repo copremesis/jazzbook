@@ -2,7 +2,7 @@
 
 A free chord-chart player for jazz standards and more. It runs in the browser on iPhone, iPad and desktop, installs as an app, and works offline.
 
-**Live:** LIVE_URL
+**Live:** https://playchanges.vercel.app
 
 ![Desktop: library, chart and player](docs/screenshots/desktop.png)
 
