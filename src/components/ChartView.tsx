@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { CELLS_PER_ROW, parseMusic, type Cell } from '../lib/chart'
 import { chordParts, transposeChord, transposeKey, useSharps, type Chord } from '../lib/chords'
 import type { Song } from '../lib/ireal'
@@ -24,25 +24,59 @@ function textQuality(q: string): string {
     .replace(/\*([^*]*)\*/g, '$1')
 }
 
-function estimateWidth(c: Chord, notation: 'symbols' | 'text'): number {
-  // width in em of a rendered chord (root 1em font)
-  const p = chordParts(c)
-  const q = notation === 'text' ? textQuality(c.quality) : p.qual
-  return (p.root ? 0.52 : 0) + (p.acc ? 0.3 : 0) + q.length * 0.29 + (p.bass ? 0.2 + p.bass.length * 0.32 : 0)
+/** Music-font style flat or sharp, sized by the font size of its parent. */
+export function Accidental({ sharp, className = 'acc' }: { sharp?: boolean; className?: string }) {
+  return sharp ? (
+    <svg className={`${className} sharp`} viewBox="0 0 24 60" aria-label="sharp">
+      <path d="M7 6 H10 V58 H7 Z M15 2 H18 V54 H15 Z M1 22 L23 15 V22 L1 29 Z M1 40 L23 33 V40 L1 47 Z" />
+    </svg>
+  ) : (
+    <svg className={className} viewBox="0 0 26 60" aria-label="flat">
+      <path
+        fillRule="evenodd"
+        d="M1 0 H6.6 V33.5 C10.5 30 16.5 28.6 20.6 31 C25.6 34 24.4 41.6 18.6 46.4 C13.6 50.6 7.4 54 1 59.5 Z M6.6 39.6 V51.6 C10.8 48 14.8 44.6 16.2 40.8 C17.4 37.4 15 35.4 11.8 36.2 C9.6 36.8 7.6 38 6.6 39.6 Z"
+      />
+    </svg>
+  )
 }
 
-export const ChordSymbol = memo(function ChordSymbol({ chord, notation, scale = 1 }: { chord: Chord; notation: 'symbols' | 'text'; scale?: number }) {
+/** Quality text with flats and sharps drawn as music signs. */
+function Quality({ text }: { text: string }) {
+  if (!/[♭♯°ø]/.test(text)) return <span className="qual">{text}</span>
+  return (
+    <span className="qual">
+      {text.split(/([♭♯°ø])/).map((t, i) =>
+        t === '♭' || t === '♯' ? (
+          <Accidental key={i} sharp={t === '♯'} className="qacc" />
+        ) : t === '°' || t === 'ø' ? (
+          <span key={i} className={`dim${t === 'ø' ? ' half' : ''}`} aria-label={t === 'ø' ? 'half diminished' : 'diminished'} />
+        ) : (
+          t
+        ),
+      )}
+    </span>
+  )
+}
+
+export const ChordSymbol = memo(function ChordSymbol({ chord, notation }: { chord: Chord; notation: 'symbols' | 'text' }) {
   const p = chordParts(chord)
   const qual = notation === 'text' ? textQuality(chord.quality).replace(/b/g, '♭').replace(/#/g, '♯') : p.qual
   return (
-    <span className="chord" style={scale < 1 ? { transform: `scaleX(${scale})` } : undefined}>
-      <span className="root">{p.root}</span>
-      {p.acc && <span className="acc">{p.acc}</span>}
-      {qual && <span className="qual">{qual}</span>}
+    <span className="chord">
+      {p.root && <span className="root">{p.root}</span>}
+      {p.acc ? (
+        <span className="stack">
+          <Accidental sharp={p.acc === '♯'} />
+          <Quality text={qual} />
+        </span>
+      ) : (
+        qual && <Quality text={qual} />
+      )}
       {p.bass && (
         <span className="bass">
           <span className="slash">/</span>
-          {p.bass}
+          {p.bass[0]}
+          {p.bass.length > 1 && <Accidental sharp={p.bass[1] === '♯'} className="qacc" />}
         </span>
       )}
     </span>
@@ -106,14 +140,25 @@ function Bar({ kind, side }: { kind: string; side: 'left' | 'right' }) {
     Z: 'final',
   }[kind]
   if (!cls) return null
+  if (kind === '{' || kind === '}')
+    return (
+      // bracket with turned ends and two dots, the closing one is mirrored in CSS
+      <svg className={`bar ${side} ${cls}`} viewBox="0 0 30 172" aria-hidden>
+        <path d="M2.2 20 V152 M2.2 20 L24 1 M2.2 152 L24 171" fill="none" stroke="currentColor" strokeWidth="4.4" strokeLinejoin="round" />
+        <circle cx="13" cy="64" r="5.5" />
+        <circle cx="13" cy="108" r="5.5" />
+      </svg>
+    )
   return (
     <span className={`bar ${side} ${cls}`}>
       <i />
       <i />
-      {(kind === '{' || kind === '}') && <b />}
     </span>
   )
 }
+
+// room (in cells) taken by a closing bar line at the end of a chord's space
+const BAR_ROOM: Record<string, number> = { '}': 0.3, Z: 0.15, ']': 0.08 }
 
 const SECTION_LABEL: Record<string, string> = { i: 'In', v: 'V' }
 
@@ -162,19 +207,40 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
 
   const tr = (c: Chord) => transposeChord(c, transpose, sharps)
 
+  // squeeze chords that are wider than the room before the next chord or bar line;
+  // sizes are all in cell units, so the ratio holds at any zoom and only changes with the content
+  const grid = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const fit = () => {
+      grid.current?.querySelectorAll<HTMLElement>('.cell[data-span]').forEach((cell) => {
+        const el = cell.querySelector<HTMLElement>(':scope > .chord, :scope > .nc')
+        if (!el) return
+        el.style.transform = ''
+        const room = (Number(cell.dataset.span) * 0.96 - Number(cell.dataset.bar ?? 0)) * cell.offsetWidth - el.offsetLeft
+        const s = room / el.offsetWidth
+        if (s < 1) el.style.transform = `scale(${Math.max(0.2, s)}, ${Math.max(0.62, Math.min(1, Math.sqrt(s) * 1.05))})`
+      })
+    }
+    fit()
+    let live = true
+    document.fonts?.ready.then(() => live && fit())
+    return () => {
+      live = false
+    }
+  }, [cells, transpose, notation, showAlt])
+
   return (
     <div className={`chart${compact ? ' compact' : ''}`}>
       <header className="chart-head">
         <div className="chart-style">{styleLabel ? `(${styleLabel})` : ''}</div>
         <h1 className="chart-title">{song.title}</h1>
         <div className="chart-composer">{song.composer}</div>
-        <div className="chart-key">Key of {key.replace('-', 'm').replace('b', '♭').replace('#', '♯')}</div>
       </header>
-      <div className="grid">
+      <div className="grid" ref={grid}>
         {rows.map((row, r) => {
           const spacer = row.reduce((a, c) => Math.max(a, c.spacer ?? 0), 0)
           return (
-            <div className="row" key={r} style={spacer ? { marginTop: `calc(var(--cell) * ${0.45 * spacer})` } : undefined}>
+            <div className="row" key={r} style={spacer ? { marginTop: `calc(var(--cell) * ${0.8 + 0.45 * spacer})` } : undefined}>
               {row.map((c, k) => {
                 const i = r * CELLS_PER_ROW + k
                 const active = activeCell === i
@@ -183,16 +249,15 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
                 let chordEl = null
                 if (c.chord) {
                   const t = tr(c.chord)
-                  const span = spanOf(i)
-                  const w = estimateWidth(t, notation) * (small ? 0.7 : 1)
-                  const scale = Math.min(1, (span * 0.97) / Math.max(0.1, w * 1.02))
-                  chordEl = <ChordSymbol chord={t} notation={notation} scale={scale} />
+                  chordEl = <ChordSymbol chord={t} notation={notation} />
                 }
                 const eSpan = c.ending ? endingSpan.get(i) : 0
                 return (
                   <div
                     key={k}
-                    className={`cell${active ? ' active' : ''}${inMeasure ? ' in-measure' : ''}${small ? ' small' : ''}`}
+                    data-span={c.chord || c.sym === 'n' ? spanOf(i) : undefined}
+                    data-bar={c.chord || c.sym === 'n' ? BAR_ROOM[cells[i + spanOf(i) - 1]?.right ?? ''] : undefined}
+                    className={`cell${k === 0 ? ' first' : ''}${active ? ' active' : ''}${inMeasure ? ' in-measure' : ''}${small ? ' small' : ''}`}
                     onClick={onCellTap ? () => onCellTap(i) : undefined}
                   >
                     {c.left && <Bar kind={c.left} side="left" />}
@@ -205,7 +270,7 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
                       </span>
                     )}
                     {c.ending && (
-                      <span className="ending" style={{ width: `calc(${eSpan} * 100% - 8%)` }}>
+                      <span className="ending" style={{ width: `calc(var(--cell) * ${Math.min(eSpan ?? 1, 2.6)} - var(--cell) * 0.1)` }}>
                         {c.ending === '0' ? '' : `${c.ending}.`}
                       </span>
                     )}

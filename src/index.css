@@ -1,5 +1,22 @@
-@import '@fontsource/barlow-condensed/500.css';
-@import '@fontsource/barlow-condensed/600.css';
+/* chord font: Open Sans (OFL), condensed width axis; only the latin and greek (for the maj7 triangle) files */
+@font-face {
+  font-family: 'Chart Sans';
+  font-style: normal;
+  font-display: block;
+  font-weight: 300 800;
+  font-stretch: 75% 100%;
+  src: url(../node_modules/@fontsource-variable/open-sans/files/open-sans-latin-wdth-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Chart Sans';
+  font-style: normal;
+  font-display: block;
+  font-weight: 300 800;
+  font-stretch: 75% 100%;
+  src: url(../node_modules/@fontsource-variable/open-sans/files/open-sans-greek-wdth-normal.woff2) format('woff2-variations');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
 
 :root {
   --bg: #111214;
@@ -15,7 +32,7 @@
   --hl: rgba(255, 196, 0, 0.22);
   --hl-cell: rgba(255, 196, 0, 0.55);
   --danger: #ff5a52;
-  --chord-font: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --chord-font: 'Chart Sans', 'Arial Narrow', sans-serif;
   color-scheme: dark;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
   font-size: 14px;
@@ -459,52 +476,53 @@ svg {
   container-type: inline-size;
 }
 .chart {
-  --cell: calc(min(100cqw, 900px * var(--font-scale, 1)) / 16);
+  /* 16 cells plus a left gutter for section labels and time signatures */
+  --cell: calc(min(100cqw, 900px * var(--font-scale, 1)) / 16.95);
+  --head-font: 'Helvetica Neue', Helvetica, Arial, sans-serif;
   max-width: calc(900px * var(--font-scale, 1));
   margin: 0 auto;
   background: var(--paper);
   color: var(--ink);
-  padding: calc(var(--cell) * 0.4) calc(var(--cell) * 0.25) calc(var(--cell) * 0.8);
+  padding: calc(var(--cell) * 0.35) calc(var(--cell) * 0.3) calc(var(--cell) * 0.8) calc(var(--cell) * 0.65);
   border-radius: 4px;
   font-family: var(--chord-font);
+  font-stretch: 90%;
 }
 .chart.compact {
-  --cell: calc(100cqw / 16);
+  --cell: calc(100cqw / 16.95);
 }
 .chart-head {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   grid-template-rows: auto auto;
   align-items: end;
-  margin-bottom: calc(var(--cell) * 0.5);
+  margin-left: calc(var(--cell) * -0.45);
   column-gap: 8px;
+  font-family: var(--head-font);
+  font-stretch: normal;
 }
 .chart-title {
-  grid-column: 2;
+  grid-column: 1 / 4;
   grid-row: 1;
   margin: 0;
   text-align: center;
-  font-size: calc(var(--cell) * 0.78);
-  font-weight: 600;
+  font-size: calc(var(--cell) * 0.62);
+  font-weight: 700;
   line-height: 1.1;
 }
 .chart-style {
   grid-column: 1;
   grid-row: 2;
-  font-size: calc(var(--cell) * 0.48);
+  font-size: calc(var(--cell) * 0.54);
+  line-height: 1.1;
+  white-space: nowrap;
 }
 .chart-composer {
   grid-column: 3;
   grid-row: 2;
   text-align: right;
-  font-size: calc(var(--cell) * 0.48);
-}
-.chart-key {
-  grid-column: 2;
-  grid-row: 2;
-  text-align: center;
-  font-size: calc(var(--cell) * 0.36);
-  opacity: 0.6;
+  font-size: calc(var(--cell) * 0.54);
+  line-height: 1.1;
 }
 .grid {
   display: flex;
@@ -513,8 +531,8 @@ svg {
 .row {
   display: grid;
   grid-template-columns: repeat(16, 1fr);
-  height: calc(var(--cell) * 1.75);
-  margin-top: calc(var(--cell) * 0.2);
+  height: calc(var(--cell) * 1.72);
+  margin-top: calc(var(--cell) * 0.8);
 }
 .cell {
   position: relative;
@@ -528,69 +546,115 @@ svg {
   position: absolute;
   left: 8%;
   right: 8%;
-  bottom: 4%;
+  bottom: 2%;
   height: calc(var(--cell) * 0.08);
   background: var(--hl-cell);
   border-radius: 2px;
 }
+
+/* chord symbol: big root, flat or sharp raised after it, quality below the flat */
 .chord {
   position: absolute;
-  left: calc(var(--cell) * 0.14);
-  bottom: calc(var(--cell) * 0.3);
+  left: calc(var(--cell) * 0.1);
+  bottom: calc(var(--cell) * 0.17);
   white-space: nowrap;
   transform-origin: left bottom;
   line-height: 1;
-  font-size: calc(var(--cell) * 1.02);
-  font-weight: 500;
+  font-size: calc(var(--cell) * 1.5);
+  font-weight: 600;
   display: flex;
-  align-items: flex-end;
+  align-items: baseline;
   z-index: 1;
 }
 .cell.small .chord {
-  font-size: calc(var(--cell) * 0.7);
+  font-size: calc(var(--cell) * 1.02);
 }
 .chord .root {
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
-.chord .acc {
-  font-size: 0.55em;
-  align-self: flex-start;
-  margin-top: -0.12em;
-  margin-left: 0.02em;
+.chord .stack {
+  position: relative;
+  min-width: 0.24em;
+  margin-left: 0.035em;
 }
-.acc + .qual {
-  margin-left: -0.3em !important;
+.chord svg.acc {
+  position: absolute;
+  left: 0;
+  bottom: 0.47em;
+  height: 0.57em;
+  width: 0.25em;
+  fill: currentColor;
+}
+.chord svg.acc.sharp {
+  width: 0.23em;
+  bottom: 0.44em;
 }
 .chord .qual {
-  font-size: 0.56em;
-  margin-left: 0.02em;
-  margin-bottom: -0.04em;
+  font-size: 0.53em;
+  font-weight: 650;
+  font-stretch: 96%;
+  position: relative;
+  top: 0.13em;
+  margin-left: 0.04em;
   letter-spacing: -0.01em;
+}
+.chord .stack .qual {
+  margin-left: 0.05em;
+}
+.chord .dim {
+  display: inline-block;
+  position: relative;
+  width: 0.6em;
+  height: 0.6em;
+  box-sizing: border-box;
+  border: 0.115em solid currentColor;
+  border-radius: 50%;
+  margin: 0 0.03em;
+}
+.chord .dim.half::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -0.22em;
+  width: 0.08em;
+  height: 0.75em;
+  margin-left: -0.04em;
+  background: currentColor;
+  transform: rotate(40deg);
+}
+.chord svg.qacc {
+  height: 0.72em;
+  width: 0.27em;
+  fill: currentColor;
+  vertical-align: -0.02em;
 }
 .chord .bass {
   font-size: 0.5em;
-  margin-bottom: -0.42em;
-  margin-left: 0.02em;
+  position: relative;
+  top: 0.5em;
+  margin-left: 0.04em;
 }
 .chord .bass .slash {
   margin-right: 0.02em;
 }
 .alt {
   position: absolute;
-  left: calc(var(--cell) * 0.14);
-  top: calc(var(--cell) * -0.38);
+  left: calc(var(--cell) * 0.1);
+  top: calc(var(--cell) * -0.72);
   z-index: 1;
 }
 .alt .chord {
   position: static;
-  font-size: calc(var(--cell) * 0.55);
+  font-size: calc(var(--cell) * 0.78);
 }
+
+/* bar lines */
 .bar {
   position: absolute;
-  top: 6%;
-  bottom: 6%;
+  top: 0;
+  bottom: 0;
   display: flex;
-  gap: calc(var(--cell) * 0.07);
+  gap: calc(var(--cell) * 0.055);
   z-index: 0;
 }
 .bar.left {
@@ -602,86 +666,96 @@ svg {
 }
 .bar i {
   display: block;
-  width: calc(var(--cell) * 0.045);
+  width: calc(var(--cell) * 0.048);
   background: currentColor;
 }
 .bar.single i + i {
   display: none;
 }
-.bar.final i:first-child,
-.bar.double-open i:first-child,
-.bar.double-close i:first-child,
-.bar.repeat-open i:first-child,
-.bar.repeat-close i:first-child {
-  width: calc(var(--cell) * 0.12);
+.bar.final {
+  gap: calc(var(--cell) * 0.045);
 }
-.bar.double-open i:first-child,
-.bar.double-close i:first-child {
-  width: calc(var(--cell) * 0.045);
-}
-.bar b {
-  position: absolute;
-  top: 50%;
+.bar.final i:first-child {
   width: calc(var(--cell) * 0.1);
-  height: calc(var(--cell) * 0.1);
-  border-radius: 50%;
-  background: currentColor;
-  box-shadow: 0 calc(var(--cell) * -0.42) 0 currentColor;
-  transform: translateY(calc(var(--cell) * 0.15));
 }
-.bar.repeat-open b {
-  left: calc(var(--cell) * 0.32);
+svg.bar {
+  width: calc(var(--cell) * 0.3);
+  height: 100%;
+  fill: currentColor;
+  overflow: visible;
 }
-.bar.repeat-close b {
-  right: calc(var(--cell) * 0.32);
+svg.bar.repeat-close {
+  transform: scaleX(-1);
 }
 .section {
   position: absolute;
-  left: calc(var(--cell) * -0.12);
-  top: calc(var(--cell) * -0.32);
-  min-width: calc(var(--cell) * 0.5);
-  height: calc(var(--cell) * 0.55);
-  padding: 0 calc(var(--cell) * 0.08);
+  left: calc(var(--cell) * -0.42);
+  top: calc(var(--cell) * -0.68);
+  min-width: calc(var(--cell) * 0.62);
+  height: calc(var(--cell) * 0.64);
+  padding: 0 calc(var(--cell) * 0.06);
+  box-sizing: border-box;
   display: grid;
   place-items: center;
-  font-size: calc(var(--cell) * 0.46);
-  font-weight: 600;
+  font-family: var(--head-font);
+  font-stretch: normal;
+  font-size: calc(var(--cell) * 0.6);
+  font-weight: 700;
   background: var(--ink);
   color: var(--paper);
   z-index: 2;
   line-height: 1;
 }
+.section.wide {
+  font-size: calc(var(--cell) * 0.48);
+}
 .time {
   position: absolute;
-  left: calc(var(--cell) * 0.3);
-  top: 16%;
+  left: calc(var(--cell) * 0.12);
+  top: 0;
+  bottom: 0;
   display: flex;
   flex-direction: column;
-  font-size: calc(var(--cell) * 0.5);
-  font-weight: 600;
-  line-height: 0.85;
+  justify-content: center;
+  align-items: center;
+  font-size: calc(var(--cell) * 1.02);
+  font-weight: 700;
+  line-height: 0.74;
   z-index: 2;
 }
+.time span:first-child {
+  border-bottom: calc(var(--cell) * 0.045) solid currentColor;
+  padding-bottom: calc(var(--cell) * 0.04);
+  margin-bottom: calc(var(--cell) * 0.04);
+}
+/* at the start of a row the time signature sits in the left margin */
+.cell.first .time {
+  left: calc(var(--cell) * -0.6);
+}
+.cell:not(.first):has(.time) .chord {
+  left: calc(var(--cell) * 0.6);
+}
 .cell:has(.repeat-open) .chord {
-  left: calc(var(--cell) * 0.5);
+  left: calc(var(--cell) * 0.22);
 }
-.cell:has(.repeat-open):has(.time) .time {
-  left: calc(var(--cell) * 0.5);
+.cell:not(.first):has(.time):has(.repeat-open) .time {
+  left: calc(var(--cell) * 0.3);
 }
-.cell:has(.repeat-open):has(.time) .chord {
-  left: calc(var(--cell) * 0.9);
-}
-.cell:has(.time) .chord {
-  left: calc(var(--cell) * 0.68);
+.cell:not(.first):has(.time):has(.repeat-open) .chord {
+  left: calc(var(--cell) * 0.85);
 }
 .ending {
   position: absolute;
-  left: calc(var(--cell) * 0.1);
-  top: calc(var(--cell) * -0.22);
-  height: calc(var(--cell) * 0.4);
-  border-left: calc(var(--cell) * 0.04) solid currentColor;
-  border-top: calc(var(--cell) * 0.04) solid currentColor;
-  font-size: calc(var(--cell) * 0.36);
+  left: calc(var(--cell) * 0.05);
+  top: calc(var(--cell) * -0.62);
+  height: calc(var(--cell) * 0.5);
+  box-sizing: border-box;
+  border-left: calc(var(--cell) * 0.035) solid currentColor;
+  border-top: calc(var(--cell) * 0.035) solid currentColor;
+  font-family: var(--head-font);
+  font-stretch: normal;
+  font-size: calc(var(--cell) * 0.4);
+  font-weight: 700;
   padding-left: calc(var(--cell) * 0.06);
   z-index: 2;
   line-height: 1.1;
@@ -691,72 +765,76 @@ svg {
   z-index: 2;
 }
 .mark-svg {
-  width: calc(var(--cell) * 0.5);
-  height: calc(var(--cell) * 0.5);
+  width: calc(var(--cell) * 0.55);
+  height: calc(var(--cell) * 0.55);
   display: block;
 }
 .mark.coda,
 .mark.segno {
-  top: calc(var(--cell) * -0.35);
+  top: calc(var(--cell) * -0.62);
   right: calc(var(--cell) * -0.1);
 }
 .cell:has(.section) .mark {
   right: auto;
-  left: calc(var(--cell) * 0.45);
+  left: calc(var(--cell) * 0.35);
 }
 .mark.fermata-wrap {
-  top: calc(var(--cell) * -0.1);
-  left: calc(var(--cell) * 0.3);
+  top: calc(var(--cell) * -0.38);
+  left: calc(var(--cell) * 0.25);
 }
 .mark-svg.fermata {
-  height: calc(var(--cell) * 0.3);
+  height: calc(var(--cell) * 0.32);
 }
 .sym {
   position: absolute;
   z-index: 1;
 }
 .repeat-sign {
-  width: calc(var(--cell) * 0.9);
-  height: calc(var(--cell) * 0.9);
+  width: calc(var(--cell) * 1.08);
+  height: calc(var(--cell) * 1.08);
+  display: block;
 }
+/* one-bar repeat: centered on the right edge of its cell, the middle of a 4-cell bar */
 .sym.repeat {
-  left: calc(var(--cell) * 0.6);
-  bottom: calc(var(--cell) * 0.4);
+  right: calc(var(--cell) * -0.54);
+  top: calc(50% - var(--cell) * 0.54);
 }
 .sym.repeat2 {
   right: calc(var(--cell) * -0.7);
-  bottom: calc(var(--cell) * 0.4);
+  top: calc(50% - var(--cell) * 0.54);
 }
 .sym.repeat2 .repeat-sign {
-  width: calc(var(--cell) * 1.4);
+  width: calc(var(--cell) * 1.6);
 }
 .sym.nc {
-  left: calc(var(--cell) * 0.14);
-  bottom: calc(var(--cell) * 0.32);
-  font-size: calc(var(--cell) * 0.6);
+  left: calc(var(--cell) * 0.12);
+  bottom: calc(var(--cell) * 0.3);
+  font-size: calc(var(--cell) * 0.66);
+  font-weight: 600;
   white-space: nowrap;
+  transform-origin: left bottom;
 }
 .sym.slash {
   left: calc(var(--cell) * 0.2);
-  bottom: calc(var(--cell) * 0.25);
-  font-size: calc(var(--cell) * 1.1);
+  bottom: calc(var(--cell) * 0.2);
+  font-size: calc(var(--cell) * 1.2);
 }
 .staff-text {
   position: absolute;
   left: calc(var(--cell) * 0.1);
-  bottom: calc(var(--cell) * -0.12);
-  font-size: calc(var(--cell) * 0.34);
+  bottom: calc(var(--cell) * -0.42);
+  font-size: calc(var(--cell) * 0.4);
   white-space: nowrap;
   font-style: italic;
   z-index: 2;
 }
 .staff-text.top {
   bottom: auto;
-  top: calc(var(--cell) * -0.3);
+  top: calc(var(--cell) * -0.55);
 }
 .staff-text.end {
   font-style: normal;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 /* chord diagrams */
@@ -1336,7 +1414,7 @@ input[type='range'] {
     padding: 0;
   }
   .chart {
-    --cell: calc(7.2in / 16);
+    --cell: calc(7.2in / 16.95);
     max-width: none;
   }
   .cell.in-measure {
