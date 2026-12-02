@@ -1,0 +1,809 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { DEFAULT_SETTINGS, player, type PlaySettings } from './audio/engine'
+import { resolveStyle } from './audio/engine'
+import { ChartView } from './components/ChartView'
+import { ChordDiagram } from './components/ChordDiagram'
+import { Editor } from './components/Editor'
+import { PlayerPanel, Transport, usePlayerState } from './components/PlayerPanel'
+import { filterSongs, SongList, sortSongs } from './components/SongList'
+import { buildMeasures, parseMusic, playOrder } from './lib/chart'
+import { transposeChord, transposeKey, useSharps, voiceChord, type Chord } from './lib/chords'
+import { encodeLink, newId, parseLink, type Song } from './lib/ireal'
+import {
+  addToPlaylist,
+  allSongs,
+  createPlaylist,
+  deleteForever,
+  deletePlaylist,
+  exportBackup,
+  getState,
+  importBackup,
+  importSongs,
+  markViewed,
+  movePlaylistSong,
+  removeFromPlaylist,
+  renamePlaylist,
+  restoreSong,
+  revertSong,
+  saveSong,
+  setPrefs,
+  setSongPrefs,
+  toggleFavorite,
+  trashSong,
+  useSong,
+  useStore,
+  type AppPrefs,
+} from './state/store'
+
+type ListId = 'all' | 'viewed' | 'imported' | 'edited' | 'mine' | 'favorites' | 'trash' | `pl:${string}`
+
+interface Route {
+  list: ListId
+  song: string | null
+  edit: boolean
+}
+
+function parseHash(): Route {
+  const h = decodeURIComponent(location.hash.slice(1))
+  const p = new URLSearchParams(h)
+  return { list: (p.get('l') as ListId) || 'all', song: p.get('s'), edit: p.get('e') === '1' }
+}
+function routeHash(r: Route): string {
+  const p = new URLSearchParams()
+  if (r.list !== 'all') p.set('l', r.list)
+  if (r.song) p.set('s', r.song)
+  if (r.edit) p.set('e', '1')
+  const s = p.toString()
+  return s ? '#' + s : '#'
+}
+
+function useRoute(): [Route, (r: Partial<Route>, replace?: boolean) => void] {
+  const [route, setRoute] = useState(parseHash)
+  useEffect(() => {
+    const h = () => setRoute(parseHash())
+    window.addEventListener('hashchange', h)
+    return () => window.removeEventListener('hashchange', h)
+  }, [])
+  const go = useCallback((r: Partial<Route>, replace = false) => {
+    const next = { ...parseHash(), ...r }
+    const hash = routeHash(next)
+    if (replace) history.replaceState(null, '', hash)
+    else history.pushState(null, '', hash)
+    setRoute(next)
+  }, [])
+  return [route, go]
+}
+
+function useMedia(q: string) {
+  const [m, setM] = useState(() => matchMedia(q).matches)
+  useEffect(() => {
+    const mq = matchMedia(q)
+    const h = () => setM(mq.matches)
+    mq.addEventListener('change', h)
+    return () => mq.removeEventListener('change', h)
+  }, [q])
+  return m
+}
+
+interface Menu {
+  x: number
+  y: number
+  items: { label: string; action: () => void; danger?: boolean }[]
+}
+
+export default function App() {
+  const ready = useStore((s) => s.ready)
+  const user = useStore((s) => s.user)
+  const prefs = useStore((s) => s.prefs)
+  const builtinPlaylists = useStore((s) => s.builtinPlaylists)
+  const [route, go] = useRoute()
+  const [query, setQuery] = useState('')
+  const [menu, setMenu] = useState<Menu | null>(null)
+  const [dialog, setDialog] = useState<null | 'import' | 'settings' | 'share' | 'about'>(null)
+  const [sidebar, setSidebar] = useState(true)
+  const [libraryHidden, setLibraryHidden] = useState(false)
+  const [toast, setToast] = useState('')
+  const wide = useMedia('(min-width: 900px)')
+  const xl = useMedia('(min-width: 1280px)')
+  const song = useSong(route.song)
+  const ps = usePlayerState()
+
+  // theme
+  useEffect(() => {
+    const t = prefs.theme === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : prefs.theme
+    document.documentElement.dataset.theme = t
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#f4f4f2' : '#111214')
+  }, [prefs.theme])
+
+  useEffect(() => {
+    if (toast) {
+      const t = setTimeout(() => setToast(''), 2500)
+      return () => clearTimeout(t)
+    }
+  }, [toast])
+
+  // handle shared links: #import=<irealb link>
+  useEffect(() => {
+    if (!ready) return
+    const h = location.hash
+    const m = /^#import=(.*)$/s.exec(h)
+    if (m) {
+      try {
+        const link = decodeURIComponent(m[1])
+        const { name, songs } = parseLink(link)
+        const ids = importSongs(songs, name)
+        go({ list: 'imported', song: ids[0] ?? null }, true)
+        setToast(`Imported ${songs.length} song${songs.length === 1 ? '' : 's'}`)
+      } catch {
+        setToast('Could not read the shared link')
+      }
+    }
+  }, [ready, go])
+
+  const lists = useMemo(() => {
+    const all = allSongs()
+    void user.songs
+    const trash = user.trash
+    const live = all.filter((s) => !trash[s.id])
+    const byTime = (rec: Record<string, number>) =>
+      Object.entries(rec)
+        .sort((a, b) => b[1] - a[1])
+        .map(([id]) => live.find((s) => s.id === id))
+        .filter((s): s is Song => !!s)
+    return { all, live, byTime }
+  }, [user])
+
+  const currentList: { songs: Song[]; sorted: boolean; title: string; playlist?: string; builtinPl?: boolean } = useMemo(() => {
+    const { live, all, byTime } = lists
+    const l = route.list
+    if (l === 'viewed') return { songs: byTime(user.viewed).slice(0, 100), sorted: false, title: 'Last Viewed' }
+    if (l === 'imported') return { songs: byTime(user.imported), sorted: false, title: 'Last Imported' }
+    if (l === 'edited') return { songs: byTime(user.edited), sorted: false, title: 'Last Edited' }
+    if (l === 'favorites') return { songs: byTime(user.favorites), sorted: false, title: 'Favorites' }
+    if (l === 'mine') return { songs: live.filter((s) => !s.id.startsWith('b')), sorted: true, title: 'My Songs' }
+    if (l === 'trash') return { songs: all.filter((s) => user.trash[s.id]), sorted: true, title: 'Trash' }
+    if (l.startsWith('pl:')) {
+      const id = l.slice(3)
+      const pl = [...builtinPlaylists, ...user.playlists].find((p) => p.id === id)
+      if (pl) {
+        const map = new Map(live.map((s) => [s.id, s]))
+        return { songs: pl.songs.map((x) => map.get(x)).filter((s): s is Song => !!s), sorted: !!pl.builtin, title: pl.name, playlist: pl.id, builtinPl: pl.builtin }
+      }
+    }
+    return { songs: live, sorted: true, title: 'All Songs' }
+  }, [lists, route.list, user, builtinPlaylists])
+
+  const visibleList = useMemo(() => {
+    const f = filterSongs(currentList.songs, query)
+    return currentList.sorted ? sortSongs(f, prefs.sort) : f
+  }, [currentList, query, prefs.sort])
+
+  // per-song settings
+  const songPrefs = song ? user.songPrefs[song.id] : undefined
+  const settings: PlaySettings = useMemo(
+    () => ({
+      ...prefs.play,
+      tempo: songPrefs?.tempo ?? 0,
+      transpose: songPrefs?.transpose ?? 0,
+      style: songPrefs?.style ?? '',
+      repeats: songPrefs?.repeats ?? (song?.repeats || prefs.play.repeats || 3),
+    }),
+    [prefs.play, songPrefs, song?.repeats],
+  )
+
+  const changeSettings = useCallback(
+    (patch: Partial<PlaySettings>, rebuild: boolean) => {
+      if (!song) return
+      const songKeys = ['tempo', 'transpose', 'style', 'repeats'] as const
+      const sp: Record<string, unknown> = {}
+      const gp: Partial<PlaySettings> = {}
+      for (const [k, v] of Object.entries(patch)) {
+        if ((songKeys as readonly string[]).includes(k)) sp[k] = v
+        else (gp as Record<string, unknown>)[k] = v
+      }
+      if (Object.keys(sp).length) setSongPrefs(song.id, sp)
+      if (Object.keys(gp).length) setPrefs((p) => ({ ...p, play: { ...p.play, ...gp } }))
+      const next = { ...settings, ...patch }
+      if (rebuild) player.restart(song, next)
+      else player.applyMix(next)
+    },
+    [song, settings],
+  )
+
+  const play = useCallback(
+    (from?: number) => {
+      if (!song) return
+      void player.play(song, settings, from ?? 0)
+    },
+    [song, settings],
+  )
+  const stop = useCallback(() => player.stop(), [])
+
+  // stop when the song changes
+  useEffect(() => {
+    player.stop()
+    if (route.song) markViewed(route.song)
+  }, [route.song])
+
+  // keyboard shortcuts
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (route.edit || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return
+      if (e.key === ' ') {
+        e.preventDefault()
+        if (ps.playing) stop()
+        else play()
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && wide) {
+          // prev / next song
+        }
+        const i = visibleList.findIndex((s) => s.id === route.song)
+        const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1
+        const n = visibleList[Math.max(0, Math.min(visibleList.length - 1, i + d))]
+        if (n) {
+          e.preventDefault()
+          go({ song: n.id }, true)
+        }
+      } else if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key === 'f')) {
+        e.preventDefault()
+        document.querySelector<HTMLInputElement>('.search input')?.focus()
+      } else if (e.key === '+' || e.key === '=') changeSettings({ transpose: ((settings.transpose + 7) % 12) - 6 }, true)
+      else if (e.key === '-') changeSettings({ transpose: ((settings.transpose + 17) % 12) - 6 }, true)
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [ps.playing, play, stop, visibleList, route, go, wide, changeSettings, settings.transpose])
+
+  const measures = useMemo(() => (song ? buildMeasures(parseMusic(song.music)) : []), [song])
+  const visual = ps.playing ? ps.v : null
+  const shownTranspose = visual ? visual.transpose : settings.transpose
+  const activeMeasure: [number, number] | null = visual && visual.measure >= 0 ? [measures[visual.measure]?.cellStart ?? 0, measures[visual.measure]?.cellEnd ?? 0] : null
+
+  // current chord for diagrams
+  const currentChord: Chord | null = useMemo(() => {
+    if (!song || prefs.diagrams === 'off') return null
+    const cells = parseMusic(song.music)
+    const key = transposeKey(song.key || 'C', shownTranspose)
+    let c: Chord | undefined
+    if (visual && visual.cell !== null) {
+      for (let i = visual.cell; i >= 0; i--)
+        if (cells[i]?.chord) {
+          c = cells[i].chord
+          break
+        }
+    } else c = cells.find((x) => x.chord)?.chord
+    return c ? transposeChord(c, shownTranspose, useSharps(key)) : null
+  }, [song, visual, shownTranspose, prefs.diagrams])
+
+  const uniqueChords = useMemo(() => {
+    if (!song || prefs.diagrams === 'off' || ps.playing) return []
+    const key = transposeKey(song.key || 'C', shownTranspose)
+    const seen = new Map<string, Chord>()
+    for (const c of parseMusic(song.music)) if (c.chord && c.chord.root !== 'W') {
+      const t = transposeChord(c.chord, shownTranspose, useSharps(key))
+      const k = t.root + t.quality + (t.bass ?? '')
+      if (!seen.has(k)) seen.set(k, t)
+    }
+    return [...seen.values()]
+  }, [song, shownTranspose, prefs.diagrams, ps.playing])
+
+  const onCellTap = useCallback(
+    (cell: number) => {
+      if (!song) return
+      const mi = measures.findIndex((m) => cell >= m.cellStart && cell < m.cellEnd)
+      if (mi < 0) return
+      const order = playOrder(measures, settings.repeats)
+      const pos = order.findIndex((o) => o.measure === mi)
+      if (pos >= 0 && ps.playing) play(pos)
+    },
+    [song, measures, settings.repeats, ps.playing, play],
+  )
+
+  const songMenu = (s: Song, x: number, y: number) => {
+    const items: Menu['items'] = [
+      { label: 'Open', action: () => go({ song: s.id, edit: false }) },
+      { label: 'Edit', action: () => go({ song: s.id, edit: true }) },
+      { label: user.favorites[s.id] ? 'Remove from Favorites' : 'Add to Favorites', action: () => toggleFavorite(s.id) },
+      {
+        label: 'Duplicate',
+        action: () => {
+          const id = newId()
+          saveSong({ ...s, id, title: s.title + ' (copy)' })
+          go({ song: id })
+        },
+      },
+      { label: 'Copy share link', action: () => copyShare([s]) },
+      ...user.playlists.map((p) => ({ label: `Add to “${p.name}”`, action: () => addToPlaylist(p.id, [s.id]) })),
+      {
+        label: 'Add to new playlist…',
+        action: () => {
+          const name = prompt('Playlist name')
+          if (name) createPlaylist(name, [s.id])
+        },
+      },
+    ]
+    if (currentList.playlist && !currentList.builtinPl) items.push({ label: 'Remove from this playlist', action: () => removeFromPlaylist(currentList.playlist!, s.id) })
+    if (s.id.startsWith('b') && user.songs[s.id]) items.push({ label: 'Revert to original', action: () => revertSong(s.id) })
+    if (user.trash[s.id]) {
+      items.push({ label: 'Restore', action: () => restoreSong(s.id) })
+      items.push({ label: 'Delete forever', danger: true, action: () => deleteForever(s.id) })
+    } else items.push({ label: 'Move to Trash', danger: true, action: () => trashSong(s.id) })
+    setMenu({ x, y, items })
+  }
+
+  const copyShare = async (songs: Song[], name?: string) => {
+    const link = encodeLink(songs, name)
+    const url = `${location.origin}/#import=${encodeURIComponent(link)}`
+    try {
+      if (navigator.share && !wide) await navigator.share({ title: name ?? songs[0]?.title, url })
+      else {
+        await navigator.clipboard.writeText(url)
+        setToast('Share link copied')
+      }
+    } catch {
+      /* cancelled */
+    }
+  }
+
+  if (!ready) return <div className="loading-screen">Loading library…</div>
+
+  const editing = route.edit && (song || route.song === 'new')
+  const editSong: Song | undefined = route.song === 'new' ? { id: newId(), title: '', composer: '', style: 'Medium Swing', key: 'C', transpose: 0, music: '', groove: '', bpm: 0, repeats: 0 } : song
+
+  const styleLabel = song ? (settings.style ? resolveStyle(song, settings).name : song.style) : ''
+
+  const showList = wide ? !libraryHidden : !route.song
+  const showChart = !!song && (wide || !!route.song)
+
+  const sidebarEl = (
+    <nav className={`sidebar${sidebar ? '' : ' hidden'}`}>
+      <div className="search">
+        <input type="search" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search songs" />
+      </div>
+      <div className="nav-title">Library</div>
+      {(
+        [
+          ['all', 'Songs', lists.live.length],
+          ['favorites', 'Favorites', Object.keys(user.favorites).length],
+          ['viewed', 'Last Viewed', Math.min(100, Object.keys(user.viewed).length)],
+          ['imported', 'Last Imported', Object.keys(user.imported).length],
+          ['edited', 'Last Edited', Object.keys(user.edited).length],
+          ['mine', 'My Songs', lists.live.filter((s) => !s.id.startsWith('b')).length],
+          ['trash', 'Trash', Object.keys(user.trash).length],
+        ] as [ListId, string, number][]
+      ).map(([id, label, n]) => (
+        <button key={id} className={`nav-item${route.list === id ? ' on' : ''}`} onClick={() => go({ list: id })}>
+          <span>{label}</span>
+          <small>{n}</small>
+        </button>
+      ))}
+      <div className="nav-title">
+        Playlists
+        <button
+          className="nav-add"
+          title="New playlist"
+          onClick={() => {
+            const name = prompt('Playlist name')
+            if (name) {
+              const id = createPlaylist(name)
+              go({ list: `pl:${id}` })
+            }
+          }}
+        >
+          +
+        </button>
+      </div>
+      {[...builtinPlaylists, ...user.playlists].map((p) => (
+        <button
+          key={p.id}
+          className={`nav-item${route.list === `pl:${p.id}` ? ' on' : ''}`}
+          onClick={() => go({ list: `pl:${p.id}` })}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            const items: Menu['items'] = [{ label: 'Share playlist link', action: () => copyShare(p.songs.map((id) => allSongs().find((s) => s.id === id)!).filter(Boolean), p.name) }]
+            if (!p.builtin) {
+              items.push({
+                label: 'Rename',
+                action: () => {
+                  const n = prompt('Playlist name', p.name)
+                  if (n) renamePlaylist(p.id, n)
+                },
+              })
+              items.push({ label: 'Delete playlist', danger: true, action: () => deletePlaylist(p.id) })
+            }
+            setMenu({ x: e.clientX, y: e.clientY, items })
+          }}
+        >
+          <span>{p.name}</span>
+          <small>{p.songs.length}</small>
+        </button>
+      ))}
+      <div className="nav-foot">
+        <button className="btn" onClick={() => setDialog('import')}>
+          Import
+        </button>
+        <button className="btn" onClick={() => setDialog('settings')}>
+          Settings
+        </button>
+      </div>
+    </nav>
+  )
+
+  return (
+    <div className={`app${wide ? ' wide' : ' narrow'}${prefs.playerOpen && song && wide ? ' with-player' : ''}`} onClick={() => menu && setMenu(null)}>
+      {wide && sidebarEl}
+      {showList && (
+        <section className="library">
+          <div className="topbar">
+            {wide ? (
+              <button className="btn-icon" onClick={() => setSidebar(!sidebar)} aria-label="Toggle sidebar">
+                <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M9 5v14" stroke="currentColor" strokeWidth="1.7" /></svg>
+              </button>
+            ) : (
+              <select className="list-picker" value={route.list} onChange={(e) => go({ list: e.target.value as ListId })} aria-label="List">
+                <option value="all">All Songs</option>
+                <option value="favorites">Favorites</option>
+                <option value="viewed">Last Viewed</option>
+                <option value="imported">Last Imported</option>
+                <option value="edited">Last Edited</option>
+                <option value="mine">My Songs</option>
+                {[...builtinPlaylists, ...user.playlists].map((p) => (
+                  <option key={p.id} value={`pl:${p.id}`}>
+                    {p.name}
+                  </option>
+                ))}
+                <option value="trash">Trash</option>
+              </select>
+            )}
+            <h2>{currentList.title}</h2>
+            <span className="grow" />
+            <button className="btn-icon" title="New song" aria-label="New song" onClick={() => go({ song: 'new', edit: true })}>
+              <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2" /></svg>
+            </button>
+            {!wide && (
+              <button className="btn-icon" aria-label="Menu" onClick={(e) => {
+                e.stopPropagation()
+                setMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  items: [
+                    { label: 'Import songs', action: () => setDialog('import') },
+                    { label: 'New playlist', action: () => { const n = prompt('Playlist name'); if (n) go({ list: `pl:${createPlaylist(n)}` }) } },
+                    { label: 'Settings', action: () => setDialog('settings') },
+                  ],
+                })
+              }}>
+                <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+              </button>
+            )}
+          </div>
+          {!wide && (
+            <div className="search mobile">
+              <input type="search" placeholder="Search songs, composers, styles" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search songs" />
+            </div>
+          )}
+          <SongList
+            songs={currentList.songs}
+            sort={currentList.sorted ? prefs.sort : null}
+            onSort={(k) => setPrefs((p) => ({ ...p, sort: { key: k, dir: p.sort.key === k ? ((-p.sort.dir) as 1 | -1) : 1 } }))}
+            selected={route.song}
+            onSelect={(id) => go({ song: id, edit: false }, wide)}
+            onContext={songMenu}
+            query={query}
+            empty={route.list === 'trash' ? 'Trash is empty' : route.list === 'mine' ? 'Tap + to write your first chart' : undefined}
+            reorder={currentList.playlist && !currentList.builtinPl && !query ? (a, b) => movePlaylistSong(currentList.playlist!, a, b) : undefined}
+          />
+        </section>
+      )}
+      {editing && editSong ? (
+        <div className="editor-overlay">
+          <Editor
+            song={editSong}
+            notation={prefs.notation}
+            onCancel={() => go({ edit: false, song: route.song === 'new' ? null : route.song }, true)}
+            onSave={(s) => {
+              saveSong(s)
+              go({ song: s.id, edit: false }, true)
+              setToast('Saved')
+            }}
+          />
+        </div>
+      ) : null}
+      {showChart && song ? (
+        <main className="chart-pane" style={{ ['--font-scale' as string]: prefs.fontScale }}>
+          <div className="chart-toolbar">
+            {!wide && (
+              <button className="btn-icon" onClick={() => history.length > 1 ? history.back() : go({ song: null })} aria-label="Back">
+                <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
+              </button>
+            )}
+            {wide && (
+              <button className="btn-icon" onClick={() => setLibraryHidden(!libraryHidden)} aria-label="Toggle library" title="Toggle library">
+                <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" strokeWidth="1.8" /></svg>
+              </button>
+            )}
+            <span className="grow" />
+            <button className="btn-icon" title="Smaller" aria-label="Smaller text" onClick={() => setPrefs((p) => ({ ...p, fontScale: Math.max(0.6, +(p.fontScale - 0.1).toFixed(2)) }))}>
+              <span className="aa small">A</span>
+            </button>
+            <button className="btn-icon" title="Larger" aria-label="Larger text" onClick={() => setPrefs((p) => ({ ...p, fontScale: Math.min(1.6, +(p.fontScale + 0.1).toFixed(2)) }))}>
+              <span className="aa">A</span>
+            </button>
+            <button className={`btn-icon${user.favorites[song.id] ? ' on' : ''}`} title="Favorite" aria-label="Favorite" onClick={() => toggleFavorite(song.id)}>
+              <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill={user.favorites[song.id] ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7" /></svg>
+            </button>
+            <button className="btn-icon" title="Chord diagrams" aria-label="Chord diagrams" onClick={() => setPrefs((p) => ({ ...p, diagrams: p.diagrams === 'off' ? 'piano' : p.diagrams === 'piano' ? 'guitar' : p.diagrams === 'guitar' ? 'ukulele' : 'off' }))}>
+              <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M5 8h14M9.6 3v18M14.4 3v18" stroke="currentColor" strokeWidth="1.2" /><circle cx="9.6" cy="11" r="1.6" /><circle cx="14.4" cy="14" r="1.6" /></svg>
+            </button>
+            <button className="btn-icon" title="Edit" aria-label="Edit" onClick={() => go({ edit: true })}>
+              <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
+            </button>
+            <button
+              className="btn-icon"
+              title="Share"
+              aria-label="Share"
+              onClick={(e) => {
+                e.stopPropagation()
+                setMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  items: [
+                    { label: 'Copy share link', action: () => copyShare([song]) },
+                    {
+                      label: 'Copy iReal-format link',
+                      action: async () => {
+                        await navigator.clipboard.writeText(encodeLink([song]))
+                        setToast('Link copied')
+                      },
+                    },
+                    { label: 'Print / PDF', action: () => window.print() },
+                    { label: 'More…', action: () => songMenu(song, e.clientX, e.clientY) },
+                  ],
+                })
+              }}
+            >
+              <svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
+            </button>
+            {wide && (
+              <button className={`btn-icon${prefs.playerOpen ? ' on' : ''}`} title="Player" aria-label="Toggle player" onClick={() => setPrefs((p) => ({ ...p, playerOpen: !p.playerOpen }))}>
+                <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M15 5v14" stroke="currentColor" strokeWidth="1.7" /></svg>
+              </button>
+            )}
+          </div>
+          <div className="chart-scroll">
+            <ChartView
+              song={song}
+              transpose={shownTranspose}
+              notation={prefs.notation}
+              showAlt={prefs.showAlt}
+              activeCell={visual?.cell ?? null}
+              activeMeasure={activeMeasure}
+              onCellTap={onCellTap}
+              styleLabel={styleLabel}
+            />
+            {prefs.diagrams !== 'off' && (
+              <div className="diagrams">
+                {(ps.playing ? (currentChord ? [currentChord] : []) : uniqueChords).map((c, i) => (
+                  <ChordDiagram key={i + c.root + c.quality + (c.bass ?? '')} chord={c} kind={prefs.diagrams as 'piano' | 'guitar' | 'ukulele'} onPlay={() => void player.preview(voiceChord(c, null, true), 'piano')} />
+                ))}
+              </div>
+            )}
+          </div>
+          {!(wide && prefs.playerOpen) && (
+            <div className="mobile-player">
+              <Transport song={song} settings={settings} onChange={changeSettings} onPlay={() => play()} onStop={stop} playing={ps.playing} loading={ps.loading} visual={visual} />
+              <button className="btn-icon" aria-label="Player settings" onClick={() => setDialog('about')}>
+                <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" strokeWidth="1.8" /><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" strokeWidth="1.8" /><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+              </button>
+            </div>
+          )}
+        </main>
+      ) : (
+        wide && (
+          <main className="chart-pane empty">
+            <div className="empty-hint">
+              <h2>Pick a song</h2>
+              <p>{lists.live.length.toLocaleString()} chord charts. Space plays, arrows move between songs, / searches.</p>
+            </div>
+          </main>
+        )
+      )}
+      {song && wide && prefs.playerOpen && (
+        <aside className="player-pane">
+          <PlayerPanel song={song} settings={settings} onChange={changeSettings} onPlay={() => play()} onStop={stop} playing={ps.playing} loading={ps.loading} visual={visual} full={xl} />
+        </aside>
+      )}
+      {dialog === 'about' && song && (
+        <Sheet onClose={() => setDialog(null)} title="Player">
+          <PlayerPanel song={song} settings={settings} onChange={changeSettings} onPlay={() => play()} onStop={stop} playing={ps.playing} loading={ps.loading} visual={visual} />
+        </Sheet>
+      )}
+      {dialog === 'import' && (
+        <ImportDialog
+          onClose={() => setDialog(null)}
+          onImported={(ids, n) => {
+            setDialog(null)
+            setToast(`Imported ${n} song${n === 1 ? '' : 's'}`)
+            go({ list: 'imported', song: ids[0] ?? null })
+          }}
+        />
+      )}
+      {dialog === 'settings' && <SettingsDialog prefs={prefs} onClose={() => setDialog(null)} onToast={setToast} />}
+      {menu && (
+        <div className="menu" style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.min(menu.y, window.innerHeight - menu.items.length * 36 - 12) }} onClick={(e) => e.stopPropagation()}>
+          {menu.items.map((it) => (
+            <button
+              key={it.label}
+              className={it.danger ? 'danger' : ''}
+              onClick={() => {
+                setMenu(null)
+                it.action()
+              }}
+            >
+              {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  )
+}
+
+function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+        <div className="sheet-head">
+          <h3>{title}</h3>
+          <button className="btn" onClick={onClose}>
+            Done
+          </button>
+        </div>
+        <div className="sheet-body">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported: (ids: string[], n: number) => void }) {
+  const [text, setText] = useState('')
+  const [err, setErr] = useState('')
+  const run = (src: string) => {
+    setErr('')
+    const links = src.match(/irealb(?:ook)?:\/\/[^\s"'<>]+/g)
+    if (!links) {
+      setErr('No chord chart links found. Paste an irealb:// link, or open an exported .html file.')
+      return
+    }
+    let all: string[] = []
+    let n = 0
+    for (const l of links) {
+      try {
+        const { name, songs } = parseLink(l)
+        all = all.concat(importSongs(songs, name || undefined))
+        n += songs.length
+      } catch {
+        /* skip bad link */
+      }
+    }
+    if (!n) setErr('Those links had no songs in them.')
+    else onImported(all, n)
+  }
+  return (
+    <Sheet title="Import" onClose={onClose}>
+      <p className="muted">Paste chord chart links (irealb://…) from forums, emails or exported playlists, or open a saved .html/.txt file. Everything stays on this device.</p>
+      <textarea className="import-text" value={text} onChange={(e) => setText(e.target.value)} placeholder="irealb://…" />
+      {err && <div className="editor-errors">{err}</div>}
+      <div className="two">
+        <label className="btn file">
+          Open file…
+          <input
+            type="file"
+            accept=".html,.htm,.txt,text/html,text/plain"
+            onChange={async (e) => {
+              const f = e.target.files?.[0]
+              if (f) run(await f.text())
+            }}
+          />
+        </label>
+        <button className="btn primary" onClick={() => run(text)}>
+          Import
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+function SettingsDialog({ prefs, onClose, onToast }: { prefs: AppPrefs; onClose: () => void; onToast: (s: string) => void }) {
+  return (
+    <Sheet title="Settings" onClose={onClose}>
+      <div className="field">
+        <select value={prefs.theme} onChange={(e) => setPrefs((p) => ({ ...p, theme: e.target.value as AppPrefs['theme'] }))}>
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+          <option value="auto">Match system</option>
+        </select>
+        <small>Appearance</small>
+      </div>
+      <div className="field">
+        <select value={prefs.notation} onChange={(e) => setPrefs((p) => ({ ...p, notation: e.target.value as AppPrefs['notation'] }))}>
+          <option value="symbols">Symbols (CΔ7, C−7, Cø7, C°7)</option>
+          <option value="text">Text (Cmaj7, Cm7, Cm7b5, Cdim7)</option>
+        </select>
+        <small>Chord symbols</small>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={prefs.showAlt} onChange={(e) => setPrefs((p) => ({ ...p, showAlt: e.target.checked }))} />
+        Show alternate chords
+      </label>
+      <div className="slider-row">
+        <span>Chart text size</span>
+        <input type="range" min={0.6} max={1.6} step={0.05} value={prefs.fontScale} onChange={(e) => setPrefs((p) => ({ ...p, fontScale: Number(e.target.value) }))} />
+      </div>
+      <div className="field">
+        <select value={prefs.diagrams} onChange={(e) => setPrefs((p) => ({ ...p, diagrams: e.target.value as AppPrefs['diagrams'] }))}>
+          <option value="off">Off</option>
+          <option value="piano">Piano</option>
+          <option value="guitar">Guitar</option>
+          <option value="ukulele">Ukulele</option>
+        </select>
+        <small>Chord diagrams</small>
+      </div>
+      <hr />
+      <h4>Backup</h4>
+      <p className="muted">Your songs, edits and playlists live in this browser. Save a backup to move them to another device.</p>
+      <div className="two">
+        <button
+          className="btn"
+          onClick={() => {
+            const blob = new Blob([exportBackup()], { type: 'application/json' })
+            const a = document.createElement('a')
+            a.href = URL.createObjectURL(blob)
+            a.download = `changes-backup-${new Date().toISOString().slice(0, 10)}.json`
+            a.click()
+          }}
+        >
+          Save backup
+        </button>
+        <label className="btn file">
+          Restore backup…
+          <input
+            type="file"
+            accept=".json,application/json"
+            onChange={async (e) => {
+              const f = e.target.files?.[0]
+              if (!f) return
+              try {
+                importBackup(await f.text())
+                onToast('Backup restored')
+              } catch {
+                onToast('That file is not a backup')
+              }
+            }}
+          />
+        </label>
+      </div>
+      <button
+        className="btn wide"
+        onClick={async () => {
+          const s = getState()
+          const mine = allSongs().filter((x) => !x.id.startsWith('b') && !s.user.trash[x.id])
+          if (!mine.length) return onToast('No songs of your own yet')
+          await navigator.clipboard.writeText(encodeLink(mine, 'My Songs'))
+          onToast(`Copied ${mine.length} songs as one link`)
+        }}
+      >
+        Copy all my songs as a link
+      </button>
+      <button className="btn wide" onClick={() => setPrefs((p) => ({ ...p, play: DEFAULT_SETTINGS }))}>
+        Reset player settings
+      </button>
+      <hr />
+      <p className="muted small">
+        Changes is free. Chord charts come from the free community playlists shared for iReal-format players (chord changes only). Instrument sounds: FluidR3 GM soundfont by Frank Wen (CC BY 3.0), via midi-js-soundfonts. Drums are synthesized.
+      </p>
+    </Sheet>
+  )
+}

@@ -1,0 +1,140 @@
+import { useMemo } from 'react'
+import { chordIntervals, chordLabel, pitchClass, voiceChord, type Chord } from '../lib/chords'
+
+const GUITAR = [40, 45, 50, 55, 59, 64] // E A D G B E
+const UKE = [67, 60, 64, 69] // G C E A (re-entrant)
+
+/** Search a playable fretting: every string fretted, muted or open, max 4-fret stretch. */
+export function findFretting(chord: Chord, tuning: number[]): (number | null)[] | null {
+  if (chord.root === 'W' && !chord.bass) return null
+  const root = pitchClass(chord.root === 'W' ? chord.bass! : chord.root)
+  const pcs = chordIntervals(chord.quality).map((x) => (x + root) % 12)
+  const bass = chord.bass ? pitchClass(chord.bass) : root
+  const essential = new Set(pcs.slice(0, Math.min(pcs.length, 4)))
+  const guitar = tuning.length === 6
+  let best: (number | null)[] | null = null
+  let bestScore = -Infinity
+  for (let pos = 0; pos <= 10; pos++) {
+    // candidates per string
+    const opts = tuning.map((open) => {
+      const o: (number | null)[] = guitar ? [null] : []
+      for (let f = pos === 0 ? 0 : pos; f <= pos + 3; f++) if (pcs.includes((open + f) % 12)) o.push(f)
+      if (pos > 0 && pcs.includes(open % 12)) o.push(0)
+      return o.length ? o : [null]
+    })
+    // brute force
+    const walk = (s: number, cur: (number | null)[]) => {
+      if (s === tuning.length) {
+        const notes = cur.map((f, k) => (f === null ? null : tuning[k] + f))
+        const sounding = notes.filter((n): n is number => n !== null)
+        if (sounding.length < Math.min(3, tuning.length)) return
+        const lowest = Math.min(...sounding)
+        const covered = new Set(sounding.map((n) => n % 12))
+        let score = 0
+        if (lowest % 12 === bass) score += 12
+        else if (guitar) return
+        for (const e of essential) if (covered.has(e)) score += 5
+        else score -= 9
+        score += sounding.length * 1.2
+        // muted strings only at the low side for guitar
+        let seenNote = false
+        for (const f of cur) {
+          if (f === null && seenNote) score -= 6
+          if (f !== null) seenNote = true
+        }
+        const fretted = cur.filter((f): f is number => f !== null && f > 0)
+        if (fretted.length) {
+          const span = Math.max(...fretted) - Math.min(...fretted)
+          if (span > 3) return
+          score -= span * 0.8
+          score -= Math.min(...fretted) * 0.35
+        }
+        if (fretted.length > 4 && guitar) {
+          // needs a barre: only ok if the min fret appears on multiple strings
+          const min = Math.min(...fretted)
+          if (cur.filter((f) => f === min).length < 2) return
+        }
+        if (score > bestScore) {
+          bestScore = score
+          best = [...cur]
+        }
+        return
+      }
+      for (const f of opts[s]) {
+        cur.push(f)
+        walk(s + 1, cur)
+        cur.pop()
+      }
+    }
+    walk(0, [])
+  }
+  return best
+}
+
+function Fretboard({ chord, tuning }: { chord: Chord; tuning: number[] }) {
+  const frets = useMemo(() => findFretting(chord, tuning), [chord, tuning])
+  if (!frets) return <div className="diagram-empty">—</div>
+  const strings = tuning.length
+  const fretted = frets.filter((f): f is number => f !== null && f > 0)
+  const min = fretted.length ? Math.min(...fretted) : 1
+  const start = Math.max(...(fretted.length ? fretted : [1])) <= 4 ? 1 : min
+  const W = 20 + (strings - 1) * 16
+  const sx = (s: number) => 10 + s * 16
+  const fy = (f: number) => 18 + (f - start + 0.5) * 20
+  return (
+    <svg className="fretboard" viewBox={`0 0 ${W + 16} 120`}>
+      {start === 1 ? <rect x={sx(0)} y={16} width={(strings - 1) * 16} height={3} /> : <text x={W + 2} y={fy(start) + 4} className="fret-num">{start}</text>}
+      {Array.from({ length: 5 }, (_, k) => (
+        <line key={k} x1={sx(0)} x2={sx(strings - 1)} y1={18 + k * 20} y2={18 + k * 20} />
+      ))}
+      {Array.from({ length: strings }, (_, s) => (
+        <line key={s} x1={sx(s)} x2={sx(s)} y1={18} y2={98} />
+      ))}
+      {frets.map((f, s) =>
+        f === null ? (
+          <text key={s} x={sx(s)} y={12} className="mute">×</text>
+        ) : f === 0 ? (
+          <circle key={s} cx={sx(s)} cy={9} r={4} className="open" />
+        ) : (
+          <circle key={s} cx={sx(s)} cy={fy(f)} r={6} className="dot" />
+        ),
+      )}
+    </svg>
+  )
+}
+
+function Keyboard({ chord }: { chord: Chord }) {
+  const notes = useMemo(() => {
+    const v = voiceChord(chord, null, true)
+    const bass = pitchClass(chord.bass ?? (chord.root === 'W' ? 'C' : chord.root))
+    return { v, bass }
+  }, [chord])
+  const lo = 48
+  const hi = 76
+  const white: number[] = []
+  for (let n = lo; n <= hi; n++) if (![1, 3, 6, 8, 10].includes(n % 12)) white.push(n)
+  const ww = 12
+  const xOf = (n: number) => white.indexOf(n) * ww
+  const on = new Set(notes.v)
+  return (
+    <svg className="keyboard" viewBox={`0 0 ${white.length * ww} 60`}>
+      {white.map((n) => (
+        <rect key={n} x={xOf(n)} y={0} width={ww - 1} height={58} className={on.has(n) ? 'key white on' : 'key white'} />
+      ))}
+      {Array.from({ length: hi - lo + 1 }, (_, k) => lo + k)
+        .filter((n) => [1, 3, 6, 8, 10].includes(n % 12))
+        .map((n) => (
+          <rect key={n} x={xOf(n - 1) + ww * 0.62} y={0} width={ww * 0.72} height={36} className={on.has(n) ? 'key black on' : 'key black'} />
+        ))}
+    </svg>
+  )
+}
+
+export function ChordDiagram({ chord, kind, onPlay }: { chord: Chord; kind: 'piano' | 'guitar' | 'ukulele'; onPlay?: () => void }) {
+  return (
+    <button className="diagram" onClick={onPlay} title="Play chord">
+      <div className="diagram-name">{chordLabel(chord)}</div>
+      {kind === 'piano' ? <Keyboard chord={chord} /> : <Fretboard chord={chord} tuning={kind === 'guitar' ? GUITAR : UKE} />}
+    </button>
+  )
+}

@@ -1,0 +1,445 @@
+// Chord chart token string <-> cell grid, and playback form expansion.
+import { CHORD_RE, type Chord } from './chords'
+
+export type Sym = 'x' | 'r' | 'n' | 'p'
+
+export interface Cell {
+  chord?: Chord
+  alt?: Chord
+  small?: boolean
+  sym?: Sym
+  left?: string // '|' '[' '{'
+  right?: string // '|' ']' '}' 'Z'
+  section?: string // 'A' 'B' 'i' 'v' ...
+  time?: string // '44'
+  ending?: string // '1' '2' '3' '0'
+  segno?: boolean
+  coda?: boolean
+  fermata?: boolean
+  end?: boolean // 'U'
+  text?: string // staff text
+  textY?: number
+  spacer?: number // extra vertical space before the row (Y count)
+}
+
+export const CELLS_PER_ROW = 16
+
+function parseChordAt(s: string, i: number): { chord: Chord; len: number } | null {
+  const m = CHORD_RE.exec(s.slice(i))
+  if (!m || !m[0]) return null
+  return { chord: { root: m[1], quality: m[2] + (m[3] ?? ''), bass: m[4]?.slice(1) }, len: m[0].length }
+}
+
+export function parseMusic(music: string): Cell[] {
+  const cells: Cell[] = []
+  let pend: Cell = {}
+  let small = false
+  const s = music
+  const push = (c: Cell) => {
+    const cell = { ...pend, ...c }
+    if (small) cell.small = true
+    cells.push(cell)
+    pend = {}
+  }
+  const last = () => cells[cells.length - 1]
+  let i = 0
+  while (i < s.length) {
+    const ch = s[i]
+    if (ch === '[' || ch === '{') {
+      pend.left = ch
+      i++
+    } else if (ch === '|') {
+      if (pend.left === undefined) pend.left = '|'
+      i++
+    } else if (ch === ']' || ch === '}' || ch === 'Z') {
+      const l = last()
+      if (l) l.right = ch
+      if (pend.left === '|') delete pend.left
+      i++
+    } else if (ch === '*' && i + 1 < s.length) {
+      pend.section = s[i + 1]
+      i += 2
+    } else if (ch === 'T' && /^\d\d/.test(s.slice(i + 1, i + 3))) {
+      pend.time = s.slice(i + 1, i + 3)
+      i += 3
+    } else if (ch === 'N' && /[0-9]/.test(s[i + 1] ?? '')) {
+      pend.ending = s[i + 1]
+      i += 2
+    } else if (ch === '<') {
+      const j = s.indexOf('>', i)
+      let text = s.slice(i + 1, j < 0 ? s.length : j)
+      let y: number | undefined
+      const ym = /^\*(\d\d)/.exec(text)
+      if (ym) {
+        y = Number(ym[1])
+        text = text.slice(3)
+      }
+      if (text.trim()) pend.text = text
+      if (y !== undefined) pend.textY = y
+      i = j < 0 ? s.length : j + 1
+    } else if (ch === '(') {
+      const j = s.indexOf(')', i)
+      const inner = s.slice(i + 1, j < 0 ? s.length : j)
+      const pc = parseChordAt(inner, 0)
+      const l = last()
+      if (pc && l) l.alt = pc.chord
+      i = j < 0 ? s.length : j + 1
+    } else if (ch === 'Y') {
+      pend.spacer = (pend.spacer ?? 0) + 1
+      i++
+    } else if (ch === 'S') {
+      pend.segno = true
+      i++
+    } else if (ch === 'Q') {
+      pend.coda = true
+      i++
+    } else if (ch === 'f') {
+      pend.fermata = true
+      i++
+    } else if (ch === 'U') {
+      pend.end = true
+      i++
+    } else if (ch === 's') {
+      small = true
+      i++
+    } else if (ch === 'l') {
+      small = false
+      i++
+    } else if (ch === ',') {
+      i++
+    } else if (ch === ' ') {
+      push({})
+      i++
+    } else if (ch === 'x' || ch === 'r' || ch === 'n' || ch === 'p') {
+      push({ sym: ch })
+      i++
+    } else {
+      const pc = parseChordAt(s, i)
+      if (pc) {
+        push({ chord: pc.chord })
+        i += pc.len
+      } else i++ // unknown char
+    }
+  }
+  // leftover annotations go onto the last cell
+  const l = last()
+  if (l && Object.keys(pend).length) {
+    if (pend.left === '|' && !l.right) l.right = '|'
+    const { left: _left, ...rest } = pend
+    void _left
+    Object.assign(l, rest)
+  }
+  // trim trailing empty cells after final bar
+  while (cells.length) {
+    const c = cells[cells.length - 1]
+    if (!c.chord && !c.sym && !c.left && !c.right && !c.text && !c.coda && !c.segno && !c.section && !c.alt) cells.pop()
+    else break
+  }
+  return cells
+}
+
+function chordStr(c: Chord): string {
+  return c.root + c.quality + (c.bass ? '/' + c.bass : '')
+}
+
+/** Serialize cells back to the token string. */
+export function serializeMusic(cells: Cell[]): string {
+  let out = ''
+  let small = false
+  let prevRight = ''
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i]
+    if (prevRight) {
+      out += prevRight
+    }
+    if (c.left) out += c.left
+    prevRight = ''
+    if (c.spacer) out += 'Y'.repeat(c.spacer)
+    if (c.section) out += '*' + c.section
+    if (c.time) out += 'T' + c.time
+    if (c.ending) out += 'N' + c.ending
+    if (c.segno) out += 'S'
+    if (c.coda) out += 'Q'
+    if (c.fermata) out += 'f'
+    if (c.end) out += 'U'
+    if (c.text) out += '<' + (c.textY !== undefined ? '*' + String(c.textY).padStart(2, '0') : '') + c.text + '>'
+    if (!!c.small !== small) {
+      small = !!c.small
+      out += small ? 's' : 'l'
+    }
+    if (c.chord) out += chordStr(c.chord)
+    else if (c.sym) out += c.sym
+    else out += ' '
+    if (c.alt) out += '(' + chordStr(c.alt) + ')'
+    if (c.chord && !c.alt) {
+      const next = cells[i + 1]
+      // separate adjacent chords so they don't run together
+      if (next && next.chord && !next.left && !c.right && !next.time && !next.section && !next.ending && !next.text && !next.coda && !next.segno && !next.fermata && !next.spacer && !!next.small === small) out += ','
+    }
+    if (c.right) prevRight = c.right
+  }
+  if (prevRight) out += prevRight
+  return out.replace(/,(?=[ |\]}Z[{])/g, '')
+}
+
+// ---------- measures & form ----------
+
+export interface MeasureChord {
+  chord: Chord | null // null = N.C.
+  beat: number // start beat within measure (quarter notes)
+  beats: number // duration in quarter notes
+  cell: number // cell index (for highlighting)
+}
+
+export interface Measure {
+  index: number
+  cellStart: number
+  cellEnd: number // exclusive
+  beats: number // quarter-note beats
+  time: string
+  chords: MeasureChord[]
+  open?: string // '[' '{' '|'
+  close?: string // ']' '}' 'Z' '|'
+  ending?: string
+  section?: string
+  segno?: boolean
+  codaMark?: boolean
+  text?: string
+  end?: boolean
+  fermata?: boolean
+  repeatSym?: 'x' | 'r'
+}
+
+export function timeBeats(t: string): number {
+  if (t === '12') return 6 // 12/8
+  const num = Number(t[0])
+  const den = Number(t[1])
+  if (!den) return 4
+  return (num * 4) / den
+}
+
+export function buildMeasures(cells: Cell[]): Measure[] {
+  const measures: Measure[] = []
+  let time = '44'
+  let cur: Measure | null = null
+  let afterClose = true
+  const finish = (end: number) => {
+    if (cur) {
+      cur.cellEnd = end
+      measures.push(cur)
+      cur = null
+    }
+  }
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i]
+    if (c.time) time = c.time
+    const rowStart = i % CELLS_PER_ROW === 0
+    const content = !!(c.chord || c.sym || c.alt)
+    let start = false
+    if (c.left) start = true
+    else if (rowStart && cur && (cur as Measure).cellStart !== i) start = true
+    else if (!cur && (content || !afterClose)) start = true
+    if (start) {
+      finish(i)
+      cur = { index: measures.length, cellStart: i, cellEnd: i + 1, beats: timeBeats(time), time, chords: [], open: c.left }
+      afterClose = false
+    }
+    if (cur) {
+      const m: Measure = cur
+      if (c.time) {
+        m.time = c.time
+        m.beats = timeBeats(c.time)
+      }
+      if (c.ending) m.ending = c.ending
+      if (c.section) m.section = c.section
+      if (c.segno) m.segno = true
+      if (c.coda) m.codaMark = true
+      if (c.text) m.text = (m.text ? m.text + ' ' : '') + c.text
+      if (c.end) m.end = true
+      if (c.fermata) m.fermata = true
+      if (c.chord) m.chords.push({ chord: c.chord, beat: i - m.cellStart, beats: 0, cell: i })
+      else if (c.sym === 'n') m.chords.push({ chord: null, beat: i - m.cellStart, beats: 0, cell: i })
+      else if (c.sym === 'x' || c.sym === 'r') m.repeatSym = c.sym
+    }
+    if (c.right) {
+      if (cur) (cur as Measure).close = c.right
+      finish(i + 1)
+      afterClose = c.right !== '|'
+    }
+  }
+  finish(cells.length)
+  // compute beat positions
+  for (const m of measures) {
+    const n = Math.max(1, m.cellEnd - m.cellStart)
+    const scale = m.beats / n
+    for (let k = 0; k < m.chords.length; k++) {
+      const ch = m.chords[k]
+      const start = ch.beat * scale
+      const end = k + 1 < m.chords.length ? m.chords[k + 1].beat * scale : m.beats
+      ch.beat = start
+      ch.beats = end - start
+    }
+    // chords placed at the "even" positions get even durations (e.g. 2 chords in a 5-cell measure = 2+2 beats)
+    const k = m.chords.length
+    if (k > 1) {
+      const pos = m.chords.map((c) => Math.round(c.beat / scale))
+      const expected = k === 2 ? [0, Math.floor(n / 2)] : pos.map((_, j) => Math.floor((j * n) / k))
+      if (pos.every((p, j) => p === expected[j]) && n !== k) {
+        m.chords.forEach((ch, j) => {
+          ch.beat = (j * m.beats) / k
+          ch.beats = m.beats / k
+        })
+      }
+    }
+  }
+  // drop measures that are pure spacing (no content, no bars) at the end
+  return measures.filter((m, idx) => m.chords.length || m.repeatSym || m.open || m.close || idx < measures.length - 1)
+}
+
+export interface PlayEvent {
+  measure: number // index into measures
+  chords: MeasureChord[]
+  beats: number
+  time: string
+}
+
+function repeatCountFromText(t?: string): number | null {
+  if (!t) return null
+  const m = /(\d+)x/.exec(t)
+  return m ? Number(m[1]) : null
+}
+
+/**
+ * Expand one chorus of the form (repeats, endings, D.C./D.S., coda, fine).
+ * `last` = whether this is the final chorus (codas are taken only then when looping).
+ */
+export function expandForm(measures: Measure[], opts: { last: boolean; first: boolean }): number[] {
+  const out: number[] = []
+  if (!measures.length) return out
+  let i = 0
+  let repeatStart = 0
+  const passCount = new Map<number, number>() // repeat-close index -> times taken
+  let pass = 1
+  let jumped = false // after D.C./D.S.
+  let guard = 0
+  const segnoIdx = measures.findIndex((m) => m.segno)
+  const codaIdxs = measures.map((m, k) => (m.codaMark ? k : -1)).filter((k) => k >= 0)
+  const codaJump = codaIdxs.length >= 2 ? codaIdxs[0] : -1
+  const codaTarget = codaIdxs.length >= 2 ? codaIdxs[codaIdxs.length - 1] : -1
+  const hasDaCapo = measures.some((m) => /D\.?\s?[CS]\.?/i.test(m.text ?? ''))
+  while (i < measures.length && guard++ < 4000) {
+    const m = measures[i]
+    if (m.open === '{') {
+      if (!(passCount.get(i) ?? 0) || i !== repeatStart) {
+        // entering a new repeat
+        if (repeatStart !== i) pass = 1
+        repeatStart = i
+      }
+    }
+    // intro played only on the first chorus
+    if (!opts.first && m.section === 'i' && !jumped) {
+      let j = i
+      while (j < measures.length && (measures[j].section === 'i' || (j > i && !measures[j].section))) j++
+      if (j > i && j < measures.length) {
+        i = j
+        continue
+      }
+    }
+    // endings: skip ones not matching the current pass
+    if (m.ending && m.ending !== '0') {
+      const want = jumped ? null : String(pass)
+      if (jumped) {
+        // after D.C./D.S. take the last ending
+        let lastEnd = i
+        for (let j = i; j < measures.length; j++) if (measures[j].ending) lastEnd = j
+        if (lastEnd !== i) {
+          // skip to last ending only if this one is not it
+          const nums = measures.slice(i).filter((x) => x.ending).map((x) => Number(x.ending))
+          const maxN = Math.max(...nums)
+          if (Number(m.ending) !== maxN) {
+            let j = i + 1
+            while (j < measures.length && Number(measures[j].ending ?? 0) !== maxN) j++
+            if (j < measures.length) {
+              i = j
+              continue
+            }
+          }
+        }
+      } else if (m.ending !== want) {
+        // find the ending that matches this pass
+        let j = i + 1
+        while (j < measures.length && measures[j].ending !== want) j++
+        if (j < measures.length) {
+          i = j
+          continue
+        }
+      }
+    }
+    out.push(i)
+    // coda jump (only after D.C./D.S., or on last chorus when there is no D.C./D.S.)
+    if (i === codaJump && ((jumped && opts.last) || (!hasDaCapo && opts.last))) {
+      i = codaTarget
+      continue
+    }
+    if (i === codaJump && jumped && !opts.last) {
+      return out
+    }
+    if (m.text && /fine/i.test(m.text) && !/al fine/i.test(m.text) && jumped) return out
+    if (m.end && opts.last) return out
+    // repeats
+    if (m.close === '}') {
+      const times = repeatCountFromText(m.text) ?? 2
+      const taken = passCount.get(i) ?? 0
+      if (!jumped && taken + 1 < times) {
+        passCount.set(i, taken + 1)
+        pass = taken + 2
+        i = repeatStart
+        continue
+      }
+      pass = 1
+    }
+    // D.C. / D.S.
+    if (!jumped && m.text) {
+      const t = m.text
+      if (/D\.?\s?C\.?/i.test(t)) {
+        jumped = true
+        i = 0
+        continue
+      }
+      if (/D\.?\s?S\.?/i.test(t) && segnoIdx >= 0) {
+        jumped = true
+        i = segnoIdx
+        continue
+      }
+    }
+    // coda section reached without jumping: skip unless last chorus / no D.C.
+    if (i + 1 === codaTarget && codaTarget >= 0 && !(opts.last && !hasDaCapo) && !jumped) {
+      // end of main body; if there's a D.C./D.S. we wouldn't get here
+      if (!opts.last) return out
+    }
+    i++
+  }
+  return out
+}
+
+/** Full playback order: list of measure indexes over all choruses. */
+export function playOrder(measures: Measure[], repeats: number): { measure: number; chorus: number }[] {
+  const out: { measure: number; chorus: number }[] = []
+  for (let c = 0; c < repeats; c++) {
+    for (const m of expandForm(measures, { first: c === 0, last: c === repeats - 1 })) out.push({ measure: m, chorus: c })
+  }
+  return out
+}
+
+/** Resolve chords for a measure, following x / r repeat symbols. */
+export function resolvedChords(measures: Measure[], idx: number): MeasureChord[] {
+  let m = measures[idx]
+  let guard = 0
+  while (m && !m.chords.length && guard++ < 8) {
+    if (m.repeatSym === 'x' && m.index > 0) m = measures[m.index - 1]
+    else if (m.repeatSym === 'r' && m.index > 1) m = measures[m.index - 2]
+    else if (!m.repeatSym && m.index > 0 && measures[m.index - 1]?.repeatSym === 'r' && m.index > 1) m = measures[m.index - 2]
+    else break
+  }
+  return m ? m.chords : []
+}

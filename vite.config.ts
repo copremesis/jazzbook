@@ -1,0 +1,41 @@
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+import { VitePWA } from 'vite-plugin-pwa'
+
+export default defineConfig({
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['favicon.svg', 'icon-180.png'],
+      manifest: {
+        name: 'Changes',
+        short_name: 'Changes',
+        description: 'Free chord charts and play-along backing for jazz standards.',
+        theme_color: '#111214',
+        background_color: '#111214',
+        display: 'standalone',
+        orientation: 'any',
+        start_url: '/',
+        icons: [
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}', 'data/library.json'],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        navigateFallbackDenylist: [/^\/samples\//, /^\/data\//],
+        runtimeCaching: [
+          {
+            urlPattern: /\/samples\/.*\.mp3$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'samples', expiration: { maxEntries: 400 } },
+          },
+        ],
+      },
+    }),
+  ],
+  build: { target: 'es2022' },
+})

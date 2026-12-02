@@ -1,0 +1,291 @@
+// App state: built-in library + user data persisted in IndexedDB.
+import { get, set } from 'idb-keyval'
+import { useSyncExternalStore } from 'react'
+import { DEFAULT_SETTINGS, type PlaySettings } from '../audio/engine'
+import { newId, type Song } from '../lib/ireal'
+
+export interface Playlist {
+  id: string
+  name: string
+  songs: string[]
+  builtin?: boolean
+}
+
+export interface SongPrefs {
+  tempo?: number
+  transpose?: number
+  style?: string
+  repeats?: number
+}
+
+export interface AppPrefs {
+  theme: 'dark' | 'light' | 'auto'
+  fontScale: number
+  notation: 'symbols' | 'text'
+  showAlt: boolean
+  sort: { key: 'title' | 'composer' | 'style' | 'key'; dir: 1 | -1 }
+  play: PlaySettings
+  playerOpen: boolean
+  diagrams: 'off' | 'piano' | 'guitar' | 'ukulele'
+}
+
+export interface UserData {
+  songs: Record<string, Song> // user songs and edited built-ins (same id)
+  trash: Record<string, number>
+  playlists: Playlist[]
+  viewed: Record<string, number>
+  edited: Record<string, number>
+  imported: Record<string, number>
+  songPrefs: Record<string, SongPrefs>
+  favorites: Record<string, number>
+}
+
+export interface State {
+  ready: boolean
+  builtin: Song[]
+  builtinPlaylists: Playlist[]
+  user: UserData
+  prefs: AppPrefs
+}
+
+const DEFAULT_PREFS: AppPrefs = {
+  theme: 'dark',
+  fontScale: 1,
+  notation: 'symbols',
+  showAlt: true,
+  sort: { key: 'title', dir: 1 },
+  play: DEFAULT_SETTINGS,
+  playerOpen: true,
+  diagrams: 'off',
+}
+
+const EMPTY_USER: UserData = {
+  songs: {},
+  trash: {},
+  playlists: [],
+  viewed: {},
+  edited: {},
+  imported: {},
+  songPrefs: {},
+  favorites: {},
+}
+
+let state: State = { ready: false, builtin: [], builtinPlaylists: [], user: EMPTY_USER, prefs: DEFAULT_PREFS }
+const listeners = new Set<() => void>()
+const emit = () => listeners.forEach((l) => l())
+
+export function getState() {
+  return state
+}
+export function useStore<T>(sel: (s: State) => T): T {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => sel(state),
+  )
+}
+
+let saveTimer: number | undefined
+function persist() {
+  clearTimeout(saveTimer)
+  saveTimer = window.setTimeout(() => {
+    void set('user', state.user)
+    void set('prefs', state.prefs)
+  }, 300)
+}
+
+export function setUser(fn: (u: UserData) => UserData) {
+  state = { ...state, user: fn(state.user) }
+  invalidate()
+  emit()
+  persist()
+}
+export function setPrefs(fn: (p: AppPrefs) => AppPrefs) {
+  state = { ...state, prefs: fn(state.prefs) }
+  emit()
+  persist()
+}
+
+// ---- derived: all songs ----
+let cacheKey: unknown = null
+let cacheSongs: Song[] = []
+let cacheMap = new Map<string, Song>()
+function invalidate() {
+  cacheKey = null
+}
+function compute() {
+  if (cacheKey === state.user.songs && cacheSongs.length) return
+  const map = new Map<string, Song>()
+  for (const s of state.builtin) map.set(s.id, s)
+  for (const s of Object.values(state.user.songs)) map.set(s.id, s)
+  cacheMap = map
+  cacheSongs = [...map.values()]
+  cacheKey = state.user.songs
+}
+export function allSongs(): Song[] {
+  compute()
+  return cacheSongs
+}
+export function songById(id: string): Song | undefined {
+  compute()
+  return cacheMap.get(id)
+}
+export function useSong(id: string | null): Song | undefined {
+  useStore((s) => s.user.songs)
+  useStore((s) => s.builtin)
+  return id ? songById(id) : undefined
+}
+
+export async function init() {
+  const [user, prefs] = await Promise.all([get<UserData>('user'), get<AppPrefs>('prefs')])
+  const res = await fetch('/data/library.json')
+  const lib = (await res.json()) as {
+    songs: [string, string, string, string, number, string, string, number, number][]
+    playlists: { name: string; songs: number[] }[]
+  }
+  const builtin: Song[] = lib.songs.map((r, i) => ({
+    id: `b${i}`,
+    title: r[0],
+    composer: r[1],
+    style: r[2],
+    key: r[3],
+    transpose: r[4],
+    music: r[5],
+    groove: r[6],
+    bpm: r[7],
+    repeats: r[8],
+  }))
+  const builtinPlaylists: Playlist[] = lib.playlists.map((p, i) => ({ id: `bp${i}`, name: p.name, songs: p.songs.map((n) => `b${n}`), builtin: true }))
+  state = {
+    ready: true,
+    builtin,
+    builtinPlaylists,
+    user: { ...EMPTY_USER, ...(user ?? {}) },
+    prefs: { ...DEFAULT_PREFS, ...(prefs ?? {}), play: { ...DEFAULT_SETTINGS, ...(prefs?.play ?? {}) } },
+  }
+  invalidate()
+  emit()
+}
+
+// ---- actions ----
+
+export function saveSong(song: Song, opts: { imported?: boolean } = {}) {
+  setUser((u) => ({
+    ...u,
+    songs: { ...u.songs, [song.id]: song },
+    edited: opts.imported ? u.edited : { ...u.edited, [song.id]: Date.now() },
+    imported: opts.imported ? { ...u.imported, [song.id]: Date.now() } : u.imported,
+  }))
+}
+
+export function importSongs(songs: Omit<Song, 'id'>[], playlistName?: string): string[] {
+  const ids: string[] = []
+  setUser((u) => {
+    const next = { ...u.songs }
+    const imported = { ...u.imported }
+    const now = Date.now()
+    for (const s of songs) {
+      const id = newId()
+      next[id] = { ...s, id }
+      imported[id] = now
+      ids.push(id)
+    }
+    const playlists = playlistName && songs.length > 1 ? [...u.playlists, { id: newId(), name: playlistName, songs: ids }] : u.playlists
+    return { ...u, songs: next, imported, playlists }
+  })
+  return ids
+}
+
+export function trashSong(id: string) {
+  setUser((u) => ({ ...u, trash: { ...u.trash, [id]: Date.now() } }))
+}
+export function restoreSong(id: string) {
+  setUser((u) => {
+    const trash = { ...u.trash }
+    delete trash[id]
+    return { ...u, trash }
+  })
+}
+export function deleteForever(id: string) {
+  setUser((u) => {
+    const trash = { ...u.trash }
+    delete trash[id]
+    const songs = { ...u.songs }
+    if (!id.startsWith('b')) delete songs[id]
+    return { ...u, trash, songs, playlists: u.playlists.map((p) => ({ ...p, songs: p.songs.filter((s) => s !== id) })) }
+  })
+}
+export function revertSong(id: string) {
+  setUser((u) => {
+    const songs = { ...u.songs }
+    delete songs[id]
+    const edited = { ...u.edited }
+    delete edited[id]
+    return { ...u, songs, edited }
+  })
+}
+
+export function markViewed(id: string) {
+  setUser((u) => ({ ...u, viewed: { ...u.viewed, [id]: Date.now() } }))
+}
+
+export function toggleFavorite(id: string) {
+  setUser((u) => {
+    const favorites = { ...u.favorites }
+    if (favorites[id]) delete favorites[id]
+    else favorites[id] = Date.now()
+    return { ...u, favorites }
+  })
+}
+
+export function setSongPrefs(id: string, p: SongPrefs) {
+  setUser((u) => ({ ...u, songPrefs: { ...u.songPrefs, [id]: { ...u.songPrefs[id], ...p } } }))
+}
+
+export function createPlaylist(name: string, songs: string[] = []): string {
+  const id = newId()
+  setUser((u) => ({ ...u, playlists: [...u.playlists, { id, name, songs }] }))
+  return id
+}
+export function renamePlaylist(id: string, name: string) {
+  setUser((u) => ({ ...u, playlists: u.playlists.map((p) => (p.id === id ? { ...p, name } : p)) }))
+}
+export function deletePlaylist(id: string) {
+  setUser((u) => ({ ...u, playlists: u.playlists.filter((p) => p.id !== id) }))
+}
+export function addToPlaylist(id: string, songIds: string[]) {
+  setUser((u) => ({
+    ...u,
+    playlists: u.playlists.map((p) => (p.id === id ? { ...p, songs: [...p.songs, ...songIds.filter((s) => !p.songs.includes(s))] } : p)),
+  }))
+}
+export function removeFromPlaylist(id: string, songId: string) {
+  setUser((u) => ({ ...u, playlists: u.playlists.map((p) => (p.id === id ? { ...p, songs: p.songs.filter((s) => s !== songId) } : p)) }))
+}
+export function movePlaylistSong(id: string, from: number, to: number) {
+  setUser((u) => ({
+    ...u,
+    playlists: u.playlists.map((p) => {
+      if (p.id !== id) return p
+      const songs = [...p.songs]
+      const [x] = songs.splice(from, 1)
+      songs.splice(to, 0, x)
+      return { ...p, songs }
+    }),
+  }))
+}
+
+/** Full backup of user data as JSON. */
+export function exportBackup(): string {
+  return JSON.stringify({ app: 'changes', v: 1, user: state.user, prefs: state.prefs })
+}
+export function importBackup(json: string) {
+  const d = JSON.parse(json)
+  if (d.app !== 'changes' || !d.user) throw new Error('Not a backup file')
+  state = { ...state, user: { ...EMPTY_USER, ...d.user }, prefs: { ...state.prefs, ...d.prefs } }
+  invalidate()
+  emit()
+  persist()
+}
