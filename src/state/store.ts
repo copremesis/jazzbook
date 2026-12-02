@@ -43,6 +43,7 @@ export interface UserData {
 
 export interface State {
   ready: boolean
+  loadError?: boolean
   builtin: Song[]
   builtinPlaylists: Playlist[]
   user: UserData
@@ -92,11 +93,19 @@ export function useStore<T>(sel: (s: State) => T): T {
 // other tabs/windows: reload from storage when one of them saves
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('changes-sync') : null
 channel?.addEventListener('message', async () => {
+  if (!state.ready) return
   const [user, prefs] = await Promise.all([get<UserData>('user'), get<AppPrefs>('prefs')])
-  state = { ...state, user: { ...EMPTY_USER, ...(user ?? {}) }, prefs: mergePrefs(prefs) }
+  // replay changes this tab hasn't saved yet on top of the other tab's data
+  let u: UserData = { ...EMPTY_USER, ...(user ?? {}) }
+  for (const op of pendingUser) u = op(u)
+  let p = mergePrefs(prefs)
+  for (const op of pendingPrefs) p = op(p)
+  state = { ...state, user: u, prefs: p }
   invalidate()
   emit()
 })
+let pendingUser: ((u: UserData) => UserData)[] = []
+let pendingPrefs: ((p: AppPrefs) => AppPrefs)[] = []
 
 let saveTimer: number | undefined
 function persist() {
@@ -104,6 +113,8 @@ function persist() {
   if (!state.ready) return
   clearTimeout(saveTimer)
   saveTimer = window.setTimeout(async () => {
+    pendingUser = []
+    pendingPrefs = []
     await Promise.all([set('user', state.user), set('prefs', state.prefs)])
     channel?.postMessage('saved')
   }, 300)
@@ -115,6 +126,7 @@ function mergePrefs(prefs: AppPrefs | undefined): AppPrefs {
 
 export function setUser(fn: (u: UserData) => UserData) {
   if (!state.ready) return
+  pendingUser.push(fn)
   state = { ...state, user: fn(state.user) }
   invalidate()
   emit()
@@ -122,6 +134,7 @@ export function setUser(fn: (u: UserData) => UserData) {
 }
 export function setPrefs(fn: (p: AppPrefs) => AppPrefs) {
   if (!state.ready) return
+  pendingPrefs.push(fn)
   state = { ...state, prefs: fn(state.prefs) }
   emit()
   persist()
@@ -158,7 +171,19 @@ export function useSong(id: string | null): Song | undefined {
 }
 
 export async function init() {
+  try {
+    await load()
+  } catch {
+    state = { ...state, loadError: true }
+    emit()
+  }
+}
+
+async function load() {
+  state = { ...state, loadError: false }
+  emit()
   const res = await fetch('/data/library.json')
+  if (!res.ok) throw new Error(`library ${res.status}`)
   const lib = (await res.json()) as {
     songs: [string, string, string, string, number, string, string, number, number, string][]
     playlists: { name: string; songs: number[] }[]

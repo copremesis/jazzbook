@@ -16,16 +16,24 @@ interface Props {
   compact?: boolean
 }
 
+/** Quality spelled out in letters: maj7, m7, m7b5, dim7 */
+function textQuality(q: string): string {
+  return chordToText({ root: 'C', quality: q })
+    .slice(1)
+    .replace(/^ø7?/, 'm7b5')
+    .replace(/\*([^*]*)\*/g, '$1')
+}
+
 function estimateWidth(c: Chord, notation: 'symbols' | 'text'): number {
   // width in em of a rendered chord (root 1em font)
   const p = chordParts(c)
-  const q = notation === 'text' ? chordToText({ root: 'C', quality: c.quality }).slice(1) : p.qual
+  const q = notation === 'text' ? textQuality(c.quality) : p.qual
   return (p.root ? 0.52 : 0) + (p.acc ? 0.3 : 0) + q.length * 0.29 + (p.bass ? 0.2 + p.bass.length * 0.32 : 0)
 }
 
 export const ChordSymbol = memo(function ChordSymbol({ chord, notation, scale = 1 }: { chord: Chord; notation: 'symbols' | 'text'; scale?: number }) {
   const p = chordParts(chord)
-  const qual = notation === 'text' ? chordToText({ root: 'C', quality: chord.quality }).slice(1).replace(/b/g, '♭').replace(/#/g, '♯') : p.qual
+  const qual = notation === 'text' ? textQuality(chord.quality).replace(/b/g, '♭').replace(/#/g, '♯') : p.qual
   return (
     <span className="chord" style={scale < 1 ? { transform: `scaleX(${scale})` } : undefined}>
       <span className="root">{p.root}</span>

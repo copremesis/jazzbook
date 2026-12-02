@@ -220,7 +220,7 @@ function chordToneNear(c: Chord, target: number): number {
 }
 
 let lastBass = 36
-function walkingBass(m: MeasureInput, tempo: number, out: NoteEvent[]) {
+function walkingBass(m: MeasureInput, out: NoteEvent[]) {
   const beats = Math.floor(m.beats)
   for (let b = 0; b < beats; b++) {
     const c = chordAt(m, b)
@@ -245,8 +245,6 @@ function walkingBass(m: MeasureInput, tempo: number, out: NoteEvent[]) {
     n = inRange(n, 28, 50)
     lastBass = n
     out.push({ t: b, d: 0.9, notes: [n], v: hum(b % 2 === 0 ? 0.78 : 0.7), track: 'bass' })
-    // occasional skip-note triplet at faster tempos? keep it clean
-    void tempo
   }
 }
 
@@ -264,12 +262,12 @@ function rootFifthBass(m: MeasureInput, out: NoteEvent[], pattern: [number, 'r' 
   }
 }
 
-function comp(m: MeasureInput, out: NoteEvent[], hits: [number, number, number?][], track: 'chords' | 'pad' = 'chords', transpose = 0) {
+function comp(m: MeasureInput, out: NoteEvent[], hits: [number, number, number?][], track: 'chords' | 'pad' = 'chords') {
   for (const [t, d, vv] of hits) {
     if (t >= m.beats) continue
     const c = chordFor(m, t)
     if (!c) continue
-    const notes = richVoicing(c, m.rich).map((n) => n + transpose)
+    const notes = richVoicing(c, m.rich)
     out.push({ t, d, notes, v: hum(vv ?? 0.6), track })
   }
 }
@@ -304,9 +302,9 @@ export function generate(style: StyleDef, m: MeasureInput, tempo: number): { not
     case 'balladSwing': {
       if (style.family === 'twofeel') rootFifthBass(m, notes, [[0, 'r', 1.9], [2, '5', 1.9]])
       else if (style.family === 'balladSwing') {
-        if (B >= 4 && rand() < 0.5) walkingBass(m, tempo, notes)
+        if (B >= 4 && rand() < 0.5) walkingBass(m, notes)
         else rootFifthBass(m, notes, [[0, 'r', 1.9], [2, '5', 1.9]])
-      } else walkingBass(m, tempo, notes)
+      } else walkingBass(m, notes)
       // comping
       const ch = changes(m)
       const multi = ch.length > 1

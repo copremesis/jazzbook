@@ -1,15 +1,16 @@
 // Easy text format for transcribing charts, converted to/from cells.
 //
 //   [A] 4/4 Cm7 | Abmaj7#11 | Cm7 | Am7 D7 |
-//       { Gmaj7 | % | 1. Fm7 Bb7 } 2. Ebmaj7 . . Ab7 ||
-//   Q "D.C. al Coda"  N.C.  /  (alt chord)  ~small  S segno  f fermata  END
+//       { Gmaj7 | % | 1. Fm7 Bb7 } 2. Ebmaj7 / / Ab7 ||
+//   Q "D.C. al Coda"  N.C.  /  (alt chord)  ~small  S segno  fermata  END
 import { type Cell, CELLS_PER_ROW, parseMusic } from './chart'
 
 import { type Chord } from './chords'
 
-const MAJ = '(?:Maj|maj|Ma|ma|M|Δ|△|\\^)'
+const MAJ = '(?:Maj|maj|Ma|ma|M|Δ|∆|△|\\^)'
 const MIN = '(?:min|mi|m|−|-)'
 const QUALITY_ALIASES: [RegExp, string][] = [
+  [/^(maj|M)$/, ''], // plain major triad
   [new RegExp(`^${MIN}(?=add)`), '-'],
   [new RegExp(`^${MIN}${MAJ}7`), '-^7'],
   [new RegExp(`^${MIN}${MAJ}`), '-^'],
@@ -52,7 +53,9 @@ export function normalizeChord(raw: string): Chord | null {
     .replace(/sus4/g, 'sus')
     .replace(/sus2/g, '2')
     .replace(/maj/g, '^')
-    .replace(/Δ/g, '^')
+    .replace(/[Δ∆]/g, '^')
+    .replace(/(\d)-(5|9|13)/g, '$1b$2')
+    .replace(/(\d)\+(5|9|11)/g, '$1#$2')
     .replace(/ø/g, 'h')
     .replace(/°/g, 'o')
     .replace(/−/g, '-')
@@ -65,6 +68,7 @@ export function chordToText(c: Chord): string {
   const q = c.quality
     .replace(/^-\^/, 'mMaj')
     .replace(/^-/, 'm')
+    .replace(/^\^$/, 'Δ')
     .replace(/^\^/, 'maj')
     .replace(/^h7/, 'ø7')
     .replace(/^h/, 'ø')
@@ -105,7 +109,7 @@ export function textToCells(text: string): { cells: Cell[]; errors: string[] } {
     let cur: TMeasure = { slots: [] }
     let pendOpen: string | undefined
     const flush = (close?: string) => {
-      const hasContent = cur.slots.length || cur.sym || cur.text || cur.section || cur.ending || cur.time || cur.coda || cur.segno
+      const hasContent = cur.slots.length || cur.sym || cur.text || cur.section || cur.ending || cur.time || cur.coda || cur.segno || cur.fermata || cur.end
       if (hasContent) {
         if (close) cur.close = close
         measures.push(cur)
@@ -147,7 +151,7 @@ export function textToCells(text: string): { cells: Cell[]; errors: string[] } {
       }
       else if (tok === 'Q' || tok === 'coda' || tok === 'Coda') cur.coda = true
       else if (tok === 'S' || tok === 'segno' || tok === 'Segno') cur.segno = true
-      else if (tok === 'f' || tok === 'fermata') cur.fermata = true
+      else if (tok === 'fermata') cur.fermata = true
       else if (tok === 'END') cur.end = true
       else if (/^\d+x$/.test(tok) && !cur.slots.length && !cur.sym && measures.length && measures[measures.length - 1].close === '}') {
         const prev = measures[measures.length - 1]
@@ -202,7 +206,6 @@ function layout(rows: TMeasure[][]): Cell[] {
         i++
         used = cellsFor(row[0])
       }
-      // distribute spare cells so the row is exactly 16 wide
       // widen measures so the row is 16 cells (layout only: timing follows the slot count)
       const widths = row.map(cellsFor)
       let spare = CELLS_PER_ROW - used
@@ -309,7 +312,7 @@ export function cellsToText(input: Cell[]): string {
       if (f.ending) parts.push(`${f.ending}.`)
       if (m.some((c) => c.segno)) parts.push('S')
       if (m.some((c) => c.coda)) parts.push('Q')
-      if (m.some((c) => c.fermata)) parts.push('f')
+      if (m.some((c) => c.fermata)) parts.push('fermata')
       const slots = m.filter((c) => c.chord || c.sym === 'n' || c.sym === 'p' || (c.alt && !c.chord))
       const sym = m.find((c) => c.sym === 'x' || c.sym === 'r')?.sym
       if (sym) parts.push(sym === 'x' ? '%' : '%%')

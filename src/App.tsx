@@ -17,6 +17,7 @@ import {
   deletePlaylist,
   exportBackup,
   getState,
+  init,
   importBackup,
   importSongs,
   markViewed,
@@ -67,8 +68,10 @@ function useRoute(): [Route, (r: Partial<Route>, replace?: boolean) => void] {
   const go = useCallback((r: Partial<Route>, replace = false) => {
     const next = { ...parseHash(), ...r }
     const hash = routeHash(next)
-    if (replace) history.replaceState(null, '', hash)
-    else history.pushState(null, '', hash)
+    // mark entries we pushed, so Back only goes back inside the app
+    const st = { app: true, edit: !!next.edit }
+    if (replace) history.replaceState({ ...(history.state ?? {}), edit: !!next.edit }, '', hash)
+    else history.pushState(st, '', hash)
     setRoute(next)
   }, [])
   return [route, go]
@@ -93,6 +96,7 @@ interface Menu {
 
 export default function App() {
   const ready = useStore((s) => s.ready)
+  const loadError = useStore((s) => s.loadError)
   const user = useStore((s) => s.user)
   const prefs = useStore((s) => s.prefs)
   const builtinPlaylists = useStore((s) => s.builtinPlaylists)
@@ -151,12 +155,21 @@ export default function App() {
     const all = allSongs().filter((s) => !user.deleted[s.id])
     const trash = user.trash
     const live = all.filter((s) => !trash[s.id])
+    const liveMap = new Map(live.map((s) => [s.id, s]))
     const byTime = (rec: Record<string, number>) =>
       Object.entries(rec)
         .sort((a, b) => b[1] - a[1])
-        .map(([id]) => live.find((s) => s.id === id))
+        .map(([id]) => liveMap.get(id))
         .filter((s): s is Song => !!s)
-    return { all, live, byTime }
+    const counts = {
+      favorites: byTime(user.favorites).length,
+      viewed: Math.min(100, byTime(user.viewed).length),
+      imported: byTime(user.imported).length,
+      edited: byTime(user.edited).length,
+      mine: live.filter((s) => !s.id.startsWith('b')).length,
+      trash: all.filter((s) => user.trash[s.id]).length,
+    }
+    return { all, live, byTime, counts }
   }, [user])
 
   const currentList: { songs: Song[]; sorted: boolean; title: string; playlist?: string; builtinPl?: boolean } = useMemo(() => {
@@ -281,12 +294,12 @@ export default function App() {
         if (mi === undefined) break
         const rc = resolvedChords(measures, mi)
         const beat = k === visual.order ? visual.beat : Infinity
-        for (const x of rc) if (x.beat <= beat + 1e-6 && x.chord) c = x.chord
+        for (const x of rc) if (x.beat * settings.barLength <= beat + 1e-6 && x.chord) c = x.chord
       }
     } else if (!visual) c = cells.find((x) => x.chord)?.chord
     else return null
     return c ? transposeChord(c, shownTranspose, useSharps(key)) : null
-  }, [song, visual, shownTranspose, prefs.diagrams, measures, order])
+  }, [song, visual, shownTranspose, prefs.diagrams, measures, order, settings.barLength])
 
   const uniqueChords = useMemo(() => {
     if (!song || prefs.diagrams === 'off' || ps.playing) return []
@@ -357,7 +370,21 @@ export default function App() {
     }
   }
 
-  if (!ready) return <div className="loading-screen">Loading library…</div>
+  if (!ready)
+    return (
+      <div className="loading-screen">
+        {loadError ? (
+          <div>
+            <p>Could not load the song library.</p>
+            <button className="btn" onClick={() => void init()}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          'Loading library…'
+        )}
+      </div>
+    )
 
   const editing = route.edit && (song || route.song === 'new')
   const editSong: Song | undefined = route.song === 'new' ? { id: newId(), title: '', composer: '', style: 'Medium Swing', key: 'C', transpose: 0, music: '', groove: '', bpm: 0, repeats: 0 } : song
@@ -376,12 +403,12 @@ export default function App() {
       {(
         [
           ['all', 'Songs', lists.live.length],
-          ['favorites', 'Favorites', lists.byTime(user.favorites).length],
-          ['viewed', 'Last Viewed', Math.min(100, lists.byTime(user.viewed).length)],
-          ['imported', 'Last Imported', lists.byTime(user.imported).length],
-          ['edited', 'Last Edited', lists.byTime(user.edited).length],
-          ['mine', 'My Songs', lists.live.filter((s) => !s.id.startsWith('b')).length],
-          ['trash', 'Trash', lists.all.filter((s) => user.trash[s.id]).length],
+          ['favorites', 'Favorites', lists.counts.favorites],
+          ['viewed', 'Last Viewed', lists.counts.viewed],
+          ['imported', 'Last Imported', lists.counts.imported],
+          ['edited', 'Last Edited', lists.counts.edited],
+          ['mine', 'My Songs', lists.counts.mine],
+          ['trash', 'Trash', lists.counts.trash],
         ] as [ListId, string, number][]
       ).map(([id, label, n]) => (
         <button key={id} className={`nav-item${route.list === id ? ' on' : ''}`} onClick={() => go({ list: id })}>
@@ -512,10 +539,14 @@ export default function App() {
           <Editor
             song={editSong}
             notation={prefs.notation}
-            onCancel={() => go({ edit: false, song: route.song === 'new' ? null : route.song }, true)}
+            onCancel={() => {
+              if (history.state?.app && history.state?.edit) history.back()
+              else go({ edit: false, song: route.song === 'new' ? null : route.song }, true)
+            }}
             onSave={(s) => {
               saveSong(s)
-              go({ song: s.id, edit: false }, true)
+              if (route.song !== 'new' && history.state?.app && history.state?.edit) history.back()
+              else go({ song: s.id, edit: false }, true)
               setToast('Saved')
             }}
           />
@@ -525,7 +556,7 @@ export default function App() {
         <main className="chart-pane" style={{ ['--font-scale' as string]: prefs.fontScale }}>
           <div className="chart-toolbar">
             {!wide && (
-              <button className="btn-icon" onClick={() => history.length > 1 ? history.back() : go({ song: null })} aria-label="Back">
+              <button className="btn-icon" onClick={() => (history.state?.app ? history.back() : go({ song: null }, true))} aria-label="Back">
                 <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
               </button>
             )}

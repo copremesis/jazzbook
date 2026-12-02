@@ -90,7 +90,7 @@ export function Editor({ song, onSave, onCancel, notation }: Props) {
   return (
     <div className="editor">
       <div className="editor-bar">
-        <button className="btn" onClick={onCancel}>
+        <button className="btn" onClick={() => (!dirty || confirm('Discard your changes?')) && onCancel()}>
           Cancel
         </button>
         <div className="editor-title">{song.music ? 'Edit chart' : 'New chart'}</div>
@@ -198,7 +198,7 @@ export function Editor({ song, onSave, onCancel, notation }: Props) {
                 Chords: <code>Cmaj7 C^7 CΔ7</code>, <code>Cm7 C-7</code>, <code>Cm7b5 Cø</code>, <code>Cdim7 Co7</code>, <code>C7b9</code>, <code>C7alt</code>, <code>C/E</code>, alternate chord <code>C7(Gb7)</code>, small chord <code>~C7</code>.
               </li>
               <li>
-                Sections <code>[A]</code> <code>[Intro]</code>, repeats <code>{'{'} … {'}'}</code>, endings <code>1.</code> <code>2.</code>, repeat bar <code>%</code>, two-bar repeat <code>%%</code>, final bar <code>|]</code>, double bar <code>||</code>.
+                Sections <code>[A]</code> <code>[Intro]</code>, repeats <code>{'{'} … {'}'}</code>, endings <code>1.</code> <code>2.</code>, repeat bar <code>%</code>, two-bar repeat <code>%% | . |</code>, final bar <code>|]</code>, double bar <code>||</code>.
               </li>
               <li>
                 Time <code>3/4</code>, coda <code>Q</code>, segno <code>S</code>, fermata <code>f</code>, text <code>"D.C. al Coda"</code>, repeat count <code>3x</code>, no chord <code>N.C.</code>, a blank line adds space.
