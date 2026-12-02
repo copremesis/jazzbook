@@ -8,16 +8,6 @@ export interface Chord {
 
 export const CHORD_RE = /^([A-GW][b#]?)((?:sus|alt|add|[+\-^\dhob#])*)(\*[^*]*\*)?(\/[A-G][#b]?)?/
 
-export function parseChord(s: string): Chord | null {
-  const m = CHORD_RE.exec(s)
-  if (!m || m[0].length !== s.length) return null
-  return { root: m[1], quality: m[2] + (m[3] ?? ''), bass: m[4]?.slice(1) }
-}
-
-export function chordToString(c: Chord): string {
-  return c.root + c.quality + (c.bass ? '/' + c.bass : '')
-}
-
 const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 const FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
 const PC: Record<string, number> = {
@@ -29,7 +19,7 @@ export function pitchClass(note: string): number {
 }
 
 // Keys whose signature uses sharps (major keys; minor keys map via relative major).
-const SHARP_MAJOR = new Set([7, 2, 9, 4, 11, 6]) // G D A E B F#
+const SHARP_MAJOR = new Set([7, 2, 9, 4, 11]) // G D A E B (F#/Gb follows the spelling)
 
 export const MAJOR_KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
 export const MINOR_KEYS = ['C-', 'C#-', 'D-', 'Eb-', 'E-', 'F-', 'F#-', 'G-', 'G#-', 'A-', 'Bb-', 'B-']
@@ -40,6 +30,9 @@ export function keyRoot(key: string): { pc: number; minor: boolean } {
 }
 
 export function useSharps(key: string): boolean {
+  const name = key.replace(/-$/, '')
+  if (name.includes('#')) return true
+  if (name.includes('b')) return false
   const { pc, minor } = keyRoot(key)
   const major = minor ? (pc + 3) % 12 : pc
   return SHARP_MAJOR.has(major)
@@ -70,12 +63,6 @@ export function transposeChord(c: Chord, semis: number, sharps: boolean): Chord 
   }
 }
 
-/** Semitone offset between two keys (smallest move, -5..+6). */
-export function keyDistance(from: string, to: string): number {
-  let d = (keyRoot(to).pc - keyRoot(from).pc + 12) % 12
-  if (d > 6) d -= 12
-  return d
-}
 
 // ---- display ----
 
@@ -95,7 +82,6 @@ export function prettyQuality(q: string): string {
     .replace(/o/g, '°')
     .replace(/b/g, '♭')
     .replace(/#/g, '♯')
-    .replace(/alt/g, 'alt')
 }
 
 export function prettyNote(n: string): string {
@@ -142,9 +128,7 @@ export function chordTones(quality: string): ChordTones {
   } else if (q.startsWith('o')) {
     t.third = 3
     t.fifth = 6
-    const has7 = q.startsWith('o7')
-    t.seventh = has7 || q === 'o' ? 9 : null
-    if (q === 'o') t.seventh = null
+    t.seventh = q.startsWith('o7') ? 9 : null
     q = q.slice(1).replace(/^7/, '')
   } else if (q.startsWith('+')) {
     t.fifth = 8

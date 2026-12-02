@@ -62,7 +62,7 @@ export function Editor({ song, onSave, onCancel, notation }: Props) {
   })
 
   const save = () => {
-    const music = text === initialText ? song.music : preview.music
+    const music = text === initialText && song.music ? song.music : preview.music
     onSave({ ...song, ...meta, title: meta.title.trim() || 'Untitled', music })
   }
 
@@ -73,7 +73,7 @@ export function Editor({ song, onSave, onCancel, notation }: Props) {
     const b = el.selectionEnd
     let ins = s === '⏎' ? '\n' : s
     const before = text.slice(0, a)
-    if (chord && ROOTS.includes(s)) ins = (before && !/[\s|{]$/.test(before) ? ' ' : '') + s
+    if (chord && ROOTS.includes(s)) ins = (before && !/[\s|{/(]$/.test(before) ? ' ' : '') + s
     else if (!chord && s !== '⏎') ins = (before && !/\s$/.test(before) ? ' ' : '') + s + ' '
     const next = before + ins + text.slice(b)
     setText(next)
@@ -117,7 +117,7 @@ export function Editor({ song, onSave, onCancel, notation }: Props) {
             <label>
               Key
               <select value={meta.key} onChange={(e) => setMeta({ ...meta, key: e.target.value })}>
-                {[...MAJOR_KEYS, ...MINOR_KEYS].map((k) => (
+                {[...MAJOR_KEYS, ...MINOR_KEYS, ...([...MAJOR_KEYS, ...MINOR_KEYS].includes(song.key) ? [] : [song.key])].map((k) => (
                   <option key={k} value={k}>
                     {k.replace('-', ' minor')}
                   </option>

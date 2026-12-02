@@ -24,7 +24,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}', 'data/library.json'],
+        // app, library and all instrument samples (~4 MB) so playback works offline
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}', 'data/library.json', 'samples/**/*.mp3'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallbackDenylist: [/^\/samples\//, /^\/data\//],
         runtimeCaching: [

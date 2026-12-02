@@ -4,8 +4,18 @@ import { chordIntervals, chordLabel, pitchClass, voiceChord, type Chord } from '
 const GUITAR = [40, 45, 50, 55, 59, 64] // E A D G B E
 const UKE = [67, 60, 64, 69] // G C E A (re-entrant)
 
+const fretCache = new Map<string, (number | null)[] | null>()
+
 /** Search a playable fretting: every string fretted, muted or open, max 4-fret stretch. */
 export function findFretting(chord: Chord, tuning: number[]): (number | null)[] | null {
+  const key = `${tuning.length}:${chord.root}${chord.quality}/${chord.bass ?? ''}`
+  if (fretCache.has(key)) return fretCache.get(key)!
+  const r = searchFretting(chord, tuning)
+  fretCache.set(key, r)
+  return r
+}
+
+function searchFretting(chord: Chord, tuning: number[]): (number | null)[] | null {
   if (chord.root === 'W' && !chord.bass) return null
   const root = pitchClass(chord.root === 'W' ? chord.bass! : chord.root)
   const pcs = chordIntervals(chord.quality).map((x) => (x + root) % 12)

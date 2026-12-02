@@ -130,15 +130,17 @@ function linkTitle(t: string): string {
 }
 
 export function encodeSong(s: Song): string {
+  // '=' separates fields in the link format
+  const f = (x: string) => x.replace(/=/g, '-')
   return [
-    linkTitle(s.title),
-    linkComposer(s.composer),
+    f(linkTitle(s.title)),
+    f(linkComposer(s.composer)),
     '',
-    s.style,
+    f(s.style),
     s.key,
     s.transpose ? String(s.transpose) : '',
-    MUSIC_PREFIX + scramble(s.music),
-    s.groove,
+    MUSIC_PREFIX + scramble(f(s.music)),
+    f(s.groove),
     s.bpm ? String(s.bpm) : '0',
     s.repeats ? String(s.repeats) : '0',
   ].join('=')

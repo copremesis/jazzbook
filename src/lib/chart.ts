@@ -179,7 +179,7 @@ export function serializeMusic(cells: Cell[]): string {
     if (c.right) prevRight = c.right
   }
   if (prevRight) out += prevRight
-  return out.replace(/,(?=[ |\]}Z[{])/g, '')
+  return out
 }
 
 // ---------- measures & form ----------
@@ -223,6 +223,7 @@ export function buildMeasures(cells: Cell[]): Measure[] {
   let time = '44'
   let cur: Measure | null = null
   let afterClose = true
+  let carry: Partial<Cell> = {}
   const finish = (end: number) => {
     if (cur) {
       cur.cellEnd = end
@@ -243,6 +244,17 @@ export function buildMeasures(cells: Cell[]): Measure[] {
       finish(i)
       cur = { index: measures.length, cellStart: i, cellEnd: i + 1, beats: timeBeats(time), time, chords: [], open: c.left }
       afterClose = false
+      applyMarks(cur, carry)
+      carry = {}
+    }
+    if (!cur) {
+      // padding cell outside any measure: keep its marks for the next measure
+      if (c.coda) carry.coda = true
+      if (c.segno) carry.segno = true
+      if (c.text) carry.text = (carry.text ? carry.text + ' ' : '') + c.text
+      if (c.end) carry.end = true
+      if (c.section) carry.section = c.section
+      if (c.ending) carry.ending = c.ending
     }
     if (cur) {
       const m: Measure = cur
@@ -268,6 +280,13 @@ export function buildMeasures(cells: Cell[]): Measure[] {
     }
   }
   finish(cells.length)
+  if (measures.length && Object.keys(carry).length) {
+    // marks after the final bar belong to the last measure
+    const { section: _s, ending: _e, ...rest } = carry
+    void _s
+    void _e
+    applyMarks(measures[measures.length - 1], rest)
+  }
   // compute beat positions
   for (const m of measures) {
     const n = Math.max(1, m.cellEnd - m.cellStart)
@@ -296,12 +315,17 @@ export function buildMeasures(cells: Cell[]): Measure[] {
   return measures.filter((m, idx) => m.chords.length || m.repeatSym || m.open || m.close || idx < measures.length - 1)
 }
 
-export interface PlayEvent {
-  measure: number // index into measures
-  chords: MeasureChord[]
-  beats: number
-  time: string
+function applyMarks(m: Measure, c: Partial<Cell>) {
+  if (c.coda) m.codaMark = true
+  if (c.segno) m.segno = true
+  if (c.text) m.text = (m.text ? m.text + ' ' : '') + c.text
+  if (c.end) m.end = true
+  if (c.section && !m.section) m.section = c.section
+  if (c.ending && !m.ending) m.ending = c.ending
 }
+
+const DC_RE = /\bD\.\s?C\./i
+const DS_RE = /\bD\.\s?S\./i
 
 function repeatCountFromText(t?: string): number | null {
   if (!t) return null
@@ -326,7 +350,9 @@ export function expandForm(measures: Measure[], opts: { last: boolean; first: bo
   const codaIdxs = measures.map((m, k) => (m.codaMark ? k : -1)).filter((k) => k >= 0)
   const codaJump = codaIdxs.length >= 2 ? codaIdxs[0] : -1
   const codaTarget = codaIdxs.length >= 2 ? codaIdxs[codaIdxs.length - 1] : -1
-  const hasDaCapo = measures.some((m) => /D\.?\s?[CS]\.?/i.test(m.text ?? ''))
+  const hasDaCapo = measures.some((m) => DC_RE.test(m.text ?? '') || DS_RE.test(m.text ?? ''))
+  let pendingJump: { to: number; ending: number | null } | null = null
+  let jumpEnding: number | null = null
   while (i < measures.length && guard++ < 4000) {
     const m = measures[i]
     if (m.open === '{') {
@@ -349,20 +375,21 @@ export function expandForm(measures: Measure[], opts: { last: boolean; first: bo
     if (m.ending && m.ending !== '0') {
       const want = jumped ? null : String(pass)
       if (jumped) {
-        // after D.C./D.S. take the last ending
-        let lastEnd = i
-        for (let j = i; j < measures.length; j++) if (measures[j].ending) lastEnd = j
-        if (lastEnd !== i) {
-          // skip to last ending only if this one is not it
-          const nums = measures.slice(i).filter((x) => x.ending).map((x) => Number(x.ending))
-          const maxN = Math.max(...nums)
-          if (Number(m.ending) !== maxN) {
-            let j = i + 1
-            while (j < measures.length && Number(measures[j].ending ?? 0) !== maxN) j++
-            if (j < measures.length) {
-              i = j
-              continue
-            }
+        // after D.C./D.S. take the named ending ("al 2nd ending"), else the last one of this group
+        let target = jumpEnding
+        if (target === null) {
+          target = Number(m.ending)
+          for (let j = i + 1; j < measures.length; j++) {
+            if (measures[j].ending) target = Math.max(target, Number(measures[j].ending))
+            else if (measures[j].open === '{' || measures[j].section) break
+          }
+        }
+        if (Number(m.ending) !== target) {
+          let j = i + 1
+          while (j < measures.length && Number(measures[j].ending ?? -1) !== target) j++
+          if (j < measures.length) {
+            i = j
+            continue
           }
         }
       } else if (m.ending !== want) {
@@ -385,7 +412,7 @@ export function expandForm(measures: Measure[], opts: { last: boolean; first: bo
       return out
     }
     if (m.text && /fine/i.test(m.text) && !/al fine/i.test(m.text) && jumped) return out
-    if (m.end && opts.last) return out
+    if (m.end && opts.last && (jumped || !hasDaCapo)) return out
     // repeats
     if (m.close === '}') {
       const times = repeatCountFromText(m.text) ?? 2
@@ -398,17 +425,22 @@ export function expandForm(measures: Measure[], opts: { last: boolean; first: bo
       }
       pass = 1
     }
-    // D.C. / D.S.
-    if (!jumped && m.text) {
+    // D.C. / D.S.: the text often sits a bar or two before the closing barline,
+    // so jump at the end of the phrase it is in
+    if (!jumped && !pendingJump && m.text) {
       const t = m.text
-      if (/D\.?\s?C\.?/i.test(t)) {
+      const en = /al\s+(\d)/i.exec(t)
+      if (DC_RE.test(t)) pendingJump = { to: 0, ending: en ? Number(en[1]) : null }
+      else if (DS_RE.test(t) && segnoIdx >= 0) pendingJump = { to: segnoIdx, ending: en ? Number(en[1]) : null }
+    }
+    if (pendingJump) {
+      const next = measures[i + 1]
+      const phraseEnd = !next || (m.close && m.close !== '|') || next.section || next.open === '[' || next.open === '{' || next.ending || next.codaMark
+      if (phraseEnd) {
         jumped = true
-        i = 0
-        continue
-      }
-      if (/D\.?\s?S\.?/i.test(t) && segnoIdx >= 0) {
-        jumped = true
-        i = segnoIdx
+        jumpEnding = pendingJump.ending
+        i = pendingJump.to
+        pendingJump = null
         continue
       }
     }
@@ -438,7 +470,7 @@ export function resolvedChords(measures: Measure[], idx: number): MeasureChord[]
   while (m && !m.chords.length && guard++ < 8) {
     if (m.repeatSym === 'x' && m.index > 0) m = measures[m.index - 1]
     else if (m.repeatSym === 'r' && m.index > 1) m = measures[m.index - 2]
-    else if (!m.repeatSym && m.index > 0 && measures[m.index - 1]?.repeatSym === 'r' && m.index > 1) m = measures[m.index - 2]
+    else if (!m.repeatSym && m.index > 1 && measures[m.index - 1]?.repeatSym === 'r') m = measures[m.index - 2]
     else break
   }
   return m ? m.chords : []

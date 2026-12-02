@@ -23,8 +23,14 @@ const QUALITY_ALIASES: [RegExp, string][] = [
 ]
 
 export function normalizeChord(raw: string): Chord | null {
-  let s = raw.trim().replace(/♭/g, 'b').replace(/♯/g, '#').replace(/[()]/g, '')
+  let s = raw.trim().replace(/♭/g, 'b').replace(/♯/g, '#').replace(/[()]/g, '').replace(/6\/9/g, '69')
   if (!s) return null
+  let custom = ''
+  const cm = /\*[^*]*\*/.exec(s)
+  if (cm) {
+    custom = cm[0]
+    s = s.replace(cm[0], '')
+  }
   const m = /^([A-Ga-gW])([b#]?)(.*)$/.exec(s)
   if (!m) return null
   const root = m[1].toUpperCase() + m[2]
@@ -51,7 +57,7 @@ export function normalizeChord(raw: string): Chord | null {
     .replace(/−/g, '-')
     .replace(/[,\s]/g, '')
   if (!/^(?:sus|alt|add|[+\-^\dhob#])*$/.test(s)) return null
-  return { root, quality: s, bass }
+  return { root, quality: s + custom, bass }
 }
 
 export function chordToText(c: Chord): string {
@@ -80,6 +86,7 @@ interface TMeasure {
   text?: string
   spacer?: number
   sym?: 'x' | 'r'
+  rigid?: boolean // uses '.' placeholders: keep exact cell positions
 }
 
 /** Text -> cells. Returns cells plus any token errors. */
@@ -132,20 +139,29 @@ export function textToCells(text: string): { cells: Cell[]; errors: string[] } {
       else if (tok === '%' || tok === 'x') cur.sym = 'x'
       else if (tok === '%%' || tok === 'r') cur.sym = 'r'
       else if (/^(N\.?C\.?|NC)$/i.test(tok)) cur.slots.push({ sym: 'n' })
-      else if (tok === '/') cur.slots.push({ sym: 'p' })
-      else if (tok === '.' || tok === '_' || tok === '-') cur.slots.push({})
+      else if (tok === '/') {
+        cur.slots.push({ sym: 'p' })
+        cur.rigid = true
+      }
+      else if (tok === '.' || tok === '_' || tok === '-') {
+        cur.slots.push({})
+        cur.rigid = true
+      }
       else if (tok === 'Q' || tok === 'coda' || tok === 'Coda') cur.coda = true
       else if (tok === 'S' || tok === 'segno' || tok === 'Segno') cur.segno = true
       else if (tok === 'f' || tok === 'fermata') cur.fermata = true
       else if (tok === 'END') cur.end = true
-      else if (/^\d+x$/.test(tok)) cur.text = (cur.text ? cur.text + ' ' : '') + tok
+      else if (/^\d+x$/.test(tok) && !cur.slots.length && !cur.sym && measures.length && measures[measures.length - 1].close === '}') {
+        const prev = measures[measures.length - 1]
+        prev.text = (prev.text ? prev.text + ' ' : '') + tok
+      } else if (/^\d+x$/.test(tok)) cur.text = (cur.text ? cur.text + ' ' : '') + tok
       else if (tok.startsWith('"')) cur.text = (cur.text ? cur.text + ' ' : '') + tok.slice(1, -1)
       else {
         let t = tok
         const small = t.startsWith('~')
         if (small) t = t.slice(1)
         let alt: Chord | null = null
-        const am = /^(.*?)\(([^)]*)\)$/.exec(t)
+        const am = /^(.*?)\(([A-GW][^)]*)\)$/.exec(t)
         if (am) {
           t = am[1]
           alt = normalizeChord(am[2])
@@ -167,7 +183,7 @@ export function textToCells(text: string): { cells: Cell[]; errors: string[] } {
 }
 
 function cellsFor(m: TMeasure): number {
-  return Math.max(4, m.slots.length)
+  return m.rigid ? Math.max(1, m.slots.length) : Math.max(4, m.slots.length)
 }
 
 function layout(rows: TMeasure[][]): Cell[] {
@@ -189,13 +205,16 @@ function layout(rows: TMeasure[][]): Cell[] {
         used = cellsFor(row[0])
       }
       // distribute spare cells so the row is exactly 16 wide
+      // only measures without exact placement can stretch
       const widths = row.map(cellsFor)
       let spare = CELLS_PER_ROW - used
-      let k = widths.length - 1
+      const flex = row.map((m, j) => (m.rigid ? -1 : j)).filter((j) => j >= 0)
+      const order = flex.length ? flex : [widths.length - 1]
+      let k = order.length - 1
       while (spare > 0 && widths.length) {
-        widths[k]++
+        widths[order[k]]++
         spare--
-        k = k === 0 ? widths.length - 1 : k - 1
+        k = k === 0 ? order.length - 1 : k - 1
       }
       row.forEach((m, mi) => {
         const w = Math.max(widths[mi], 1)
@@ -205,8 +224,11 @@ function layout(rows: TMeasure[][]): Cell[] {
           // place slots evenly
           const pos = n === 1 ? [0] : n === 2 ? [0, Math.floor(w / 2)] : m.slots.map((_, j) => Math.floor((j * w) / n))
           m.slots.forEach((s, j) => Object.assign(out[pos[j]], s))
-        } else if (m.sym) {
-          out[Math.min(1, w - 1)].sym = m.sym
+        }
+        if (m.sym) {
+          let at = Math.min(1, w - 1)
+          while (at < w - 1 && (out[at].chord || out[at].alt || out[at].sym)) at++
+          out[at].sym = m.sym
         }
         const first = out[0]
         const prevCell = cells[cells.length - 1]
@@ -248,7 +270,8 @@ export function cellsToText(cells: Cell[]): string {
     // split row into measures
     const measures: Cell[][] = []
     let cur: Cell[] = []
-    let afterClose = r === 0
+    const prevRight = r > 0 ? cells[r - 1].right : undefined
+    let afterClose = r === 0 || (!!prevRight && prevRight !== '|')
     row.forEach((c) => {
       const content = c.chord || c.sym || c.alt || c.text || c.section || c.ending || c.coda || c.segno
       if (c.left && cur.length) {
@@ -277,13 +300,15 @@ export function cellsToText(cells: Cell[]): string {
       if (m.some((c) => c.fermata)) parts.push('f')
       const slots = m.filter((c) => c.chord || c.sym === 'n' || c.sym === 'p' || (c.alt && !c.chord))
       const sym = m.find((c) => c.sym === 'x' || c.sym === 'r')?.sym
-      if (sym && !slots.length) parts.push(sym === 'x' ? '%' : '%%')
+      if (sym) parts.push(sym === 'x' ? '%' : '%%')
       if (slots.length) {
         // keep positions if chords aren't evenly placed
         const even = (() => {
           const w = m.length
           const n = slots.length
-          const expected = n === 1 ? [0] : n === 2 ? [0, Math.floor(w / 2)] : slots.map((_, j) => Math.floor((j * w) / n))
+          if (slots.some((c) => c.sym === 'p')) return false
+          if (n > 2 && n !== w) return false
+          const expected = n === 1 ? [0] : n === 2 ? [0, Math.floor(w / 2)] : slots.map((_, j) => j)
           return slots.every((c, j) => m.indexOf(c) === expected[j])
         })()
         const list = even ? slots : m
@@ -294,7 +319,6 @@ export function cellsToText(cells: Cell[]): string {
           else if (c.alt) parts.push(`(${chordToText(c.alt)})`)
           else parts.push('.')
         }
-        if (!even) while (parts[parts.length - 1] === '.') parts.pop()
       }
       if (!slots.length && !sym) parts.push('.')
       if (m.some((c) => c.end)) parts.push('END')

@@ -38,6 +38,7 @@ export interface UserData {
   imported: Record<string, number>
   songPrefs: Record<string, SongPrefs>
   favorites: Record<string, number>
+  deleted: Record<string, number> // built-in songs removed for good
 }
 
 export interface State {
@@ -68,6 +69,7 @@ const EMPTY_USER: UserData = {
   imported: {},
   songPrefs: {},
   favorites: {},
+  deleted: {},
 }
 
 let state: State = { ready: false, builtin: [], builtinPlaylists: [], user: EMPTY_USER, prefs: DEFAULT_PREFS }
@@ -87,22 +89,39 @@ export function useStore<T>(sel: (s: State) => T): T {
   )
 }
 
+// other tabs/windows: reload from storage when one of them saves
+const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('changes-sync') : null
+channel?.addEventListener('message', async () => {
+  const [user, prefs] = await Promise.all([get<UserData>('user'), get<AppPrefs>('prefs')])
+  state = { ...state, user: { ...EMPTY_USER, ...(user ?? {}) }, prefs: mergePrefs(prefs) }
+  invalidate()
+  emit()
+})
+
 let saveTimer: number | undefined
 function persist() {
+  // never write before the stored data has been loaded, or the defaults would overwrite it
+  if (!state.ready) return
   clearTimeout(saveTimer)
-  saveTimer = window.setTimeout(() => {
-    void set('user', state.user)
-    void set('prefs', state.prefs)
+  saveTimer = window.setTimeout(async () => {
+    await Promise.all([set('user', state.user), set('prefs', state.prefs)])
+    channel?.postMessage('saved')
   }, 300)
 }
 
+function mergePrefs(prefs: AppPrefs | undefined): AppPrefs {
+  return { ...DEFAULT_PREFS, ...(prefs ?? {}), play: { ...DEFAULT_SETTINGS, ...(prefs?.play ?? {}) } }
+}
+
 export function setUser(fn: (u: UserData) => UserData) {
+  if (!state.ready) return
   state = { ...state, user: fn(state.user) }
   invalidate()
   emit()
   persist()
 }
 export function setPrefs(fn: (p: AppPrefs) => AppPrefs) {
+  if (!state.ready) return
   state = { ...state, prefs: fn(state.prefs) }
   emit()
   persist()
@@ -163,7 +182,7 @@ export async function init() {
     builtin,
     builtinPlaylists,
     user: { ...EMPTY_USER, ...(user ?? {}) },
-    prefs: { ...DEFAULT_PREFS, ...(prefs ?? {}), play: { ...DEFAULT_SETTINGS, ...(prefs?.play ?? {}) } },
+    prefs: mergePrefs(prefs),
   }
   invalidate()
   emit()
@@ -213,8 +232,9 @@ export function deleteForever(id: string) {
     const trash = { ...u.trash }
     delete trash[id]
     const songs = { ...u.songs }
-    if (!id.startsWith('b')) delete songs[id]
-    return { ...u, trash, songs, playlists: u.playlists.map((p) => ({ ...p, songs: p.songs.filter((s) => s !== id) })) }
+    delete songs[id]
+    const deleted = id.startsWith('b') ? { ...u.deleted, [id]: Date.now() } : u.deleted
+    return { ...u, trash, songs, deleted, playlists: u.playlists.map((p) => ({ ...p, songs: p.songs.filter((s) => s !== id) })) }
   })
 }
 export function revertSong(id: string) {
@@ -228,6 +248,7 @@ export function revertSong(id: string) {
 }
 
 export function markViewed(id: string) {
+  if (!songById(id)) return
   setUser((u) => ({ ...u, viewed: { ...u.viewed, [id]: Date.now() } }))
 }
 
@@ -264,14 +285,15 @@ export function addToPlaylist(id: string, songIds: string[]) {
 export function removeFromPlaylist(id: string, songId: string) {
   setUser((u) => ({ ...u, playlists: u.playlists.map((p) => (p.id === id ? { ...p, songs: p.songs.filter((s) => s !== songId) } : p)) }))
 }
-export function movePlaylistSong(id: string, from: number, to: number) {
+export function movePlaylistSong(id: string, fromSong: string, toSong: string) {
   setUser((u) => ({
     ...u,
     playlists: u.playlists.map((p) => {
       if (p.id !== id) return p
-      const songs = [...p.songs]
-      const [x] = songs.splice(from, 1)
-      songs.splice(to, 0, x)
+      const songs = p.songs.filter((s) => s !== fromSong)
+      const at = songs.indexOf(toSong)
+      const orig = p.songs.indexOf(toSong) > p.songs.indexOf(fromSong) ? at + 1 : at
+      songs.splice(at < 0 ? songs.length : orig, 0, fromSong)
       return { ...p, songs }
     }),
   }))
@@ -284,7 +306,7 @@ export function exportBackup(): string {
 export function importBackup(json: string) {
   const d = JSON.parse(json)
   if (d.app !== 'changes' || !d.user) throw new Error('Not a backup file')
-  state = { ...state, user: { ...EMPTY_USER, ...d.user }, prefs: { ...state.prefs, ...d.prefs } }
+  state = { ...state, user: { ...EMPTY_USER, ...d.user }, prefs: mergePrefs({ ...state.prefs, ...d.prefs }) }
   invalidate()
   emit()
   persist()

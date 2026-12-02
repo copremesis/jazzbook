@@ -141,8 +141,7 @@ export default function App() {
   }, [ready, go])
 
   const lists = useMemo(() => {
-    const all = allSongs()
-    void user.songs
+    const all = allSongs().filter((s) => !user.deleted[s.id])
     const trash = user.trash
     const live = all.filter((s) => !trash[s.id])
     const byTime = (rec: Record<string, number>) =>
@@ -222,8 +221,11 @@ export default function App() {
   // stop when the song changes
   useEffect(() => {
     player.stop()
-    if (route.song) markViewed(route.song)
-  }, [route.song])
+    if (ready && route.song) markViewed(route.song)
+  }, [route.song, ready])
+
+  // playback errors (e.g. sounds not downloaded yet while offline)
+  useEffect(() => player.onError((msg) => setToast(msg)), [])
 
   // keyboard shortcuts
   useEffect(() => {
@@ -235,9 +237,6 @@ export default function App() {
         if (ps.playing) stop()
         else play()
       } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && wide) {
-          // prev / next song
-        }
         const i = visibleList.findIndex((s) => s.id === route.song)
         const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1
         const n = visibleList[Math.max(0, Math.min(visibleList.length - 1, i + d))]
@@ -365,12 +364,12 @@ export default function App() {
       {(
         [
           ['all', 'Songs', lists.live.length],
-          ['favorites', 'Favorites', Object.keys(user.favorites).length],
-          ['viewed', 'Last Viewed', Math.min(100, Object.keys(user.viewed).length)],
-          ['imported', 'Last Imported', Object.keys(user.imported).length],
-          ['edited', 'Last Edited', Object.keys(user.edited).length],
+          ['favorites', 'Favorites', lists.byTime(user.favorites).length],
+          ['viewed', 'Last Viewed', Math.min(100, lists.byTime(user.viewed).length)],
+          ['imported', 'Last Imported', lists.byTime(user.imported).length],
+          ['edited', 'Last Edited', lists.byTime(user.edited).length],
           ['mine', 'My Songs', lists.live.filter((s) => !s.id.startsWith('b')).length],
-          ['trash', 'Trash', Object.keys(user.trash).length],
+          ['trash', 'Trash', lists.all.filter((s) => user.trash[s.id]).length],
         ] as [ListId, string, number][]
       ).map(([id, label, n]) => (
         <button key={id} className={`nav-item${route.list === id ? ' on' : ''}`} onClick={() => go({ list: id })}>

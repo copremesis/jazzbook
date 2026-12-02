@@ -1,4 +1,28 @@
 import { useEffect, useState } from 'react'
+
+function TempoInput({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    const v = Math.round(Number(draft))
+    if (draft !== null && v >= 20 && v <= 400) onCommit(v)
+    setDraft(null)
+  }
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      value={draft ?? value}
+      min={20}
+      max={400}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+      }}
+      aria-label="Tempo"
+    />
+  )
+}
 import { CLICK_SOUNDS, type ClickSound } from '../audio/drums'
 import { effectiveTempo, INSTRUMENTS, player, renderMidi, renderWav, resolveStyle, type PlaySettings, type Visual } from '../audio/engine'
 import { STYLES, type Track } from '../audio/styles'
@@ -77,24 +101,14 @@ export function Transport({ song, settings, onChange, onPlay, onStop, playing, l
         <label className="stepper">
           <span className="stepper-value">
             <button onClick={() => onChange({ tempo: Math.max(20, tempo - 5) }, true)} aria-label="Slower">−</button>
-            <input
-              type="number"
-              inputMode="numeric"
-              value={shownTempo}
-              min={20}
-              max={400}
-              onChange={(e) => {
-                const v = Number(e.target.value)
-                if (v >= 20 && v <= 400) onChange({ tempo: v }, true)
-              }}
-            />
+            <TempoInput value={shownTempo} onCommit={(v) => onChange({ tempo: v }, true)} />
             <button onClick={() => onChange({ tempo: Math.min(400, tempo + 5) }, true)} aria-label="Faster">+</button>
           </span>
           <small>Tempo</small>
         </label>
         <label className="stepper">
           <select
-            value={keys.indexOf(key) >= 0 ? key : ''}
+            value={keys.find((k) => keyRoot(k).pc === keyRoot(key).pc) ?? ''}
             onChange={(e) => {
               const target = e.target.value
               let d = (keyRoot(target).pc - keyRoot(song.key || 'C').pc + 12) % 12

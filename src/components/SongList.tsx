@@ -3,11 +3,6 @@ import type { Song } from '../lib/ireal'
 import type { AppPrefs } from '../state/store'
 
 
-export interface ListRow {
-  song: Song
-  index: number
-}
-
 interface Props {
   songs: Song[]
   sort: AppPrefs['sort'] | null // null = keep list order (playlists)
@@ -17,7 +12,7 @@ interface Props {
   onContext: (song: Song, x: number, y: number) => void
   query: string
   empty?: string
-  reorder?: (from: number, to: number) => void
+  reorder?: (fromId: string, toId: string) => void
 }
 
 function norm(s: string) {
@@ -121,7 +116,7 @@ export function SongList({ songs, sort, onSort, selected, onSelect, onContext, q
                 onDragStart={() => setDrag(i)}
                 onDragOver={(e) => reorder && e.preventDefault()}
                 onDrop={() => {
-                  if (reorder && drag !== null && drag !== i) reorder(drag, i)
+                  if (reorder && drag !== null && drag !== i) reorder(list[drag].id, s.id)
                   setDrag(null)
                 }}
                 onDragEnd={() => setDrag(null)}

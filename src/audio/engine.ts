@@ -174,11 +174,10 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0): Perf
     }
     if (inst('drums')) for (const d of gen.drums) events.push({ time: time + d.t * spb, kind: 'drum', drum: d.drum, vel: d.v })
     if (s.metronome) for (let b = 0; b < m.beats; b++) events.push({ time: time + b * spb, kind: 'drum', drum: b === 0 ? s.click1 : s.click2, vel: s.countInVolume * 0.8, click: true })
-    // visuals: one per beat, with active chord cell
+    // visuals: one per beat, with active chord cell (only chords written in this measure)
     for (let b = 0; b < Math.ceil(m.beats); b++) {
       let cell: number | null = null
-      for (const c of chords) if (c.beat <= b + 1e-6) cell = c.cell
-      if (cell === null && !chords.length) cell = m.cellStart
+      for (const c of m.chords) if (c.beat <= b + 1e-6) cell = c.cell
       visuals.push({ time: time + b * spb, order: k, measure: mi, cell, chorus, transpose, tempo, beat: b })
     }
     time += m.beats * spb
@@ -318,6 +317,7 @@ export class Player {
   playing = false
   loading = false
   listeners = new Set<PlayerListener>()
+  errorListeners = new Set<(msg: string) => void>()
   last: Visual | null = null
   song: Song | null = null
   settings: PlaySettings = DEFAULT_SETTINGS
@@ -340,6 +340,12 @@ export class Player {
       this.listeners.delete(fn)
     }
   }
+  onError(fn: (msg: string) => void) {
+    this.errorListeners.add(fn)
+    return () => {
+      this.errorListeners.delete(fn)
+    }
+  }
   private emit() {
     for (const l of this.listeners) l(this.last, this.playing, this.loading)
   }
@@ -359,7 +365,14 @@ export class Player {
     this.loading = true
     this.playing = true
     this.emit()
-    await Promise.all(neededInstruments(perf).map((i) => loadInstrument(ctx, i)))
+    try {
+      await Promise.all(neededInstruments(perf).map((i) => loadInstrument(ctx, i)))
+    } catch {
+      if (token !== this.token) return
+      this.stop()
+      for (const l of this.errorListeners) l(navigator.onLine ? 'Could not load the instrument sounds' : 'Instrument sounds need a connection the first time')
+      return
+    }
     if (token !== this.token) return
     this.loading = false
     this.graph = buildGraph(ctx, s)
