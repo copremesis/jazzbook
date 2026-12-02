@@ -29,6 +29,7 @@
   --icon: #b8b8b8;
   --control: #3e3e3e;
   --control-hover: #4a4a4a;
+  --field: #3a3a3a;
   --track: #4b4b4b;
   --row-alt: rgba(255, 255, 255, 0.045);
   --select: rgba(255, 255, 255, 0.13);
@@ -58,6 +59,7 @@
   --icon: #555;
   --control: #ffffff;
   --control-hover: #f0f0f0;
+  --field: #e3e3e3;
   --track: #d4d4d4;
   --row-alt: rgba(0, 0, 0, 0.035);
   --select: rgba(0, 0, 0, 0.09);
@@ -182,7 +184,7 @@ svg {
   width: 100%;
   border-radius: 7px;
   border: 0;
-  background: var(--control) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.5' cy='6.5' r='4.5' fill='none' stroke='%23999' stroke-width='1.5'/%3E%3Cpath d='m10 10 4 4' stroke='%23999' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 8px center / 13px;
+  background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.5' cy='6.5' r='4.5' fill='none' stroke='%23999' stroke-width='1.5'/%3E%3Cpath d='m10 10 4 4' stroke='%23999' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 8px center / 13px;
   padding: 5px 10px 5px 27px;
   outline: none;
 }
@@ -316,7 +318,7 @@ svg {
 .tool-group {
   display: flex;
   align-items: center;
-  background: var(--control);
+  background: var(--field);
   border-radius: 9px;
   padding: 1px 3px;
 }
@@ -330,20 +332,6 @@ svg {
 .btn-icon.on {
   color: var(--text);
   background: var(--select);
-}
-.btn-icon.big {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: var(--control);
-}
-.btn-icon.big svg {
-  width: 26px;
-  height: 26px;
-}
-.btn-icon.big.on {
-  background: var(--accent);
-  color: #fff;
 }
 .aa {
   font-family: Georgia, serif;
@@ -1031,6 +1019,7 @@ svg.bar.repeat-close {
 }
 .tp-stop:disabled {
   cursor: default;
+  opacity: 0.35;
 }
 .tp-play svg {
   width: 40px;
@@ -1317,10 +1306,29 @@ input.range::-moz-range-thumb {
   border: 0;
   box-shadow: 0 0.5px 2px rgba(0, 0, 0, 0.5);
 }
-input.range.ticks {
-  padding-bottom: 8px;
-  height: 28px;
-  background: radial-gradient(circle, var(--muted) 1px, transparent 1.3px) repeat-x left 9px bottom 2px / calc((100% - 20px) / 20) 4px;
+/* tick marks under a stepped slider, one per stop, centered under the knob positions */
+.ticks {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 9px;
+  margin-top: -2px;
+}
+.ticks i {
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+/* bigger stepper arrows for fingers */
+@media (pointer: coarse) {
+  .updown button {
+    width: 24px;
+    height: 19px;
+  }
+  .updown svg {
+    width: 11px;
+    height: 8px;
+  }
 }
 .spinner {
   width: 22px;
@@ -1714,7 +1722,11 @@ input.range.ticks {
   .chart-text,
   .import-text,
   .field select,
-  .mixer-row select {
+  .mixer-row select,
+  select.popup {
     font-size: 16px;
+  }
+  .list-row .col-composer {
+    color: var(--muted);
   }
 }

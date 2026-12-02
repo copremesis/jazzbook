@@ -569,47 +569,47 @@ export default function App() {
             )}
             <span className="grow" />
             <div className="tool-group">
-            <button className="btn-icon" title="Smaller" aria-label="Smaller text" onClick={() => setPrefs((p) => ({ ...p, fontScale: Math.max(0.6, +(p.fontScale - 0.1).toFixed(2)) }))}>
-              <span className="aa small">A</span>
-            </button>
-            <button className="btn-icon" title="Larger" aria-label="Larger text" onClick={() => setPrefs((p) => ({ ...p, fontScale: Math.min(1.6, +(p.fontScale + 0.1).toFixed(2)) }))}>
-              <span className="aa">A</span>
-            </button>
-            <button className={`btn-icon${user.favorites[song.id] ? ' on' : ''}`} title="Favorite" aria-label="Favorite" onClick={() => toggleFavorite(song.id)}>
-              <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill={user.favorites[song.id] ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7" /></svg>
-            </button>
-            <button className="btn-icon" title="Chord diagrams" aria-label="Chord diagrams" onClick={() => setPrefs((p) => ({ ...p, diagrams: p.diagrams === 'off' ? 'piano' : p.diagrams === 'piano' ? 'guitar' : p.diagrams === 'guitar' ? 'ukulele' : 'off' }))}>
-              <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M5 8h14M9.6 3v18M14.4 3v18" stroke="currentColor" strokeWidth="1.2" /><circle cx="9.6" cy="11" r="1.6" /><circle cx="14.4" cy="14" r="1.6" /></svg>
-            </button>
-            <button className="btn-icon" title="Edit" aria-label="Edit" onClick={() => go({ edit: true })}>
-              <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
-            </button>
-            <button
-              className="btn-icon"
-              title="Share"
-              aria-label="Share"
-              onClick={(e) => {
-                e.stopPropagation()
-                setMenu({
-                  x: e.clientX,
-                  y: e.clientY,
-                  items: [
-                    { label: 'Copy share link', action: () => copyShare([song]) },
-                    {
-                      label: 'Copy iReal-format link',
-                      action: async () => {
-                        await navigator.clipboard.writeText(encodeLink([song]))
-                        setToast('Link copied')
+              <button className="btn-icon" title="Smaller" aria-label="Smaller text" onClick={() => setPrefs((p) => ({ ...p, fontScale: Math.max(0.6, +(p.fontScale - 0.1).toFixed(2)) }))}>
+                <span className="aa small">A</span>
+              </button>
+              <button className="btn-icon" title="Larger" aria-label="Larger text" onClick={() => setPrefs((p) => ({ ...p, fontScale: Math.min(1.6, +(p.fontScale + 0.1).toFixed(2)) }))}>
+                <span className="aa">A</span>
+              </button>
+              <button className={`btn-icon${user.favorites[song.id] ? ' on' : ''}`} title="Favorite" aria-label="Favorite" onClick={() => toggleFavorite(song.id)}>
+                <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill={user.favorites[song.id] ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7" /></svg>
+              </button>
+              <button className="btn-icon" title="Chord diagrams" aria-label="Chord diagrams" onClick={() => setPrefs((p) => ({ ...p, diagrams: p.diagrams === 'off' ? 'piano' : p.diagrams === 'piano' ? 'guitar' : p.diagrams === 'guitar' ? 'ukulele' : 'off' }))}>
+                <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M5 8h14M9.6 3v18M14.4 3v18" stroke="currentColor" strokeWidth="1.2" /><circle cx="9.6" cy="11" r="1.6" /><circle cx="14.4" cy="14" r="1.6" /></svg>
+              </button>
+              <button className="btn-icon" title="Edit" aria-label="Edit" onClick={() => go({ edit: true })}>
+                <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
+              </button>
+              <button
+                className="btn-icon"
+                title="Share"
+                aria-label="Share"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    items: [
+                      { label: 'Copy share link', action: () => copyShare([song]) },
+                      {
+                        label: 'Copy iReal-format link',
+                        action: async () => {
+                          await navigator.clipboard.writeText(encodeLink([song]))
+                          setToast('Link copied')
+                        },
                       },
-                    },
-                    { label: 'Print / PDF', action: () => window.print() },
-                    { label: 'More…', action: () => songMenu(song, e.clientX, e.clientY) },
-                  ],
-                })
-              }}
-            >
-              <svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
-            </button>
+                      { label: 'Print / PDF', action: () => window.print() },
+                      { label: 'More…', action: () => songMenu(song, e.clientX, e.clientY) },
+                    ],
+                  })
+                }}
+              >
+                <svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
+              </button>
             </div>
             {wide && (
               <button className={`btn-icon${prefs.playerOpen ? ' on' : ''}`} title="Player" aria-label="Toggle player" onClick={() => setPrefs((p) => ({ ...p, playerOpen: !p.playerOpen }))}>

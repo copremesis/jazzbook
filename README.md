@@ -22,7 +22,7 @@ A free chord-chart player for jazz standards and more. It runs in the browser on
 
 ## Keyboard
 
-`Space` plays and stops, arrow keys move between songs, `/` focuses search, `Cmd/Ctrl+S` saves in the editor.
+`Space` plays and stops, arrow keys move between songs, `+` and `-` transpose, `/` focuses search, `Cmd/Ctrl+S` saves in the editor.
 
 ## Develop
 
@@ -36,7 +36,7 @@ bun run build      # typecheck and production build
 - Library data: `bun scripts/build-data.ts <saved main-playlists.html>` writes `public/data/library.json`. Built-in song ids are hashes of title and composer, so rebuilding keeps favorites and edits.
 - Instrument samples: `bun scripts/fetch-samples.ts` downloads them into `public/samples/`.
 - Stack: Vite, React, TypeScript, Web Audio. User data lives in IndexedDB and syncs between open tabs.
-- Deploy: Vercel (`vercel deploy --prod`).
+- Deploy: Vercel, personal account (`vercel -Q ~/.vercel-ytkimirti deploy --prod`).
 
 ## Credits
 

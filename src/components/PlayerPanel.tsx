@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { CLICK_SOUNDS, type ClickSound } from '../audio/drums'
 import { effectiveTempo, INSTRUMENTS, player, renderMidi, renderWav, resolveStyle, type PlaySettings, type Visual } from '../audio/engine'
-import { STYLES, type Track } from '../audio/styles'
+import { STYLES, styleFor, type Track } from '../audio/styles'
 import { MAJOR_KEYS, MINOR_KEYS, keyRoot, transposeKey } from '../lib/chords'
 import type { Song } from '../lib/ireal'
 
@@ -30,12 +30,12 @@ function TempoInput({ value, onCommit }: { value: number; onCommit: (v: number) 
 }
 
 /** Slider whose filled part is drawn in the accent color, like a native macOS slider. */
-function Range({ value, min = 0, max = 1, step = 0.01, onChange, label, ticks }: { value: number; min?: number; max?: number; step?: number; onChange: (v: number) => void; label: string; ticks?: boolean }) {
+function Range({ value, min = 0, max = 1, step = 0.01, onChange, label }: { value: number; min?: number; max?: number; step?: number; onChange: (v: number) => void; label: string }) {
   const p = ((value - min) / (max - min)) * 100
   return (
     <input
       type="range"
-      className={`range${ticks ? ' ticks' : ''}`}
+      className="range"
       min={min}
       max={max}
       step={step}
@@ -130,8 +130,7 @@ export function Transport({ song, settings, onChange, onPlay, onStop, playing, l
             <span className="spinner" />
           ) : playing ? (
             <svg viewBox="0 0 24 24">
-              <rect x="6" y="5" width="4" height="14" rx="1" />
-              <rect x="14" y="5" width="4" height="14" rx="1" />
+              <rect x="5" y="5" width="14" height="14" rx="2" />
             </svg>
           ) : (
             <svg viewBox="0 0 24 24">
@@ -139,7 +138,7 @@ export function Transport({ song, settings, onChange, onPlay, onStop, playing, l
             </svg>
           )}
         </button>
-        <div className="chorus-info">{playing && visual ? (visual.order < 0 ? `Count-in ${visual.beat + 1}` : `Chorus ${visual.chorus + 1}/${settings.repeats}`) : `${settings.repeats}×`}</div>
+        <div className="chorus-info">{playing && visual ? (visual.order < 0 ? `Count-in ${visual.beat + 1}` : `Chorus ${visual.chorus + 1}/${settings.repeats}`) : ''}</div>
       </div>
       <div className="steppers">
         <div className="stepper">
@@ -183,6 +182,7 @@ export function Transport({ song, settings, onChange, onPlay, onStop, playing, l
 export function PlayerPanel(props: PlayerProps) {
   const { song, settings, onChange } = props
   const style = resolveStyle(song, settings)
+  const songStyle = styleFor(song.groove, song.style)
   const [exporting, setExporting] = useState('')
   const groups = [...new Set(STYLES.map((s) => s.group))]
   const instFor = (t: Track) => {
@@ -202,9 +202,11 @@ export function PlayerPanel(props: PlayerProps) {
           value={settings.style || ''}
           onChange={(e) => onChange({ style: e.target.value, instruments: { chords: '', pad: '', bass: '', drums: settings.instruments.drums === 'off' ? 'off' : '' } }, true)}
         >
-          <option value="">
-            {style.group} - {style.name}
-          </option>
+          <optgroup label="Song default">
+            <option value="">
+              {songStyle.group} - {songStyle.name}
+            </option>
+          </optgroup>
           {groups.map((g) => (
             <optgroup key={g} label={g}>
               {STYLES.filter((s) => s.group === g).map((s) => (
@@ -289,7 +291,12 @@ export function PlayerPanel(props: PlayerProps) {
       <hr />
       <div className="slider-block">
         <span>Practice Tempo: {settings.practiceTempo ? `+${settings.practiceTempo} bpm each chorus` : 'Off'}</span>
-        <Range label="Practice tempo" ticks min={0} max={20} step={1} value={settings.practiceTempo} onChange={(v) => onChange({ practiceTempo: v }, true)} />
+        <Range label="Practice tempo" min={0} max={20} step={1} value={settings.practiceTempo} onChange={(v) => onChange({ practiceTempo: v }, true)} />
+        <span className="ticks" aria-hidden>
+          {Array.from({ length: 21 }, (_, i) => (
+            <i key={i} />
+          ))}
+        </span>
       </div>
       <div className="slider-block">
         <span>Practice Transposition: {transposeName}</span>
