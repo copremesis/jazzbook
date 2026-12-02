@@ -25,13 +25,13 @@ function textQuality(q: string): string {
 }
 
 /** Music-font style flat or sharp, sized by the font size of its parent. */
-export function Accidental({ sharp, className = 'acc' }: { sharp?: boolean; className?: string }) {
+function Accidental({ sharp, className = 'acc' }: { sharp?: boolean; className?: string }) {
   return sharp ? (
-    <svg className={`${className} sharp`} viewBox="0 0 24 60" aria-label="sharp">
+    <svg className={`${className} sharp`} viewBox="0 0 24 60" role="img" aria-label="sharp">
       <path d="M7 6 H10 V58 H7 Z M15 2 H18 V54 H15 Z M1 22 L23 15 V22 L1 29 Z M1 40 L23 33 V40 L1 47 Z" />
     </svg>
   ) : (
-    <svg className={className} viewBox="0 0 26 60" aria-label="flat">
+    <svg className={className} viewBox="0 0 26 60" role="img" aria-label="flat">
       <path
         fillRule="evenodd"
         d="M1 0 H6.6 V33.5 C10.5 30 16.5 28.6 20.6 31 C25.6 34 24.4 41.6 18.6 46.4 C13.6 50.6 7.4 54 1 59.5 Z M6.6 39.6 V51.6 C10.8 48 14.8 44.6 16.2 40.8 C17.4 37.4 15 35.4 11.8 36.2 C9.6 36.8 7.6 38 6.6 39.6 Z"
@@ -49,7 +49,7 @@ function Quality({ text }: { text: string }) {
         t === '♭' || t === '♯' ? (
           <Accidental key={i} sharp={t === '♯'} className="qacc" />
         ) : t === '°' || t === 'ø' ? (
-          <span key={i} className={`dim${t === 'ø' ? ' half' : ''}`} aria-label={t === 'ø' ? 'half diminished' : 'diminished'} />
+          <span key={i} role="img" className={`dim${t === 'ø' ? ' half' : ''}`} aria-label={t === 'ø' ? 'half diminished' : 'diminished'} />
         ) : (
           t
         ),
@@ -158,7 +158,7 @@ function Bar({ kind, side }: { kind: string; side: 'left' | 'right' }) {
 }
 
 // room (in cells) taken by a closing bar line at the end of a chord's space
-const BAR_ROOM: Record<string, number> = { '}': 0.3, Z: 0.15, ']': 0.08 }
+const BAR_ROOM: Record<string, number> = { '}': 0.34, Z: 0.24, ']': 0.2 }
 
 const SECTION_LABEL: Record<string, string> = { i: 'In', v: 'V' }
 
@@ -212,12 +212,15 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
   const grid = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const fit = () => {
-      grid.current?.querySelectorAll<HTMLElement>('.cell[data-span]').forEach((cell) => {
+      // clear, then measure everything, then apply, so layout is computed once
+      const items = [...(grid.current?.querySelectorAll<HTMLElement>('.cell[data-span]') ?? [])].flatMap((cell) => {
         const el = cell.querySelector<HTMLElement>(':scope > .chord, :scope > .nc')
-        if (!el) return
-        el.style.transform = ''
-        const room = (Number(cell.dataset.span) * 0.96 - Number(cell.dataset.bar ?? 0)) * cell.offsetWidth - el.offsetLeft
-        const s = room / el.offsetWidth
+        if (el) el.style.transform = ''
+        return el ? [{ cell, el }] : []
+      })
+      const scales = items.map(({ cell, el }) => ((Number(cell.dataset.span) * 0.96 - Number(cell.dataset.bar ?? 0)) * cell.offsetWidth - el.offsetLeft) / el.offsetWidth)
+      items.forEach(({ el }, n) => {
+        const s = scales[n]
         if (s < 1) el.style.transform = `scale(${Math.max(0.2, s)}, ${Math.max(0.62, Math.min(1, Math.sqrt(s) * 1.05))})`
       })
     }
@@ -235,6 +238,7 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
         <div className="chart-style">{styleLabel ? `(${styleLabel})` : ''}</div>
         <h1 className="chart-title">{song.title}</h1>
         <div className="chart-composer">{song.composer}</div>
+        <div className="chart-key">Key of {key.replace('-', 'm').replace('b', '♭').replace('#', '♯')}</div>
       </header>
       <div className="grid" ref={grid}>
         {rows.map((row, r) => {
@@ -262,9 +266,9 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
                   >
                     {c.left && <Bar kind={c.left} side="left" />}
                     {c.right && <Bar kind={c.right} side="right" />}
-                    {c.section && <span className={`section${c.section === 'i' || c.section === 'v' ? ' wide' : ''}`}>{SECTION_LABEL[c.section] ?? c.section}</span>}
+                    {c.section && <span className={`section${c.section === 'i' ? ' wide' : ''}`}>{SECTION_LABEL[c.section] ?? c.section}</span>}
                     {c.time && (
-                      <span className="time">
+                      <span className={`time${c.time === '12' ? ' wide' : ''}`}>
                         <span>{c.time === '12' ? '12' : c.time[0]}</span>
                         <span>{c.time === '12' ? '8' : c.time[1]}</span>
                       </span>

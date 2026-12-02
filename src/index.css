@@ -2,7 +2,7 @@
 @font-face {
   font-family: 'Chart Sans';
   font-style: normal;
-  font-display: block;
+  font-display: swap;
   font-weight: 300 800;
   font-stretch: 75% 100%;
   src: url(../node_modules/@fontsource-variable/open-sans/files/open-sans-latin-wdth-normal.woff2) format('woff2-variations');
@@ -11,7 +11,7 @@
 @font-face {
   font-family: 'Chart Sans';
   font-style: normal;
-  font-display: block;
+  font-display: swap;
   font-weight: 300 800;
   font-stretch: 75% 100%;
   src: url(../node_modules/@fontsource-variable/open-sans/files/open-sans-greek-wdth-normal.woff2) format('woff2-variations');
@@ -487,6 +487,9 @@ svg {
   border-radius: 4px;
   font-family: var(--chord-font);
   font-stretch: 90%;
+  /* bar lines, section boxes and the half-diminished slash are drawn with backgrounds */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 .chart.compact {
   --cell: calc(100cqw / 16.95);
@@ -640,12 +643,12 @@ svg {
 .alt {
   position: absolute;
   left: calc(var(--cell) * 0.1);
-  top: calc(var(--cell) * -0.72);
+  top: calc(var(--cell) * -0.66);
   z-index: 1;
 }
 .alt .chord {
   position: static;
-  font-size: calc(var(--cell) * 0.78);
+  font-size: calc(var(--cell) * 0.62);
 }
 
 /* bar lines */
@@ -729,11 +732,35 @@ svg.bar.repeat-close {
   margin-bottom: calc(var(--cell) * 0.04);
 }
 /* at the start of a row the time signature sits in the left margin */
+.time.wide {
+  font-size: calc(var(--cell) * 0.66);
+}
 .cell.first .time {
   left: calc(var(--cell) * -0.6);
 }
-.cell:not(.first):has(.time) .chord {
+.cell.first .time.wide {
+  left: calc(var(--cell) * -0.72);
+}
+/* mid-row time changes sit inside the bar, a little smaller */
+.cell:not(.first) .time {
+  left: calc(var(--cell) * 0.08);
+  font-size: calc(var(--cell) * 0.8);
+}
+.cell:not(.first) .time.wide {
+  font-size: calc(var(--cell) * 0.6);
+}
+.cell:not(.first):has(.time) :is(.chord, .sym.nc, .sym.slash) {
   left: calc(var(--cell) * 0.6);
+}
+.cell:not(.first):has(.time.wide) :is(.chord, .sym.nc, .sym.slash) {
+  left: calc(var(--cell) * 0.72);
+}
+/* after a double bar line */
+.cell:not(.first):has(.double-open) .time {
+  left: calc(var(--cell) * 0.22);
+}
+.cell:not(.first):has(.time):has(.double-open) :is(.chord, .sym.nc, .sym.slash) {
+  left: calc(var(--cell) * 0.74);
 }
 .cell:has(.repeat-open) .chord {
   left: calc(var(--cell) * 0.22);
@@ -743,6 +770,10 @@ svg.bar.repeat-close {
 }
 .cell:not(.first):has(.time):has(.repeat-open) .chord {
   left: calc(var(--cell) * 0.85);
+}
+/* the reference shows no key on screen; keep it on printouts */
+.chart-key {
+  display: none;
 }
 .ending {
   position: absolute;
@@ -857,6 +888,7 @@ svg.bar.repeat-close {
 }
 .diagram-name {
   font-family: var(--chord-font);
+  font-stretch: 84%;
   font-size: 17px;
   font-weight: 600;
 }
@@ -1412,6 +1444,13 @@ input[type='range'] {
     height: auto;
     position: static;
     padding: 0;
+  }
+  .chart-key {
+    display: block;
+    grid-column: 2;
+    grid-row: 2;
+    text-align: center;
+    font-size: calc(var(--cell) * 0.36);
   }
   .chart {
     --cell: calc(7.2in / 16.95);
