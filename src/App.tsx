@@ -412,6 +412,7 @@ export default function App() {
         ] as [ListId, string, number][]
       ).map(([id, label, n]) => (
         <button key={id} className={`nav-item${route.list === id ? ' on' : ''}`} onClick={() => go({ list: id })}>
+          <NavIcon kind={id} />
           <span>{label}</span>
           <small>{n}</small>
         </button>
@@ -453,6 +454,7 @@ export default function App() {
             setMenu({ x: e.clientX, y: e.clientY, items })
           }}
         >
+          <NavIcon kind="playlist" />
           <span>{p.name}</span>
           <small>{p.songs.length}</small>
         </button>
@@ -566,6 +568,7 @@ export default function App() {
               </button>
             )}
             <span className="grow" />
+            <div className="tool-group">
             <button className="btn-icon" title="Smaller" aria-label="Smaller text" onClick={() => setPrefs((p) => ({ ...p, fontScale: Math.max(0.6, +(p.fontScale - 0.1).toFixed(2)) }))}>
               <span className="aa small">A</span>
             </button>
@@ -607,6 +610,7 @@ export default function App() {
             >
               <svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
             </button>
+            </div>
             {wide && (
               <button className={`btn-icon${prefs.playerOpen ? ' on' : ''}`} title="Player" aria-label="Toggle player" onClick={() => setPrefs((p) => ({ ...p, playerOpen: !p.playerOpen }))}>
                 <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M15 5v14" stroke="currentColor" strokeWidth="1.7" /></svg>
@@ -847,5 +851,24 @@ function SettingsDialog({ prefs, onClose, onToast }: { prefs: AppPrefs; onClose:
         Changes is free. Chord charts come from the free community playlists shared for iReal-format players (chord changes only). Instrument sounds: FluidR3 GM soundfont by Frank Wen (CC BY 3.0), via midi-js-soundfonts. Drums are synthesized.
       </p>
     </Sheet>
+  )
+}
+
+/** Small outline icons for the sidebar, in the style of the macOS sidebar. */
+function NavIcon({ kind }: { kind: string }) {
+  const d: Record<string, string> = {
+    all: 'M9 17.5V6l10-2v11.5 M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z M19 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
+    favorites: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
+    viewed: 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z M12 7.5V12l3 2',
+    imported: 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z M12 7.5v8 M8.5 12.5 12 16l3.5-3.5',
+    edited: 'M5 5h8 M5 5v14h14v-8 M10 14l1-3.5 7.5-7.5 2.5 2.5-7.5 7.5z',
+    mine: 'M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5',
+    trash: 'M4.5 6.5h15 M9.5 6.5V4h5v2.5 M6.5 6.5l1 13.5h9l1-13.5 M10 10v6.5 M14 10v6.5',
+    playlist: 'M4 6.5h10 M4 11h10 M4 15.5h6 M15 17.5V9l5-1.5 M15 17.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
+  }
+  return (
+    <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden>
+      <path d={d[kind] ?? d.playlist} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
 }

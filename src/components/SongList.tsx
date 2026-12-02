@@ -47,10 +47,10 @@ export function SongList({ songs, sort, onSort, selected, onSelect, onContext, q
     return sort ? sortSongs(f, sort) : f
   }, [songs, sort, query])
   const ref = useRef<HTMLDivElement>(null)
-  const [ROW, setRow] = useState(() => (matchMedia('(max-width: 899px)').matches ? 52 : 30))
+  const [ROW, setRow] = useState(() => (matchMedia('(max-width: 899px)').matches ? 52 : 25))
   useEffect(() => {
     const mq = matchMedia('(max-width: 899px)')
-    const h = () => setRow(mq.matches ? 52 : 30)
+    const h = () => setRow(mq.matches ? 52 : 25)
     mq.addEventListener('change', h)
     return () => mq.removeEventListener('change', h)
   }, [])
