@@ -132,18 +132,16 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0): Perf
     const sharps = useSharps(transposeKey(song.key || 'C', transpose))
     const tr = (c: Chord | null) => (c ? transposeChord(c, transpose, sharps) : null)
     const chords = resolvedChords(measures, mi).map((c) => ({ chord: tr(c.chord), beat: c.beat, beats: c.beats, cell: c.cell }))
-    // empty measure: hold the previous chord
+    // empty measure or leading slashes: the previous chord keeps sounding
     let effective = chords
-    if (!chords.length) {
-      let j = k - 1
-      while (j >= 0) {
+    const firstBeat = chords.length ? chords[0].beat : m.beats
+    if (firstBeat > 0) {
+      for (let j = k - 1; j >= 0; j--) {
         const pc = resolvedChords(measures, order[j].measure)
         if (pc.length) {
-          const last = pc[pc.length - 1]
-          effective = [{ chord: tr(last.chord), beat: 0, beats: m.beats, cell: -1 }]
+          effective = [{ chord: tr(pc[pc.length - 1].chord), beat: 0, beats: firstBeat, cell: -1 }, ...chords]
           break
         }
-        j--
       }
     }
     const nextIdx = order[k + 1]

@@ -3,13 +3,8 @@
 //   [A] 4/4 Cm7 | Abmaj7#11 | Cm7 | Am7 D7 |
 //       { Gmaj7 | % | 1. Fm7 Bb7 } 2. Ebmaj7 . . Ab7 ||
 //   Q "D.C. al Coda"  N.C.  /  (alt chord)  ~small  S segno  f fermata  END
-import { type Cell, CELLS_PER_ROW, parseMusic, timeBeats } from './chart'
+import { type Cell, CELLS_PER_ROW, parseMusic } from './chart'
 
-/** Cell positions of k evenly spread chords in a measure of the given time signature. */
-function evenPositions(k: number, time: string): number[] {
-  const beats = time[1] === '8' || time === '12' ? 4 : Math.round(timeBeats(time))
-  return Array.from({ length: k }, (_, j) => Math.floor((j * Math.max(beats, k)) / k))
-}
 import { type Chord } from './chords'
 
 const MAJ = '(?:Maj|maj|Ma|ma|M|Δ|△|\\^)'
@@ -18,10 +13,9 @@ const QUALITY_ALIASES: [RegExp, string][] = [
   [new RegExp(`^${MIN}(?=add)`), '-'],
   [new RegExp(`^${MIN}${MAJ}7`), '-^7'],
   [new RegExp(`^${MIN}${MAJ}`), '-^'],
-  [new RegExp(`^${MIN}7b5`), 'h7'],
   [new RegExp(`^${MAJ}7`), '^7'],
   [new RegExp(`^${MAJ}`), '^'],
-  [/^(ø7|m7b5)/, 'h7'],
+  [/^ø7/, 'h7'],
   [/^ø/, 'h'],
   [/^(dim7|°7|o7)/, 'o7'],
   [/^(dim|°|o)/, 'o'],
@@ -72,7 +66,7 @@ export function chordToText(c: Chord): string {
     .replace(/^-\^/, 'mMaj')
     .replace(/^-/, 'm')
     .replace(/^\^/, 'maj')
-    .replace(/^h7/, 'm7b5')
+    .replace(/^h7/, 'ø7')
     .replace(/^h/, 'ø')
     .replace(/^o7/, 'dim7')
     .replace(/^o/, 'dim')
@@ -93,8 +87,6 @@ interface TMeasure {
   text?: string
   spacer?: number
   sym?: 'x' | 'r'
-  rigid?: boolean // uses '.' placeholders: keep exact cell positions
-  effTime?: string // time signature in effect
 }
 
 /** Text -> cells. Returns cells plus any token errors. */
@@ -143,17 +135,15 @@ export function textToCells(text: string): { cells: Cell[]; errors: string[] } {
       } else if (/^\d+\/\d+$/.test(tok)) {
         const [a, b] = tok.split('/')
         cur.time = a === '12' && b === '8' ? '12' : a + b
-      } else if (/^[1-3]\.$/.test(tok) || /^N[0-3]$/.test(tok)) cur.ending = tok.replace(/\D/g, '')
+      } else if (/^[0-3]\.$/.test(tok) || /^N[0-3]$/.test(tok)) cur.ending = tok.replace(/\D/g, '')
       else if (tok === '%' || tok === 'x') cur.sym = 'x'
       else if (tok === '%%' || tok === 'r') cur.sym = 'r'
       else if (/^(N\.?C\.?|NC)$/i.test(tok)) cur.slots.push({ sym: 'n' })
       else if (tok === '/') {
         cur.slots.push({ sym: 'p' })
-        cur.rigid = true
       }
       else if (tok === '.' || tok === '_' || tok === '-') {
         cur.slots.push({})
-        cur.rigid = true
       }
       else if (tok === 'Q' || tok === 'coda' || tok === 'Coda') cur.coda = true
       else if (tok === 'S' || tok === 'segno' || tok === 'Segno') cur.segno = true
@@ -191,20 +181,11 @@ export function textToCells(text: string): { cells: Cell[]; errors: string[] } {
 }
 
 function cellsFor(m: TMeasure): number {
-  if (m.rigid) return Math.max(1, m.slots.length)
-  const t = m.effTime ?? '44'
-  const beats = t[1] === '8' || t === '12' ? 4 : Math.ceil(timeBeats(t))
-  return Math.max(4, m.slots.length, beats)
+  return Math.max(4, m.slots.length)
 }
 
 function layout(rows: TMeasure[][]): Cell[] {
   const cells: Cell[] = []
-  let time = '44'
-  let running = '44'
-  for (const line of rows) for (const m of line) {
-    if (m.time) running = m.time
-    m.effTime = running
-  }
   // pack each text line into one or more 16-cell rows
   for (const line of rows) {
     let i = 0
@@ -222,11 +203,10 @@ function layout(rows: TMeasure[][]): Cell[] {
         used = cellsFor(row[0])
       }
       // distribute spare cells so the row is exactly 16 wide
-      // only measures without exact placement can stretch
+      // widen measures so the row is 16 cells (layout only: timing follows the slot count)
       const widths = row.map(cellsFor)
       let spare = CELLS_PER_ROW - used
-      const flex = row.map((m, j) => (m.rigid ? -1 : j)).filter((j) => j >= 0)
-      const order = flex.length ? flex : [widths.length - 1]
+      const order = row.map((_, j) => j)
       let k = order.length - 1
       while (spare > 0 && widths.length) {
         widths[order[k]]++
@@ -238,9 +218,7 @@ function layout(rows: TMeasure[][]): Cell[] {
         const out: Cell[] = Array.from({ length: w }, () => ({}))
         const n = m.slots.length
         if (n) {
-          time = m.effTime ?? time
-          // rigid measures keep exact cells; plain chord lists spread over the beats
-          const pos = m.rigid ? m.slots.map((_, j) => j) : evenPositions(n, time)
+          const pos = n === 2 ? [0, Math.floor(w / 2)] : m.slots.map((_, j) => j)
           m.slots.forEach((s, j) => Object.assign(out[pos[j]], s))
         }
         if (m.sym) {
@@ -281,7 +259,6 @@ function layout(rows: TMeasure[][]): Cell[] {
 export function cellsToText(input: Cell[]): string {
   const cells = input.map((c) => ({ ...c }))
   const lines: string[] = []
-  let time = '44'
   let carry: Cell = {} // marks sitting on padding cells between measures
   for (let r = 0; r < cells.length; r += CELLS_PER_ROW) {
     const row = cells.slice(r, r + CELLS_PER_ROW)
@@ -325,7 +302,6 @@ export function cellsToText(input: Cell[]): string {
     if (cur.length) measures.push(cur)
     for (const m of measures) {
       const f = m[0]
-      for (const c of m) if (c.time) time = c.time
       const parts: string[] = []
       if (f.left === '{') parts.push('{')
       if (f.section) parts.push(f.section === 'i' ? '[Intro]' : f.section === 'v' ? '[Verse]' : `[${f.section}]`)
@@ -339,17 +315,7 @@ export function cellsToText(input: Cell[]): string {
       if (sym) parts.push(sym === 'x' ? '%' : '%%')
       if (slots.length) {
         // keep positions if chords aren't evenly placed
-        const even = (() => {
-          const w = m.length
-          if (slots.some((c) => c.sym === 'p')) return false
-          const beats = timeBeats(time)
-          // spreading must reproduce the same beats: needs a cell per beat
-          if (!(time[1] === '8' || time === '12') && w < beats) return false
-          if ((time[1] === '8' || time === '12') && w !== 4) return false
-          const expected = evenPositions(slots.length, time)
-          return slots.every((c, j) => m.indexOf(c) === expected[j])
-        })()
-        const list = even ? slots : m
+        const list = slots
         for (const c of list) {
           if (c.chord) parts.push((c.small ? '~' : '') + chordToText(c.chord) + (c.alt ? `(${chordToText(c.alt)})` : ''))
           else if (c.sym === 'n') parts.push('N.C.')
@@ -360,7 +326,7 @@ export function cellsToText(input: Cell[]): string {
       }
       if (!slots.length && !sym) parts.push('.')
       if (m.some((c) => c.end)) parts.push('END')
-      for (const c of m) if (c.text) parts.push(/^\d+x$/.test(c.text.trim()) ? c.text.trim() : `"${c.text.trim()}"`)
+      for (const c of m) if (c.text) parts.push(/^\d+x$/.test(c.text.trim()) ? c.text.trim() : `"${c.text.trim().replace(/"/g, "'")}"`)
       const close = m[m.length - 1].right
       line += (line ? ' ' : '') + parts.join(' ')
       if (close === '}') line += ' }'
@@ -369,6 +335,12 @@ export function cellsToText(input: Cell[]): string {
       else line += ' |'
     }
     lines.push(line.replace(/\s+\|\s*$/, ' |').trim())
+  }
+  // marks after the final bar belong to the last measure: put them before its closing bar
+  const extra = [carry.coda && 'Q', carry.segno && 'S', carry.end && 'END', carry.text && `"${carry.text.trim()}"`].filter(Boolean)
+  if (extra.length && lines.length) {
+    const i = lines.length - 1
+    lines[i] = lines[i].replace(/\s*(\|\]|\|\||\||\})?$/, (m) => ' ' + extra.join(' ') + (m.trim() ? ' ' + m.trim() : ''))
   }
   return lines.join('\n')
 }

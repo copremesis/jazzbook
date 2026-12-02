@@ -280,6 +280,8 @@ export function PlayerPanel(props: PlayerProps) {
             setExporting('Rendering…')
             try {
               download(await renderWav(song, settings), `${song.title}.wav`)
+            } catch {
+              alert('Audio export failed. Try fewer repeats, or check your connection for the sounds.')
             } finally {
               setExporting('')
             }

@@ -190,11 +190,11 @@ export default function App() {
     () => ({
       ...prefs.play,
       tempo: songPrefs?.tempo ?? 0,
-      transpose: songPrefs?.transpose ?? 0,
+      transpose: songPrefs?.transpose ?? song?.transpose ?? 0,
       style: songPrefs?.style ?? '',
       repeats: songPrefs?.repeats ?? (song?.repeats || prefs.play.repeats || 3),
     }),
-    [prefs.play, songPrefs, song?.repeats],
+    [prefs.play, songPrefs, song?.repeats, song?.transpose],
   )
 
   const changeSettings = useCallback(
@@ -254,7 +254,8 @@ export default function App() {
       } else if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key === 'f')) {
         e.preventDefault()
         document.querySelector<HTMLInputElement>('.search input')?.focus()
-      } else if (e.key === '+' || e.key === '=') changeSettings({ transpose: ((settings.transpose + 7) % 12) - 6 }, true)
+      } else if (e.metaKey || e.ctrlKey || e.altKey) return
+      else if (e.key === '+' || e.key === '=') changeSettings({ transpose: ((settings.transpose + 7) % 12) - 6 }, true)
       else if (e.key === '-') changeSettings({ transpose: ((settings.transpose + 17) % 12) - 6 }, true)
     }
     window.addEventListener('keydown', h)
@@ -682,7 +683,7 @@ function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported
   const [err, setErr] = useState('')
   const run = (src: string) => {
     setErr('')
-    const links = src.match(/irealb(?:ook)?:\/\/[^\s"'<>]+/g)
+    const links = src.replace(/&amp;/g, '&').match(/irealb(?:ook)?:\/\/[^\s"'<>]+/g)
     if (!links) {
       setErr('No chord chart links found. Paste an irealb:// link, or open an exported .html file.')
       return

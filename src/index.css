@@ -1184,8 +1184,12 @@ input[type='range'] {
   display: grid;
   grid-template-columns: minmax(340px, 1fr) 1.3fr;
 }
+.editor-left > * {
+  flex-shrink: 0;
+}
 .editor-left {
   overflow-y: auto;
+  min-width: 0;
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -1226,6 +1230,8 @@ input[type='range'] {
 }
 .meta-grid input,
 .meta-grid select {
+  min-width: 0;
+  width: 100%;
   border: 1px solid var(--line);
   background: var(--bg3);
   border-radius: 7px;
@@ -1240,6 +1246,8 @@ input[type='range'] {
 }
 .keypad-row {
   display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 4px;
 }
 .keypad-row.wrap {
@@ -1254,11 +1262,12 @@ input[type='range'] {
   font-size: 13px;
 }
 .kp.root {
-  flex: 1;
+  flex: 1 1 30px;
+  min-width: 30px;
   font-weight: 600;
   font-size: 16px;
 }
-.kp.mark {
+.kp.kp-mark {
   color: var(--muted);
 }
 .kp:active {
@@ -1276,6 +1285,7 @@ input[type='range'] {
   font-size: 14px;
   line-height: 1.6;
   resize: vertical;
+  width: 100%;
 }
 .editor-errors {
   color: var(--danger);
@@ -1330,5 +1340,17 @@ input[type='range'] {
   }
   .cell.in-measure {
     background: none;
+  }
+}
+
+/* iPhone Safari zooms into inputs under 16px */
+@media (max-width: 899px) {
+  .meta-grid input,
+  .meta-grid select,
+  .chart-text,
+  .import-text,
+  .field select,
+  .mixer-row select {
+    font-size: 16px;
   }
 }

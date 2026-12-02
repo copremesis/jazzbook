@@ -189,6 +189,35 @@ export interface MeasureChord {
   beat: number // start beat within measure (quarter notes)
   beats: number // duration in quarter notes
   cell: number // cell index (for highlighting)
+  hold?: boolean // rhythmic slash: the previous chord continues
+}
+
+/**
+ * Chord durations follow the number of slots (chords, N.C., slashes) in the bar, as
+ * chord-chart players do: 1 slot = whole bar; otherwise each gets the same share and
+ * the leftover beats go to the first slots (4/4: 2+2, 2+1+1; 3/4: 2+1; 5/4: 3+2).
+ * Slashes then merge into the chord before them.
+ */
+export function slotDurations(slots: MeasureChord[], time: string): MeasureChord[] {
+  const eighths = time[1] === '8' || time === '12'
+  const units = time === '12' ? 12 : eighths ? Number(time[0]) : Math.max(1, Math.round(timeBeats(time)))
+  const unit = eighths ? 0.5 : timeBeats(time) / units
+  const k = slots.length
+  if (!k) return []
+  const out: MeasureChord[] = []
+  let pos = 0
+  const base = Math.floor(units / k)
+  const extra = units - base * k
+  slots.forEach((s, j) => {
+    const len = k > units ? units / k : base + (j < extra ? 1 : 0)
+    const beat = pos * unit
+    const beats = len * unit
+    pos += len
+    const prev = out[out.length - 1]
+    if (s.hold && prev) prev.beats += beats
+    else if (!s.hold) out.push({ ...s, beat, beats })
+  })
+  return out
 }
 
 export interface Measure {
@@ -271,6 +300,7 @@ export function buildMeasures(cells: Cell[]): Measure[] {
       if (c.fermata) m.fermata = true
       if (c.chord) m.chords.push({ chord: c.chord, beat: i - m.cellStart, beats: 0, cell: i })
       else if (c.sym === 'n') m.chords.push({ chord: null, beat: i - m.cellStart, beats: 0, cell: i })
+      else if (c.sym === 'p') m.chords.push({ chord: null, hold: true, beat: i - m.cellStart, beats: 0, cell: i })
       else if (c.sym === 'x' || c.sym === 'r') m.repeatSym = c.sym
     }
     if (c.right) {
@@ -287,23 +317,16 @@ export function buildMeasures(cells: Cell[]): Measure[] {
     void _e
     applyMarks(measures[measures.length - 1], rest)
   }
-  // compute beat positions: one cell per beat when the measure has at least as many
-  // cells as beats (extra cells are layout space); shorter measures stretch
-  for (const m of measures) {
-    const n = Math.max(1, m.cellEnd - m.cellStart)
-    const eighths = m.time[1] === '8' || m.time === '12'
-    const direct = !eighths && n >= m.beats && m.chords.every((c) => c.beat < m.beats)
-    const scale = direct ? 1 : m.beats / n
-    for (let k = 0; k < m.chords.length; k++) {
-      const ch = m.chords[k]
-      const start = ch.beat * scale
-      const end = k + 1 < m.chords.length ? m.chords[k + 1].beat * scale : m.beats
-      ch.beat = start
-      ch.beats = end - start
-    }
+  for (const m of measures) m.chords = slotDurations(m.chords, m.time)
+  // a trailing bar with nothing in it is layout leftover, not music
+  while (measures.length > 1) {
+    const m = measures[measures.length - 1]
+    if (m.chords.length || m.repeatSym || m.text || m.codaMark || m.segno || m.end) break
+    measures.pop()
+    const prev = measures[measures.length - 1]
+    if (!prev.close && m.close) prev.close = m.close
   }
-  // drop measures that are pure spacing (no content, no bars) at the end
-  return measures.filter((m, idx) => m.chords.length || m.repeatSym || m.open || m.close || idx < measures.length - 1)
+  return measures
 }
 
 function applyMarks(m: Measure, c: Partial<Cell>) {

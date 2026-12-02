@@ -25,7 +25,7 @@ const MARKS: [string, string][] = [
   ['1.', '1st ending'],
   ['2.', '2nd ending'],
   ['%', 'repeat measure'],
-  ['.', 'empty beat'],
+  ['/', 'beat that keeps the chord'],
   ['N.C.', 'no chord'],
   ['[A]', 'section A'],
   ['[B]', 'section B'],
@@ -46,6 +46,7 @@ export function Editor({ song, onSave, onCancel, notation }: Props) {
   const initialText = useMemo(() => (song.music ? musicToText(song.music) : '[A] 4/4 Cmaj7 | Am7 | Dm7 | G7 |\n'), [song.music])
   const [text, setText] = useState(initialText)
   const ta = useRef<HTMLTextAreaElement>(null)
+  const touched = useRef(false)
   const { cells, errors } = useMemo(() => textToCells(text), [text])
   const preview = useMemo<Song>(() => ({ ...song, ...meta, music: serializeMusic(cells) }), [song, meta, cells])
   const dirty = text !== initialText || JSON.stringify(meta) !== JSON.stringify({ title: song.title, composer: song.composer, style: song.style, key: song.key, groove: song.groove, bpm: song.bpm, repeats: song.repeats })
@@ -69,8 +70,11 @@ export function Editor({ song, onSave, onCancel, notation }: Props) {
   const insert = (s: string, chord = false) => {
     const el = ta.current
     if (!el) return
-    const a = el.selectionStart
-    const b = el.selectionEnd
+    // before the text box has been touched, keypad input goes to the end
+    const fresh = !touched.current
+    const a = fresh ? text.length : el.selectionStart
+    const b = fresh ? text.length : el.selectionEnd
+    touched.current = true
     let ins = s === '⏎' ? '\n' : s
     const before = text.slice(0, a)
     if (chord && ROOTS.includes(s)) ins = (before && !/[\s|{/(]$/.test(before) ? ' ' : '') + s
@@ -162,7 +166,7 @@ export function Editor({ song, onSave, onCancel, notation }: Props) {
             </div>
             <div className="keypad-row wrap">
               {MARKS.map(([m, title]) => (
-                <button key={m} className="kp mark" title={title} onClick={() => insert(m)}>
+                <button key={m} className="kp kp-mark" title={title} onClick={() => insert(m)}>
                   {m}
                 </button>
               ))}
@@ -173,6 +177,7 @@ export function Editor({ song, onSave, onCancel, notation }: Props) {
             className="chart-text"
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onFocus={() => (touched.current = true)}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
@@ -187,7 +192,7 @@ export function Editor({ song, onSave, onCancel, notation }: Props) {
                 Measures are separated by <code>|</code>. Each line becomes one row (4 measures per row fit best).
               </li>
               <li>
-                Two chords in a bar split it in half: <code>Dm7 G7</code>. Use <code>.</code> for an empty beat: <code>C . . G7</code>.
+                Chords in a bar share its beats: <code>Dm7 G7</code> is 2+2, three chords are 2+1+1 (3/4: <code>C7 F7</code> is 2+1). Use <code>/</code> for a beat that keeps the chord: <code>C / / G7</code> is 3+1.
               </li>
               <li>
                 Chords: <code>Cmaj7 C^7 CΔ7</code>, <code>Cm7 C-7</code>, <code>Cm7b5 Cø</code>, <code>Cdim7 Co7</code>, <code>C7b9</code>, <code>C7alt</code>, <code>C/E</code>, alternate chord <code>C7(Gb7)</code>, small chord <code>~C7</code>.
