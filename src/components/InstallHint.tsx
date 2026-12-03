@@ -11,6 +11,7 @@ const KEY = 'jazzbook.installHint'
 // if the user closed it without acting); "Got it" and installing are final.
 const SNOOZE_MS = 3 * 24 * 3600 * 1000
 let open = false
+let shownThisVisit = false // in case storage refuses writes
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>
@@ -110,6 +111,7 @@ export function canInstall() {
 
 /** First visit on a phone or tablet that is not already running the installed app. */
 export function shouldAutoShow() {
+  if (shownThisVisit) return false
   try {
     const v = localStorage.getItem(KEY)
     const later = /^later:(\d+)$/.exec(v ?? '')
@@ -188,7 +190,7 @@ function guideFor(p: Platform, landscape: boolean): Guide {
           { icon: <Icon.Add />, text: <>Scroll down and tap <b>Add to Home Screen</b></> },
           { icon: <Icon.Check />, text: <>Tap <b>Add</b></> },
         ],
-        note: p.tablet ? undefined : <>Address bar at the bottom? The Share button is in it, down there.</>,
+        note: p.tablet || landscape ? undefined : <>Address bar at the bottom? The Share button is in it, down there.</>,
       }
     if (p.browser === 'inapp')
       return {
@@ -221,9 +223,9 @@ function guideFor(p: Platform, landscape: boolean): Guide {
     if (p.browser === 'samsung')
       return {
         // phones have a bottom toolbar; tablets keep everything in the top bar
-        spot: p.tablet ? { edge: 'top', x: right(22) } : { edge: 'bottom', x: right(30) },
+        spot: p.tablet ? { edge: 'top', x: right(22) } : landscape ? null : { edge: 'bottom', x: right(30) },
         steps: [
-          { icon: <Icon.Menu />, text: <>Tap the <b>☰ menu</b> at the {p.tablet ? 'top' : 'bottom'} right</> },
+          { icon: <Icon.Menu />, text: landscape && !p.tablet ? <>Tap the <b>☰ menu</b></> : <>Tap the <b>☰ menu</b> at the {p.tablet ? 'top' : 'bottom'} right</> },
           { icon: <Icon.Add />, text: <>Tap <b>Add page to</b>, then <b>Home screen</b></> },
         ],
       }
@@ -234,22 +236,24 @@ function guideFor(p: Platform, landscape: boolean): Guide {
         { icon: <Icon.Add />, text: <>Tap <b>Add to home screen</b> or <b>Install app</b></> },
         { icon: <Icon.Check />, text: <>Tap <b>Install</b></> },
       ],
-      note: p.browser === 'chrome' && !p.tablet ? <>Address bar at the bottom? The <b>⋮</b> button is down there.</> : undefined,
+      note: p.browser === 'chrome' && !p.tablet && !landscape ? <>Address bar at the bottom? The <b>⋮</b> button is down there.</> : undefined,
     }
   }
   return { spot: null, steps: [{ icon: <Icon.Add />, text: <>Click the <b>install</b> icon at the right of the address bar</> }] }
 }
 
 export function InstallHint({ onClose }: { onClose: () => void }) {
-  const [p] = useState(() => detectPlatform())
-  const [landscape, setLandscape] = useState(() => matchMedia('(orientation: landscape)').matches)
+  const [detected] = useState(() => detectPlatform())
+  const size = () => ({ landscape: matchMedia('(orientation: landscape)').matches, narrow: innerWidth < 600 })
+  const [{ landscape, narrow }, setSize] = useState(size)
   const bip = useDeferredPrompt()
   useEffect(() => {
-    const mq = matchMedia('(orientation: landscape)')
-    const h = () => setLandscape(mq.matches)
-    mq.addEventListener('change', h)
-    return () => mq.removeEventListener('change', h)
+    const h = () => setSize(size())
+    window.addEventListener('resize', h)
+    return () => window.removeEventListener('resize', h)
   }, [])
+  // an iPad in Slide Over or a narrow Split View gets the iPhone-style bottom bar
+  const p = detected.os === 'ios' && detected.tablet && narrow ? { ...detected, tablet: false } : detected
   const card = useRef<HTMLDivElement>(null)
   // no value: Not now, tap outside, Escape; the snooze saved on open stands
   const close = (v?: string) => {
@@ -259,7 +263,7 @@ export function InstallHint({ onClose }: { onClose: () => void }) {
   const closeRef = useRef(close)
   closeRef.current = close
   useEffect(() => {
-    open = true
+    open = shownThisVisit = true
     try {
       if (!/^(done|installed)$/.test(localStorage.getItem(KEY) ?? '')) remember(`later:${Date.now()}`)
     } catch {
@@ -285,11 +289,10 @@ export function InstallHint({ onClose }: { onClose: () => void }) {
     }
   }, [])
 
-  // iPhone in landscape (pre-26 Safari) moves its toolbar to the top; tablets keep the toolbar at the top
-  const g = guideFor(p, landscape && p.os === 'ios' && !p.tablet)
+  // phones in landscape move their toolbars to the top; tablets keep the toolbar at the top
+  const g = guideFor(p, landscape && p.os !== 'desktop' && !p.tablet)
   const title = p.os === 'desktop' ? 'Install Jazzbook' : 'Add Jazzbook to your Home Screen'
-  // an iPad in Slide Over or a narrow Split View gets the iPhone-style bottom bar
-  const spot = p.os === 'ios' && p.tablet && innerWidth < 600 ? null : g.spot
+  const spot = g.spot
   return (
     <div className={`install-backdrop${spot ? ' edge-' + spot.edge : ''}`} onClick={() => close()}>
       <div className="install-card" ref={card} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
@@ -323,7 +326,8 @@ export function InstallHint({ onClose }: { onClose: () => void }) {
                 try {
                   await bip.prompt()
                   const { outcome } = await bip.userChoice
-                  close(outcome === 'accepted' ? 'installed' : undefined)
+                  // declining Chrome's own prompt is a clear no
+                  close(outcome === 'accepted' ? 'installed' : 'done')
                 } catch {
                   // the prompt can only be used once; the steps still work
                 } finally {
