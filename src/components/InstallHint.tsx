@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 
 /**
  * "Add Jazzbook to your Home Screen" guide for first visits on phones and tablets.
@@ -7,6 +7,9 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
  */
 
 const KEY = 'jazzbook.installHint'
+// "Not now" asks again on a visit after this long; "Got it" and installing are final
+const SNOOZE_MS = 3 * 24 * 3600 * 1000
+let shownThisVisit = false
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>
@@ -60,16 +63,19 @@ function detectPlatform(ua = navigator.userAgent, touch = navigator.maxTouchPoin
     const tablet = ipad
     // Chrome and Edge on iOS inject __gCrWeb; on iPad they can send Safari's desktop user agent
     const gcr = '__gCrWeb' in w
+    if (IN_APP.test(ua) || /GSA\/|DuckDuckGo|OPT\//.test(ua)) return { os: 'ios', browser: 'inapp', tablet }
     if (/EdgiOS/.test(ua)) return { os: 'ios', browser: 'edge', tablet }
     if (/CriOS/.test(ua) || gcr) return { os: 'ios', browser: 'chrome', tablet }
     if (/FxiOS/.test(ua) || '__firefox__' in w) return { os: 'ios', browser: 'firefox', tablet }
-    if (IN_APP.test(ua) || /GSA\/|DuckDuckGo|OPT\//.test(ua) || !/Safari\//.test(ua))
+    if (!/Safari\//.test(ua))
       return { os: 'ios', browser: 'inapp', tablet }
     const v = /Version\/(\d+)/.exec(ua)
     return { os: 'ios', browser: 'safari', tablet, safari26: !!v && Number(v[1]) >= 26 }
   }
   // big Android tablets ask for desktop sites by default and then report a Linux desktop
-  const androidDesktop = /X11; Linux x86_64/.test(ua) && touch > 1 && /Chrome\//.test(ua)
+  // (a touchscreen Linux laptop sends the same user agent, but its main pointer is a mouse or trackpad)
+  const androidDesktop =
+    /X11; Linux x86_64/.test(ua) && touch > 1 && /Chrome\//.test(ua) && (uaPlatform() === 'Android' || w.matchMedia('(pointer: coarse)').matches)
   if (/Android/.test(ua) || androidDesktop) {
     const tablet = androidDesktop || !/Mobile/.test(ua)
     if (IN_APP.test(ua) || /; wv\)/.test(ua)) return { os: 'android', browser: 'inapp', tablet }
@@ -80,6 +86,10 @@ function detectPlatform(ua = navigator.userAgent, touch = navigator.maxTouchPoin
     return { os: 'android', browser: 'other', tablet }
   }
   return { os: 'desktop' }
+}
+
+function uaPlatform(): string | undefined {
+  return (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform
 }
 
 export function isStandalone() {
@@ -98,8 +108,11 @@ export function canInstall() {
 
 /** First visit on a phone or tablet that is not already running the installed app. */
 export function shouldAutoShow() {
+  if (shownThisVisit) return false
   try {
-    if (localStorage.getItem(KEY)) return false
+    const v = localStorage.getItem(KEY)
+    const later = /^later:(\d+)$/.exec(v ?? '')
+    if (v && !(later && Date.now() - Number(later[1]) > SNOOZE_MS)) return false
   } catch {
     return false
   }
@@ -168,7 +181,7 @@ function guideFor(p: Platform, landscape: boolean): Guide {
     if (p.browser === 'chrome')
       return {
         // Share sits at the right end of the address bar (iPhone) or the toolbar (iPad)
-        spot: { edge: 'top', x: right(p.tablet ? 140 : 36) },
+        spot: landscape ? null : { edge: 'top', x: right(p.tablet ? 140 : 36) },
         steps: [
           { icon: <Icon.Share />, text: <>Tap <b>Share</b> on the right of the address bar</> },
           { icon: <Icon.Add />, text: <>Scroll down and tap <b>Add to Home Screen</b></> },
@@ -206,9 +219,10 @@ function guideFor(p: Platform, landscape: boolean): Guide {
       }
     if (p.browser === 'samsung')
       return {
-        spot: { edge: 'bottom', x: right(30) },
+        // phones have a bottom toolbar; tablets keep everything in the top bar
+        spot: p.tablet ? { edge: 'top', x: right(22) } : { edge: 'bottom', x: right(30) },
         steps: [
-          { icon: <Icon.Menu />, text: <>Tap the <b>☰ menu</b> at the bottom right</> },
+          { icon: <Icon.Menu />, text: <>Tap the <b>☰ menu</b> at the {p.tablet ? 'top' : 'bottom'} right</> },
           { icon: <Icon.Add />, text: <>Tap <b>Add page to</b>, then <b>Home screen</b></> },
         ],
       }
@@ -234,15 +248,32 @@ export function InstallHint({ onClose }: { onClose: () => void }) {
     mq.addEventListener('change', h)
     return () => mq.removeEventListener('change', h)
   }, [])
-  const close = (v = 'dismissed') => {
-    remember(v)
+  const card = useRef<HTMLDivElement>(null)
+  // no value: closed without an answer (tap outside, Escape), so it may ask again on a later visit
+  const close = (v?: string) => {
+    if (v) remember(v)
     onClose()
   }
+  const closeRef = useRef(close)
+  closeRef.current = close
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    shownThisVisit = true
+    // move focus (and screen readers) into the guide; desktop focuses its main button instead
+    if (detectPlatform().os !== 'desktop') card.current?.focus({ preventScroll: true })
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return closeRef.current()
+      if (e.key !== 'Tab' || !card.current) return
+      // keep Tab inside the guide
+      const els = [...card.current.querySelectorAll<HTMLElement>('button')]
+      if (!els.length) return
+      const i = els.indexOf(document.activeElement as HTMLElement)
+      const next = e.shiftKey ? (i <= 0 ? els.length - 1 : i - 1) : i === -1 || i === els.length - 1 ? 0 : i + 1
+      e.preventDefault()
+      els[next].focus()
+    }
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
-  })
+  }, [])
 
   // iPhone in landscape (pre-26 Safari) moves its toolbar to the top; tablets keep the toolbar at the top
   const g = guideFor(p, landscape && p.os === 'ios' && !p.tablet)
@@ -250,7 +281,7 @@ export function InstallHint({ onClose }: { onClose: () => void }) {
   const spot = bip ? null : g.spot
   return (
     <div className={`install-backdrop${spot ? ' edge-' + spot.edge : ''}`} onClick={() => close()}>
-      <div className="install-card" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <div className="install-card" ref={card} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="install-head">
           <img src="/icon-180.png" alt="" width={44} height={44} />
           <div>
@@ -267,7 +298,7 @@ export function InstallHint({ onClose }: { onClose: () => void }) {
               try {
                 await bip.prompt()
                 const { outcome } = await bip.userChoice
-                close(outcome === 'accepted' ? 'installed' : 'dismissed')
+                close(outcome === 'accepted' ? 'installed' : `later:${Date.now()}`)
               } catch {
                 // the prompt can only be used once; fall back to the manual steps
               }
@@ -289,7 +320,7 @@ export function InstallHint({ onClose }: { onClose: () => void }) {
         )}
         {!bip && g.note && <p className="install-note">{g.note}</p>}
         <div className="install-actions">
-          <button className="btn" onClick={() => close()}>
+          <button className="btn" onClick={() => close(`later:${Date.now()}`)}>
             Not now
           </button>
           {!bip && (

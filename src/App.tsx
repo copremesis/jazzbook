@@ -258,11 +258,11 @@ export default function App() {
   useEffect(() => player.onError((msg) => setToast(msg)), [])
 
   // first visit on a phone or tablet: show how to add Jazzbook to the Home Screen,
-  // after any import toast, and not over a dialog or the editor (it waits for the next visit)
-  const busy = !!dialog || route.edit
+  // after any import toast, and only once nothing else (a dialog, the editor) is open
+  const busy = !!dialog || route.edit || installOpen
   useEffect(() => {
     if (!ready || busy || !shouldAutoShow()) return
-    const t = setTimeout(() => setInstallOpen(true), 3000)
+    const t = setTimeout(() => shouldAutoShow() && setInstallOpen(true), 3000)
     return () => clearTimeout(t)
   }, [ready, busy])
 

@@ -1837,6 +1837,9 @@ input.range::-moz-range-thumb {
 .install-card svg {
   fill: none;
 }
+.install-card:focus {
+  outline: none;
+}
 .install-head {
   display: flex;
   gap: 12px;
