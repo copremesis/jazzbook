@@ -470,6 +470,9 @@ function kitPieces(p: Performance): Set<Drum> {
 
 export type PlayerListener = (v: Visual | null, playing: boolean, loading: boolean) => void
 
+/** seconds of music scheduled at once while the page is hidden */
+const HIDDEN_AHEAD = 90
+
 export class Player {
   ctx: AudioContext | null = null
   graph: Graph | null = null
@@ -487,6 +490,7 @@ export class Player {
   song: Song | null = null
   settings: PlaySettings = DEFAULT_SETTINGS
   private token = 0
+  private onHide: (() => void) | null = null
 
   ensureCtx(): AudioContext {
     if (!this.ctx) {
@@ -547,6 +551,9 @@ export class Player {
     this.vIdx = 0
     this.tick()
     this.timer = window.setInterval(() => this.tick(), 25)
+    // schedule ahead the moment the page goes to the background, before timers slow down
+    this.onHide = () => this.tick()
+    document.addEventListener('visibilitychange', this.onHide)
     const frame = () => {
       this.updateVisual()
       if (this.playing) this.raf = requestAnimationFrame(frame)
@@ -558,13 +565,15 @@ export class Player {
   private tick() {
     if (!this.ctx || !this.perf || !this.graph) return
     const now = this.ctx.currentTime - this.startTime
-    const horizon = now + 0.2
+    // a phone throttles timers in a background tab (a tick a second, or less), so a hidden page
+    // schedules well ahead: the audio clock keeps playing it on time with no timer at all
+    const horizon = now + (document.hidden ? HIDDEN_AHEAD : 0.2)
+    for (let n = 0; n < 4 && this.perf.nextPass !== undefined && horizon > this.perf.end - 5; n++) this.extendLoop()
     const ev = this.perf.events
     while (this.idx < ev.length && ev[this.idx].time < horizon) {
       if (ev[this.idx].time >= now - 0.05) scheduleEvent(this.ctx, this.graph, ev[this.idx], this.startTime)
       this.idx++
     }
-    if (this.perf.nextPass !== undefined && now > this.perf.end - 5) this.extendLoop()
     if (now > this.perf.duration) this.stop()
   }
 
@@ -623,6 +632,8 @@ export class Player {
   stop(emit = true) {
     this.token++
     if (this.timer) clearInterval(this.timer)
+    if (this.onHide) document.removeEventListener('visibilitychange', this.onHide)
+    this.onHide = null
     if (this.raf) cancelAnimationFrame(this.raf)
     this.timer = null
     this.raf = null
