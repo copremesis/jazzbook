@@ -5,7 +5,7 @@ import { transposeChord, useSharps, transposeKey, type Chord } from '../lib/chor
 import type { Song } from '../lib/ireal'
 import { playDrum, type ClickSound, type Drum } from './drums'
 import { KIT, kitFile } from './kit'
-import { generate, resetGenerators, styleFor, STYLES, type StyleDef, type Track } from './styles'
+import { generate, primeHarmony, resetGenerators, styleFor, STYLES, type StyleDef, type Track } from './styles'
 
 export const INSTRUMENTS: Record<string, { name: string; lo: number; hi: number; release: number; tracks: Track[] }> = {
   piano: { name: 'Piano', lo: 36, hi: 84, release: 0.25, tracks: ['chords', 'pad'] },
@@ -124,6 +124,18 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     return 'kit'
   }
   resetGenerators(song.title.length * 7919 + 13)
+  // a first bar that only moves the bass ("W/Bb") plays over the harmony written before it
+  if (order[startAt]) {
+    const mi0 = order[startAt].measure
+    const tp = s.transpose + s.practiceTranspose * order[startAt].chorus
+    for (let j = 1; j <= measures.length; j++) {
+      const real = resolvedChords(measures, (mi0 - j + measures.length) % measures.length).filter((c) => c.chord && c.chord.root !== 'W')
+      if (real.length) {
+        primeHarmony(transposeChord(real[real.length - 1].chord!, tp, useSharps(transposeKey(song.key || 'C', tp))))
+        break
+      }
+    }
+  }
   let time = 0.05
   // count-in
   const firstM = measures[order[startAt]?.measure ?? 0]
@@ -168,7 +180,9 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     let next: Chord | null = null
     if (nextIdx) {
       const nc = resolvedChords(measures, nextIdx.measure)
-      if (nc.length) next = tr(nc[0].chord)
+      // in the next chorus's key; a bar that starts by holding this chord leads into this chord
+      const ntp = s.transpose + s.practiceTranspose * nextIdx.chorus
+      if (nc.length && nc[0].beat === 0) next = nc[0].chord ? transposeChord(nc[0].chord, ntp, useSharps(transposeKey(song.key || 'C', ntp))) : null
       else next = effective.length ? effective[effective.length - 1].chord : null
     }
     const gen = generate(
@@ -182,6 +196,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
         lastOfChorus: phrased && (!order[k + 1] || order[k + 1].chorus !== chorus),
         rich: s.rich,
         pad: !!inst('pad'),
+        blockEnd: !!s.loop && !order[k + 1],
       },
       tempo,
     )
@@ -189,7 +204,11 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     for (const n of gen.notes) {
       const instrument = inst(n.track)
       if (!instrument) continue
-      for (const midi of n.notes) events.push({ time: time + n.t * spb, kind: 'note', track: n.track, inst: instrument, midi, dur: Math.max(0.05, n.d * spb), vel: n.v })
+      // a chord is rolled a hair from the bottom up (a guitar strums), and its top voice sings a little louder
+      const roll = n.track === 'chords' ? ROLL[instrument] ?? 0 : 0
+      const top = n.notes.length > 2 ? Math.max(...n.notes) : -1
+      for (const [i, midi] of [...n.notes].sort((x, y) => x - y).entries())
+        events.push({ time: time + n.t * spb + i * roll, kind: 'note', track: n.track, inst: instrument, midi, dur: Math.max(0.05, n.d * spb - i * roll), vel: midi === top ? Math.min(1, n.v + 0.07) : n.v })
     }
     if (inst('drums')) for (const d of gen.drums) events.push({ time: time + d.t * spb, kind: 'drum', drum: d.drum, vel: d.v })
     if (s.metronome) for (let b = 0; b < m.beats; b++) events.push({ time: time + b * spb, kind: 'drum', drum: b === 0 ? s.click1 : s.click2, vel: s.countInVolume * 0.8, click: true })
@@ -205,6 +224,8 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
   const last = order[order.length - 1]
   return { events, visuals, duration: time + 1.5, end: time, nextPass: s.loop && last ? last.chorus + 1 : undefined, measures, style }
 }
+
+const ROLL: Record<string, number> = { guitar: 0.012, piano: 0.003, epiano: 0.002, vibes: 0.002 }
 
 /** Practice tempo climbs each chorus (or loop pass) but stops at a playable ceiling. */
 export const MAX_PRACTICE_TEMPO = 360

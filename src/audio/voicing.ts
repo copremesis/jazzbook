@@ -1,0 +1,119 @@
+// How the accompaniment voices a chord.
+// Jazz: the two classic rootless left-hand forms (3-5-7-9 and 7-9-3-5 style, as in Bill Evans
+// and Wynton Kelly comping), chosen per chord for the smoothest move from the last voicing,
+// which gives the A/B/A alternation through a ii-V-I. Pop: close triads and sevenths with the root.
+import { chordTones, pitchClass, type Chord } from '../lib/chords'
+
+export type VoiceMode = 'jazz' | 'pop'
+
+/** Rootless voicings as intervals above the root (each ascending). */
+export function jazzForms(c: Chord): number[][] {
+  const q = c.quality.replace(/\*[^*]*\*/g, '')
+  const t = chordTones(q)
+  const ten = t.tensions
+  if (t.third === null && !t.sus) return [[0, 7, 12]]
+  // an 11 chord is a dominant with the 4th in place of the 3rd
+  if (t.sus || (t.third === 4 && t.seventh === 10 && ten.includes(5) && !ten.includes(6))) {
+    const nine = ten.includes(1) ? 13 : 14
+    const five = ten.includes(8) ? 8 : 7
+    if (t.seventh !== null && ten.includes(9)) return [[5, 9, 10, nine], [10, nine, 17, 21]] // 13sus
+    return t.seventh !== null ? [[5, five, 10, nine], [10, nine, 17, five + 12]] : [[5, 7, 12, 14], [7, 12, 14, 17]]
+  }
+  if (t.third === 4) {
+    if (t.seventh === 10) {
+      const alt = /alt/.test(q)
+      if (!alt && ten.includes(1) && ten.includes(3)) return [[4, 10, 13, 15]]
+      if (!alt && ten.includes(9) && ten.includes(6)) return [[4, 10, 14, 18], [10, 16, 18, 21]] // 13#11
+      const sharp9 = ten.includes(3) && !ten.includes(1)
+      const nine = alt || sharp9 ? 15 : ten.includes(1) ? 13 : 14
+      const thirteen = alt || t.fifth === 8 || ten.includes(8) ? 8 : ten.includes(6) || t.fifth === 6 ? 6 : sharp9 && !ten.includes(9) ? 8 : 9
+      return [[4, thirteen, 10, nine], [10, nine, 16, thirteen + 12]]
+    }
+    if (t.seventh === 11) {
+      if (ten.includes(9)) return [[4, 9, 11, 14], [11, 14, 16, 21]] // maj13
+      const five = t.fifth === 8 ? 8 : ten.includes(6) || t.fifth === 6 ? 6 : 7
+      return [[4, five, 11, 14], [11, 14, 16, five + 12]]
+    }
+    if (t.fifth === 8) return [[4, 8, 12], [8, 12, 16]]
+    // 6, 6/9 and a plain major chord: the jazz tonic sound
+    return [[4, 7, 9, 14], [9, 14, 16, 19]]
+  }
+  // minor family
+  const f = t.fifth
+  if (f === 6) {
+    if (/^o\^/.test(q)) return [[3, 6, 11, 12], [11, 12, 15, 18]] // diminished major 7
+    if (t.seventh === 10) return ten.includes(2) ? [[3, 6, 10, 14], [10, 14, 15, 18]] : [[3, 6, 10, 12], [10, 12, 15, 18]] // half-diminished
+    return [[3, 6, 9, 12], [9, 12, 15, 18]] // diminished
+  }
+  const nine = ten.includes(1) ? 13 : 14
+  if (t.seventh === 10) return ten.includes(5) ? [[3, 5, 10, 14], [10, 14, 15, 17]] : [[3, f, 10, nine], [10, nine, 15, f + 12]]
+  if (t.seventh === 11) return [[3, f, 11, 14], [11, 14, 15, f + 12]]
+  if (ten.includes(9)) return [[3, f, 9, 14], [9, 14, 15, f + 12]] // minor 6
+  if (ten.includes(8)) return [[3, f, 8, 12], [8, 12, 15, f + 12]]
+  return [[3, f, 12, 14], [f, 14, 15, f + 12]] // minor triad with the 9
+}
+
+/** Close-position chord tones with the root, every inversion. */
+function popForms(c: Chord): number[][] {
+  const t = chordTones(c.quality)
+  if (t.third === null && !t.sus) return [[0, 7, 12]]
+  const pcs = [0, t.third ?? 5, t.fifth]
+  if (t.seventh !== null) pcs.push(t.seventh)
+  else if (t.tensions.includes(9)) pcs.push(9)
+  // an altered note is what the chord is about (7#9, 7b9, 7#11)
+  const altered = t.tensions.find((x) => [1, 3, 6, 8].includes(x))
+  if (altered !== undefined && t.seventh !== null) pcs.push(altered)
+  const sorted = [...new Set(pcs)].sort((a, b) => a - b)
+  return sorted.map((_, k) => sorted.map((_, i) => sorted[(k + i) % sorted.length] + (k + i >= sorted.length ? 12 : 0)))
+}
+
+function cost(prev: number[] | null, notes: number[], center: number): number {
+  const avg = notes.reduce((a, b) => a + b, 0) / notes.length
+  let s = Math.abs(avg - center) * 0.35
+  if (!prev?.length) return s
+  if (prev.length === notes.length) for (let i = 0; i < notes.length; i++) s += Math.abs(notes[i] - prev[i])
+  else s += Math.abs(avg - prev.reduce((a, b) => a + b, 0) / prev.length) * notes.length
+  return s
+}
+
+/**
+ * Voice a chord near the previous voicing. Jazz voicings keep their lowest note between C3 and B3,
+ * the register a pianist's left hand comps in; `rich` adds a fifth voice on top.
+ */
+export function voiceFor(c: Chord, prev: number[] | null, mode: VoiceMode, rich = false, other = false): number[] {
+  if (c.root === 'W') return prev ?? []
+  const root = pitchClass(c.root)
+  const forms = mode === 'jazz' ? jazzForms(c) : popForms(c)
+  const [lo, hi, center] = mode === 'jazz' ? [48, 59, 60] : [53, 65, 63]
+  let best: number[] = []
+  let bestScore = Infinity
+  for (const f of forms) {
+    for (let r = root - 24; r <= root + 72; r += 12) {
+      const notes = f.map((i) => r + i)
+      if (notes[0] < lo || notes[0] > hi) continue
+      // re-voicing the same chord: anything but the voicing already sounding
+      if (other && prev && notes.every((n, i) => n === prev[i])) continue
+      const s = cost(prev, notes, center)
+      if (s < bestScore) {
+        bestScore = s
+        best = notes
+      }
+    }
+  }
+  // a chord with a single voicing plays it again
+  if (!best.length && other) return voiceFor(c, prev, mode, rich)
+  if (rich && mode === 'jazz' && best.length >= 4) {
+    // a fifth voice on top: a colour the chord allows that the voicing lacks, else the second voice doubled
+    const t = chordTones(c.quality)
+    const has = new Set(best.map((n) => (n - root + 120) % 12))
+    const pcs = [...has]
+    // never a half step from a note already in the voicing (a 13 against a #5, an 11 against a major 3rd)
+    const colour = [...t.tensions, t.third === 3 && t.fifth === 7 ? 5 : t.seventh === 10 && t.third === 4 ? 9 : 2].find(
+      (x) => !has.has(x) && pcs.every((p) => (x - p + 12) % 12 !== 1 && (p - x + 12) % 12 !== 1),
+    )
+    const top = best[best.length - 1]
+    best = [...best, colour === undefined ? best[1] + 12 : top + ((((root + colour - top) % 12) + 12) % 12 || 12)]
+  }
+  else if (rich && mode === 'pop' && best.length >= 3) best = [...best, best[0] + 12]
+  return best
+}

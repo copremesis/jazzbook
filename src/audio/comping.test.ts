@@ -1,0 +1,122 @@
+import { describe, expect, test } from 'bun:test'
+import { buildMeasures, parseMusic, resolvedChords } from '../lib/chart'
+import { bassNote, type Chord } from '../lib/chords'
+import type { Song } from '../lib/ireal'
+import { buildPerformance, DEFAULT_SETTINGS } from './engine'
+import { voiceFor } from './voicing'
+
+const lib = (await Bun.file(new URL('../../public/data/library.json', import.meta.url)).json()) as {
+  songs: [string, string, string, string, number, string, string, number, number, string][]
+}
+const songs: Song[] = lib.songs.map((r) => ({ id: r[9], title: r[0], composer: r[1], style: r[2], key: r[3], transpose: r[4], music: r[5], groove: r[6], bpm: r[7], repeats: r[8] }))
+const ch = (s: string): Chord => ({ root: /^[A-G][b#]?/.exec(s)![0], quality: s.replace(/^[A-G][b#]?/, '') }) as Chord
+const pcs = (v: number[]) => v.map((n) => n % 12).sort((a, b) => a - b)
+
+describe('voicings', () => {
+  test('a ii-V-I gets the classic rootless voicings, alternating forms with smooth voice leading', () => {
+    let prev: number[] | null = null
+    const out = ['D-7', 'G7', 'C^7'].map((c) => (prev = voiceFor(ch(c), prev, 'jazz')))
+    expect(pcs(out[0])).toEqual(pcs([5, 9, 0, 4])) // F A C E
+    expect(pcs(out[1])).toEqual(pcs([11, 4, 5, 9])) // B E F A
+    expect(pcs(out[2])).toEqual(pcs([4, 7, 11, 2])) // E G B D
+    for (const v of out) {
+      expect(v[0]).toBeGreaterThanOrEqual(48)
+      expect(v[0]).toBeLessThanOrEqual(59)
+    }
+    // each voice moves a step or less
+    for (let i = 1; i < out.length; i++) for (let k = 0; k < 4; k++) expect(Math.abs(out[i][k] - out[i - 1][k])).toBeLessThanOrEqual(2)
+  })
+  test('altered and half-diminished chords get their own colours', () => {
+    expect(pcs(voiceFor(ch('G7alt'), null, 'jazz'))).toEqual(pcs([11, 3, 5, 10])) // B Eb F A#
+    expect(pcs(voiceFor(ch('Bh7'), null, 'jazz'))).toEqual(pcs([2, 5, 9, 11])) // D F A B
+  })
+  test('pop styles play the chord with its root', () => {
+    expect(pcs(voiceFor(ch('C'), null, 'pop'))).toEqual([0, 4, 7])
+  })
+})
+
+describe('bass and comping across the library', () => {
+  test('walking lines stay in range and land on the bass note when the chord changes on the downbeat', () => {
+    let checked = 0
+    // includes songs with breaks (N.C.): the bass comes back in on the root
+    const breaks = songs.filter((s) => ['Boom Boom (1992)', 'The Intrepid Fox', 'Butterfly'].includes(s.title))
+    for (const [song, style] of [...songs.slice(0, 150), ...breaks].flatMap((s) => ['Jazz-Medium Swing', ...(breaks.includes(s) ? ['Jazz-Waltz', 'Jazz-Swing Two/Four'] : [])].map((st) => [s, st] as const))) {
+      const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 1, style })
+      const measures = buildMeasures(parseMusic(song.music))
+      const bass = perf.events.filter((e) => e.kind === 'note' && e.track === 'bass') as { time: number; midi: number }[]
+      for (const e of bass) {
+        expect(e.midi).toBeGreaterThanOrEqual(28)
+        expect(e.midi).toBeLessThanOrEqual(52)
+      }
+      const starts = perf.visuals.filter((v) => v.beat === 0 && v.order >= 0)
+      for (const v of starts) {
+        const first = resolvedChords(measures, v.measure)[0]
+        if (!first?.chord || first.beat !== 0 || first.chord.root === 'W') continue
+        const note = bass.find((e) => Math.abs(e.time - v.time) < 0.01)
+        if (!note) continue
+        const want = (bassNote(first.chord) + ((v.transpose % 12) + 12)) % 12
+        // a chord carrying on from the bar before may start on another chord tone
+        const prevBar = starts[starts.indexOf(v) - 1]
+        const pc = prevBar ? resolvedChords(measures, prevBar.measure).at(-1)?.chord : null
+        if (pc && pc.root === first.chord.root && pc.quality === first.chord.quality) continue
+        expect(note.midi % 12).toBe(want)
+        checked++
+      }
+    }
+    expect(checked).toBeGreaterThan(1000)
+  })
+  test('every written chord is comped, once per hit, at any tempo', () => {
+    for (const title of ['Satin Doll', 'For Minors Only', 'Sweet Lorraine', 'Giant Steps']) {
+      const song = songs.find((s) => s.title === title)!
+      for (const style of ['Jazz-Medium Swing', 'Jazz-Up Tempo Swing']) {
+        const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 1, style })
+        const measures = buildMeasures(parseMusic(song.music))
+        const comp = perf.events.filter((e) => e.kind === 'note' && e.track === 'chords') as { time: number; midi: number; dur: number }[]
+        // no note struck twice at once
+        for (let i = 1; i < comp.length; i++) for (let j = i - 1; j >= 0 && comp[i].time - comp[j].time < 0.05; j--) expect(comp[j].midi).not.toBe(comp[i].midi)
+        const starts = perf.visuals.filter((v) => v.beat === 0 && v.order >= 0)
+        for (const v of starts) {
+          const spb = 60 / v.tempo
+          for (const c of resolvedChords(measures, v.measure)) {
+            if (!c.chord || c.beat === 0) continue // the downbeat may ring on from a push
+            const at = v.time + c.beat * spb
+            // struck from just before the chord (a push) until it ends, or still ringing from a push
+            const hit = comp.some((e) => e.time >= at - 0.52 * spb && e.time < at + c.beats * spb)
+            expect(hit).toBe(true)
+          }
+        }
+      }
+    }
+  })
+  test('a slash chord with no named chord walks its written bass note', () => {
+    const song = songs.find((s) => s.title === 'For Minors Only')!
+    const measures = buildMeasures(parseMusic(song.music))
+    for (const style of ['Jazz-Medium Swing', 'Jazz-Waltz', 'Jazz-Swing Two/Four']) {
+      const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 1, style })
+      const bass = perf.events.filter((e) => e.kind === 'note' && e.track === 'bass') as { time: number; midi: number }[]
+      let n = 0
+      for (const v of perf.visuals.filter((v) => v.beat === 0 && v.order >= 0)) {
+        for (const c of resolvedChords(measures, v.measure)) {
+          if (c.chord?.root !== 'W' || !c.chord.bass) continue
+          const at = v.time + c.beat * (60 / v.tempo)
+          const note = bass.find((e) => Math.abs(e.time - at) < 0.01)
+          expect(note && note.midi % 12).toBe(bassNote(c.chord) % 12)
+          n++
+        }
+      }
+      expect(n).toBeGreaterThan(1)
+    }
+  })
+  test('long bars stay quick to build (a loop block is built while playing)', () => {
+    const song = songs.find((s) => s.title === 'Forty Days And Forty Nights')!
+    const t = performance.now()
+    buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', barLength: 2, style: 'Jazz-Medium Swing' })
+    expect(performance.now() - t).toBeLessThan(400)
+  })
+  test('every chord in a swing bar is comped', () => {
+    const song = songs.find((s) => s.title === 'Satin Doll')!
+    const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 1 })
+    const chords = perf.events.filter((e) => e.kind === 'note' && e.track === 'chords')
+    expect(chords.length).toBeGreaterThan(100)
+  })
+})
