@@ -144,7 +144,16 @@ export interface MeasureInput {
   rich: boolean // embellished chords
   pad: boolean // pad track enabled
   blockEnd?: boolean // last bar of a loop block: the next block starts fresh, so nothing is pushed over the bar line
+  role?: Role // where the band is in the tune
+  energy?: number // 0 quiet .. 1 burning; the band builds through the solos and drops back for the heads
+  section?: string // section letter in force for this bar
+  sectionEnd?: boolean // the next bar starts a new section or chorus: the drummer sets it up
+  drumSolo?: boolean // trading fours: the drums play alone
+  final?: boolean // last bar before the ending
 }
+
+/** intro: the band plays the last bars in; head: the tune (lighter, a two-feel in medium swing); solo: choruses that build; out: the last head */
+export type Role = 'intro' | 'head' | 'solo' | 'out'
 
 let seed = 1
 function rand() {
@@ -387,6 +396,7 @@ let lastCell = -1
  */
 function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
   const B = m.beats
+  const e = m.energy ?? 0.55
   const S = (b: number) => swing8(b, tempo)
   const written = m.chords.filter((c) => c.chord)
   let hits: Hit[]
@@ -422,13 +432,23 @@ function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
           { h: [[1, 0.35, 0.52], [S(1), 0.35, 0.5], [3, 0.4, 0.52]], w: fast ? 0 : slow ? 1.2 : 0.6 },
           { h: [[0, 1.8, 0.56], [S(2), 0.4, 0.5], [3, 0.9, 0.52]], w: slow ? 1.5 : 0.3 },
         ]
-    let total = cells.reduce((a, c) => a + c.w, 0)
+    // a quiet band holds chords and lays out; a burning one pushes and plays busier cells
+    for (const c of cells) {
+      if (!c.h.length) c.w *= 1.6 - e
+      else if (c.h.length === 1 && c.h[0][1] >= 1.8) c.w *= 1.5 - e
+      if (c.h.length >= 3) c.w *= 0.4 + e
+      if (c.h.some((h) => h[0] > 3)) c.w *= 0.6 + 0.8 * e
+    }
+    const total = cells.reduce((a, c) => a + c.w, 0)
     let k = 0
-    for (let tries = 0; tries < 2; tries++) {
+    // when it builds, a pianist hammers a rhythm for a few bars instead of always changing it
+    const riff = !two && e > 0.7 && lastCell >= 0 && cells[lastCell]?.w > 0 && rand() < 0.3
+    for (let tries = 0; tries < 2 && !riff; tries++) {
       let r = rand() * total
       for (k = 0; k < cells.length - 1 && r >= cells[k].w; k++) r -= cells[k].w
       if (k !== lastCell) break
     }
+    if (riff) k = lastCell
     lastCell = two ? -1 : k
     hits = cells[k].h.map((h) => [...h] as Hit)
   }
@@ -509,17 +529,35 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
   const B = m.beats
   const nc = m.chords.length && m.chords.every((c) => !c.chord)
   const D = (t: number, drum: Drum, v: number) => {
-    if (t < B - 1e-6) drums.push({ t, drum, v: hum(v) })
+    if (t >= B - 1e-6) return
+    // one stick on the snare at a time: a ghost note under a real hit goes, a real hit replaces a ghost
+    if (drum === 'ghost' || drum === 'snare') {
+      const i = drums.findIndex((d) => (d.drum === 'snare' || d.drum === 'ghost') && Math.abs(d.t - t) < 0.08)
+      if (i >= 0) {
+        if (drum === 'ghost' || drums[i].drum === 'snare') return
+        drums.splice(i, 1)
+      }
+    }
+    drums.push({ t, drum, v: hum(v) })
   }
   const s8 = (b: number) => swing8(b, tempo)
   const brushes = !!style.brushes
+  const e = m.energy ?? 0.55
   voiceMode = style.group === 'Jazz' || ['bossa', 'samba', 'latin', 'bolero', 'soul', 'funk', 'even8'].includes(style.family) ? 'jazz' : 'pop'
+  if (m.drumSolo) {
+    drumSolo(D, B, m.barInPhrase % 4, SWUNG.has(style.family) ? 3 : 4, brushes)
+    compTie = false
+    bassPlan = null
+    return { notes, drums }
+  }
 
   switch (style.family) {
     case 'swing':
     case 'twofeel':
     case 'balladSwing': {
-      if (style.family === 'twofeel') walkingBass(m, notes, 2, tempo)
+      // the head of a medium swing goes in two (half notes), walking the bridge and into the solos
+      const inTwo = style.family === 'swing' && (m.role === 'head' || m.role === 'intro') && tempo < 200 && m.section !== 'B' && !m.lastOfChorus
+      if (style.family === 'twofeel' || inTwo) walkingBass(m, notes, 2, tempo)
       else if (style.family === 'balladSwing') walkingBass(m, notes, B >= 4 && m.barInPhrase % 8 >= 6 ? 1 : 2, tempo)
       else walkingBass(m, notes, 1, tempo)
       // comping
@@ -535,18 +573,38 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
           D(b, 'kick', 0.12)
         }
         for (let b = 1; b < B; b += 2) D(s8(b), 'brushTap', 0.35)
+        if (m.final || (m.sectionEnd && rand() < 0.3 + 0.5 * e)) {
+          D(B - 1, 'brushTap', 0.7)
+          D(s8(B - 1), 'snare', 0.35)
+        }
       } else {
         for (let b = 0; b < B; b++) {
           D(b, 'ride', b % 2 === 1 ? 0.85 : 0.7)
           if (b % 2 === 1) {
-            D(s8(b), 'ride', 0.5)
+            // in two the ride drops some skip notes
+            if (!inTwo || rand() < 0.5) D(s8(b), 'ride', 0.5)
             D(b, 'hatFoot', 0.7)
           }
           D(b, 'kick', 0.12)
         }
-        if (rand() < 0.35) D(s8(Math.floor(rand() * B)), 'ghost', 0.5)
-        if (m.lastOfChorus && rand() < 0.6) D(s8(B - 1), 'snare', 0.6)
-        if (m.first && m.barInPhrase === 0) D(0, 'crash', 0.4)
+        // the left hand talks back: a few ghost notes when it is calm, more as the band heats up
+        const chatter = e < 0.4 ? (rand() < 0.35 ? 1 : 0) : Math.floor(rand() * (1 + e * 3.2))
+        for (let i = 0; i < chatter; i++) {
+          const b = Math.floor(rand() * B)
+          D(rand() < 0.7 ? s8(b) : b + 1 / 3, 'ghost', 0.35 + rand() * 0.25)
+        }
+        // and catches the piano's pushes with the snare (and a bass drum "bomb" when it burns)
+        for (const n of notes) {
+          if (n.track !== 'chords' || n.t < 1 || n.t % 1 < 0.3 || rand() > 0.15 + 0.6 * e) continue
+          D(n.t, 'snare', 0.35 + 0.3 * e)
+          if (e > 0.65 && rand() < 0.5) D(n.t, 'kick', 0.5)
+        }
+        if (e > 0.65 && rand() < e - 0.45) D(s8(Math.floor(rand() * B)), 'kick', 0.45)
+        if (m.final || (m.sectionEnd && rand() < 0.3 + 0.6 * e)) swingFill(D, B, tempo, m.final ? 1 : e)
+        if (m.first && (m.barInPhrase === 0 || rand() < 0.3 + 0.6 * e)) {
+          D(0, 'crash', 0.35 + 0.3 * e)
+          D(0, 'kick', 0.35 + 0.25 * e)
+        }
       }
       break
     }
@@ -669,12 +727,15 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
         rootFifthBass(m, notes, [[0, 'r', 1.4], [1.5, 'r', 0.45], [2, '5', 1.4], [3.5, '5', 0.45]])
         comp(m, notes, pick([[[0, 1.4], [1.5, 0.9], [3, 0.9]], [[0, 0.9], [2.5, 1.2]], [[0.5, 1], [2, 1.5]]]))
       }
-      for (let k = 0; k < B * 2; k++) D(k / 2, 'hat', k % 2 ? 0.4 : 0.65)
-      D(0, 'kick', 0.8)
-      D(2, 'kick', 0.8)
-      D(2.5, 'kick', 0.4)
+      // a hotter chorus opens the hi-hat on the "and" of 4, or moves to the ride
+      const ride = e > 0.8 && m.section === 'B'
+      for (let k = 0; k < B * 2; k++) D(k / 2, ride ? 'ride' : e > 0.7 && k === 7 && rand() < 0.5 ? 'hatOpen' : 'hat', k % 2 ? 0.4 : 0.65)
+      // the bass drum changes its figure from bar to bar the way a player's foot does
+      const kicks = m.barInPhrase % 2 ? pick([[0, 2, 2.5], [0, 1.5, 2, 2.5], [0, 2, 2.75], [0, 0.75, 2, 2.5]]) : pick([[0, 2, 2.5], [0, 2, 2.5], [0, 1.75, 2.5], [0, 2, 3.5]])
+      for (const t of kicks) D(t, 'kick', t === 0 || t === 2 ? 0.8 : 0.45)
       D(1, 'snare', 0.7)
       D(3, 'snare', 0.7)
+      if (e > 0.6 && rand() < 0.3) D(pick([1.75, 2.75, 3.75]), 'ghost', 0.35)
       if (m.first && m.barInPhrase === 0) D(0, 'crash', 0.5)
       break
     }
@@ -767,11 +828,103 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
     }
   }
   if (m.pad) padTrack(m, notes)
+  // backbeat styles set up a new section with a fill and land it with a crash
+  if (BACKBEAT.has(style.family) && B >= 3) {
+    if (m.final || (m.sectionEnd && rand() < 0.35 + 0.55 * e)) {
+      const from = e > 0.6 || m.final ? B - 2 : B - 1
+      for (let i = drums.length - 1; i >= 0; i--) if (drums[i].t >= from - 1e-6 && FILL_OVER.has(drums[i].drum)) drums.splice(i, 1)
+      popFill(D, B, from, style.family === 'shuffle' ? tempo : 0)
+    }
+    if (m.first && m.barInPhrase > 0 && rand() < 0.35 + 0.55 * e && !drums.some((d) => d.drum === 'crash')) D(0, 'crash', 0.45 + 0.25 * e)
+  }
+  // dynamics: the whole band plays softer for a head, harder as the solos build
+  for (const n of notes) n.v = Math.min(1, n.v * (n.track === 'bass' ? 0.93 + 0.14 * e : 0.84 + 0.32 * e))
+  for (const d of drums) d.v = Math.min(1, d.v * (0.78 + 0.44 * e))
   if (nc) {
     compTie = false
     bassPlan = null
     return { notes: [], drums }
   }
+  return { notes, drums }
+}
+
+type Hitter = (t: number, drum: Drum, v: number) => void
+const SWUNG = new Set<Family>(['swing', 'twofeel', 'ballad', 'balladSwing', 'waltz', 'shuffle', 'afro', 'gypsy'])
+const BACKBEAT = new Set<Family>(['rock', 'even8', 'funk', 'soul', 'disco', 'shuffle', 'country', 'popBallad'])
+const FILL_OVER = new Set<Drum>(['hat', 'hatOpen', 'ride', 'snare', 'ghost', 'rim', 'brushTap'])
+
+/** a jazz drummer's set-up into the next section: triplets on the snare and tom, or a kick-and-snare "and of 4" */
+function swingFill(D: Hitter, B: number, tempo: number, e: number) {
+  const last = B - 1
+  const r = rand()
+  if (e > 0.75 && tempo < 230 && B >= 3) {
+    // two beats of triplets around the kit, ending on the kick
+    const seq: Drum[] = r < 0.5 ? ['snare', 'snare', 'tom', 'snare', 'tom', 'kick'] : ['snare', 'tom', 'tom', 'snare', 'snare', 'kick']
+    seq.forEach((d, i) => D(last - 1 + i / 3, d, 0.38 + i * 0.06))
+  } else if (r < 0.4 && tempo < 260) [0, 1 / 3, 2 / 3].forEach((x, i) => D(last + x, i === 2 && rand() < 0.4 ? 'tom' : 'snare', 0.4 + i * 0.1))
+  else if (r < 0.75) {
+    D(swing8(last, tempo), 'snare', 0.62)
+    D(swing8(last, tempo), 'kick', 0.5)
+  } else {
+    D(last, 'tom', 0.5)
+    D(swing8(last, tempo), 'snare', 0.62)
+  }
+}
+
+/** a rock/pop fill from beat `from`: sixteenths (or shuffled eighths) down the toms, the bass drum under the last one */
+function popFill(D: Hitter, B: number, from: number, shuffleTempo: number) {
+  const steps: number[] = []
+  if (shuffleTempo) for (let b = from; b < B; b++) steps.push(b, swing8(b, shuffleTempo))
+  else for (let t = from; t < B - 1e-6; t += 0.25) steps.push(t)
+  const kit: Drum[][] = [['snare', 'snare', 'snare', 'snare', 'tom', 'tom', 'tom', 'kick'], ['snare', 'snare', 'tom', 'tom', 'snare', 'tom', 'tom', 'kick'], ['snare', 'ghost', 'snare', 'snare', 'tom', 'snare', 'tom', 'tom']]
+  const seq = pick(kit).slice(-steps.length)
+  steps.forEach((t, i) => D(t, seq[i], 0.45 + (0.35 * i) / steps.length))
+}
+
+const SOLO_CELLS: (Drum | null)[][] = [
+  ['snare', null, 'snare'],
+  ['snare', 'snare', 'tom'],
+  ['kick', null, 'snare'],
+  ['tom', null, 'tom'],
+  ['snare', 'tom', 'kick'],
+  [null, 'snare', 'snare'],
+  ['snare', null, null],
+  ['kick', 'snare', 'tom', 'snare'],
+  ['snare', 'snare', null, 'snare'],
+  ['tom', 'tom', 'snare', null],
+]
+/** trading fours: four bars of drums alone, built from a couple of motifs that grow towards the fourth bar */
+let soloMotif: (Drum | null)[][] = []
+function drumSolo(D: Hitter, B: number, bar: number, sub: 3 | 4, brushes: boolean) {
+  const cells = SOLO_CELLS.filter((c) => c.length === sub)
+  if (bar === 0 || soloMotif.length < 2) soloMotif = [pick(cells), pick(cells)]
+  if (bar === 0) {
+    D(0, 'crash', 0.7)
+    D(0, 'kick', 0.65)
+  }
+  // the hi-hat keeps 2 and 4 under it all
+  for (let b = 1; b < B; b += 2) D(b, 'hatFoot', 0.6)
+  for (let b = bar === 0 ? 1 : 0; b < B; b++) {
+    const busy = bar === 3 && b >= B - 2
+    const cell = busy ? (sub === 3 ? (['snare', 'tom', 'tom'] as Drum[]) : (['snare', 'snare', 'tom', 'tom'] as Drum[])) : soloMotif[(b + bar) % 4 === 3 ? 1 : 0]
+    if (!busy && rand() < 0.18) continue // space is part of a solo
+    cell.forEach((d, i) => {
+      if (!d) return
+      D(b + i / cell.length, brushes && d === 'snare' ? 'brushTap' : d, (i === 0 ? 0.62 : 0.45) + bar * 0.05 + rand() * 0.1)
+    })
+  }
+}
+
+/** the final chord after the last bar: the band lands together and lets it ring */
+export function ending(style: StyleDef, c: Chord, beats: number, pad: boolean): { notes: NoteEvent[]; drums: DrumEvent[] } {
+  const notes: NoteEvent[] = []
+  const drums: DrumEvent[] = []
+  const hold = Math.max(3, beats)
+  notes.push({ t: 0, d: hold, notes: voiceFor(c, prevVoicing, voiceMode), v: 0.64, track: 'chords' })
+  notes.push({ t: 0, d: hold, notes: [inRange(root(c), 28, 40)], v: 0.85, track: 'bass' })
+  if (pad) notes.push({ t: 0, d: hold, notes: voiceChord(c, null).map((n) => n + 12), v: 0.35, track: 'pad' })
+  const soft = !!style.brushes || style.family === 'ballad' || style.family === 'popBallad' || style.family === 'bossa'
+  drums.push({ t: 0, drum: 'crash', v: soft ? 0.45 : 0.8 }, { t: 0, drum: 'kick', v: soft ? 0.4 : 0.75 })
   return { notes, drums }
 }
 
@@ -787,4 +940,5 @@ export function resetGenerators(n = 1) {
   compTie = false
   lastCell = -1
   lastReal = null
+  soloMotif = []
 }

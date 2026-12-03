@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { DEFAULT_SETTINGS, player, type PlaySettings } from './audio/engine'
+import { DEFAULT_SETTINGS, formOrder, player, type PlaySettings } from './audio/engine'
 import { resolveStyle } from './audio/engine'
 import { ChartView } from './components/ChartView'
 import { ChordDiagram } from './components/ChordDiagram'
@@ -7,7 +7,7 @@ import { Editor } from './components/Editor'
 import { canInstall, InstallHint, installLabel, shouldAutoShow } from './components/InstallHint'
 import { PlayerPanel, Transport, usePlayerState } from './components/PlayerPanel'
 import { filterSongs, SongList, sortSongs } from './components/SongList'
-import { buildMeasures, parseMusic, playOrder, resolvedChords } from './lib/chart'
+import { buildMeasures, parseMusic, resolvedChords } from './lib/chart'
 import { transposeChord, transposeKey, useSharps, voiceChord, type Chord } from './lib/chords'
 import { encodeLink, newId, parseLink, type Song } from './lib/ireal'
 import {
@@ -242,7 +242,8 @@ export default function App() {
   const play = useCallback(
     (from?: number) => {
       if (!song) return
-      void player.play(song, settings, from ?? 0)
+      // jumping to a bar goes straight there, without the intro
+      void player.play(song, from !== undefined ? { ...settings, intro: false } : settings, from ?? 0)
     },
     [song, settings],
   )
@@ -295,7 +296,7 @@ export default function App() {
   }, [ps.playing, play, stop, visibleList, route, go, wide, changeSettings, settings.transpose])
 
   const measures = useMemo(() => (song ? buildMeasures(parseMusic(song.music)) : []), [song])
-  const order = useMemo(() => playOrder(measures, settings.repeats), [measures, settings.repeats])
+  const order = useMemo(() => formOrder(measures, settings.repeats), [measures, settings.repeats])
   const visual = ps.playing ? ps.v : null
   const shownTranspose = visual ? visual.transpose : settings.transpose
   const activeMeasure: [number, number] | null = visual && visual.measure >= 0 ? [measures[visual.measure]?.cellStart ?? 0, measures[visual.measure]?.cellEnd ?? 0] : null
@@ -368,7 +369,7 @@ export default function App() {
     // carry on through the form from the bar after the one playing
     const mi = visual && visual.measure >= 0 ? visual.measure : -1
     const pos = mi < 0 ? 0 : order.findIndex((o) => o.measure === mi) + 1
-    void player.play(song, { ...settings, loop: null, countIn: 'off' }, pos < order.length ? pos : 0)
+    void player.play(song, { ...settings, loop: null, countIn: 'off', intro: false }, pos < order.length ? pos : 0)
   }, [song, ps.playing, visual, order, settings])
   const selection = useMemo<[number, number] | null>(() => (loop && measures[loop[1]] ? [measures[loop[0]].cellStart, measures[loop[1]].cellEnd] : null), [loop, measures])
 

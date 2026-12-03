@@ -1,11 +1,11 @@
 // Playback engine: builds a timeline of events for the whole performance and
 // schedules it with a look-ahead scheduler on the Web Audio clock.
-import { buildMeasures, parseMusic, playOrder, resolvedChords, type Measure } from '../lib/chart'
-import { transposeChord, useSharps, transposeKey, type Chord } from '../lib/chords'
+import { buildMeasures, expandForm, parseMusic, playOrder, resolvedChords, type Measure } from '../lib/chart'
+import { keyRoot, noteName, pitchClass, transposeChord, useSharps, transposeKey, type Chord } from '../lib/chords'
 import type { Song } from '../lib/ireal'
 import { playDrum, type ClickSound, type Drum } from './drums'
 import { KIT, kitFile } from './kit'
-import { generate, primeHarmony, resetGenerators, styleFor, STYLES, type StyleDef, type Track } from './styles'
+import { ending, generate, primeHarmony, resetGenerators, styleFor, STYLES, type Role, type StyleDef, type Track } from './styles'
 
 export const INSTRUMENTS: Record<string, { name: string; lo: number; hi: number; release: number; tracks: Track[] }> = {
   piano: { name: 'Piano', lo: 36, hi: 84, release: 0.25, tracks: ['chords', 'pad'] },
@@ -20,7 +20,7 @@ export const INSTRUMENTS: Record<string, { name: string; lo: number; hi: number;
 
 export interface PlaySettings {
   tempo: number // 0 = style default
-  repeats: number
+  repeats: number // choruses; 0 = until stopped
   transpose: number // semitones applied to the written key
   style: string // style id ('' = from song)
   barLength: 0.5 | 1 | 2
@@ -36,6 +36,12 @@ export interface PlaySettings {
   volumes: Record<Track, number>
   master: number
   reverb: number
+  /** the band plays a tune: a lighter head, solo choruses that build, the last head and a final chord */
+  arrange: boolean
+  /** the band plays the last four bars in before the head */
+  intro: boolean
+  /** a chorus of trading fours with the drums before the last head */
+  trade4: boolean
   /** selected measures (first, last) to play over and over instead of the form */
   loop?: [number, number] | null
 }
@@ -58,6 +64,9 @@ export const DEFAULT_SETTINGS: PlaySettings = {
   volumes: { chords: 0.75, pad: 0.6, bass: 0.85, drums: 0.7 },
   master: 0.8,
   reverb: 0.2,
+  arrange: true,
+  intro: false,
+  trade4: false,
 }
 
 type Ev =
@@ -74,6 +83,8 @@ export interface Visual {
   transpose: number
   tempo: number
   beat: number
+  intro?: boolean // the band's intro before the head
+  trade?: boolean // trading fours: the drums play this bar alone
 }
 
 export interface Performance {
@@ -106,12 +117,64 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
   // rescale chord positions for bar length
   for (const m of measures) m.chords = m.chords.map((c) => ({ ...c, beat: c.beat * s.barLength, beats: c.beats * s.barLength }))
   const baseTempo = effectiveTempo(song, s)
-  const order = s.loop ? loopOrder(measures, s.loop, practiceTempoAt(baseTempo, s.practiceTempo, firstPass), firstPass) : playOrder(measures, Math.max(1, s.repeats))
+  const forever = !s.loop && s.repeats <= 0
+  // the play-order index of order[0]: a block of an endless performance starts further into it
+  let base = 0
+  let order: { measure: number; chorus: number }[]
+  if (s.loop) order = loopOrder(measures, s.loop, practiceTempoAt(baseTempo, s.practiceTempo, firstPass), firstPass)
+  else if (forever) {
+    const blk = foreverBlock(measures, firstPass, startAt, (c) => practiceTempoAt(baseTempo, s.practiceTempo, c))
+    order = blk.order
+    base = blk.base
+    startAt = blk.startAt
+  } else order = playOrder(measures, Math.max(1, s.repeats))
   // a short loop is one phrase played over and over: no crash or fill at every turn
   const loopLen = s.loop ? Math.abs(s.loop[1] - s.loop[0]) + 1 : 0
   const phrased = !s.loop || loopLen >= 8
   // resuming a loop (after a tempo change) past this block starts it again
   if (s.loop && startAt >= order.length && loopLen) startAt %= loopLen
+
+  // ---- the arrangement: what the band does in each chorus ----
+  const total = forever ? Infinity : Math.max(1, s.repeats)
+  const arrange = s.arrange && !s.loop
+  const chorusFirst = new Map<number, number>()
+  const chorusLen = new Map<number, number>()
+  order.forEach((o, i) => {
+    if (!chorusFirst.has(o.chorus)) chorusFirst.set(o.chorus, i)
+    chorusLen.set(o.chorus, (chorusLen.get(o.chorus) ?? 0) + 1)
+  })
+  const roleOf = (c: number): Role => (!arrange || total === 1 ? 'solo' : c === 0 ? 'head' : c === total - 1 ? 'out' : 'solo')
+  const energyOf = (c: number, pos: number): number => {
+    if (!arrange) return 0.55
+    const len = chorusLen.get(c) ?? 1
+    const ramp = len > 1 ? pos / (len - 1) : 0
+    const r = roleOf(c)
+    if (r === 'head') return 0.32 + 0.1 * ramp
+    if (r === 'out') return 0.5 + 0.2 * ramp
+    if (total === 1) return 0.5 + 0.1 * ramp
+    // solos build chorus by chorus (in waves when it never ends), and a little across each chorus
+    const n = c - 1
+    const build = forever ? (n % 4) / 3 : total <= 3 ? 0.6 : n / (total - 3)
+    return Math.min(1, 0.52 + 0.33 * build + 0.12 * ramp)
+  }
+  // trading fours: the chorus before the last head (every fourth chorus when it never ends)
+  const trades = (c: number) => arrange && s.trade4 && (forever ? c % 4 === 3 : total >= 4 && c === total - 2)
+
+  // the bars to play: an intro on the last four bars of the form, then the form from startAt
+  type Slot = { measure: number; chorus: number; k: number; intro?: boolean }
+  const slots: Slot[] = []
+  const fromTop = startAt === 0 && base === 0 && !s.loop
+  if (s.intro && fromTop && !measures.some((m) => m.section === 'i')) {
+    const form = expandForm(measures, { first: false, last: false })
+    for (const mi of form.slice(-4)) slots.push({ measure: mi, chorus: 0, k: -1, intro: true })
+  }
+  for (let k = startAt; k < order.length; k++) slots.push({ ...order[k], k })
+  // the section letter in force at each written bar
+  const sectionAt: string[] = []
+  for (let i = 0, cur = ''; i < measures.length; i++) sectionAt.push((cur = measures[i].section ?? cur))
+  // a tune with no sections marked still breathes in eight-bar phrases
+  const sectioned = measures.some((m, i) => i > 0 && m.section)
+
   const events: Ev[] = []
   const visuals: Visual[] = []
   const inst = (t: Track) => {
@@ -123,25 +186,26 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     if (t === 'pad') return style.pad
     return 'kit'
   }
-  resetGenerators(song.title.length * 7919 + 13)
+  const keyAt = (tp: number) => transposeKey(song.key || 'C', tp)
+  resetGenerators(song.title.length * 7919 + 13 + firstPass * 7907)
   // a first bar that only moves the bass ("W/Bb") plays over the harmony written before it
-  if (order[startAt]) {
-    const mi0 = order[startAt].measure
-    const tp = s.transpose + s.practiceTranspose * order[startAt].chorus
+  if (slots[0]) {
+    const mi0 = slots[0].measure
+    const tp = s.transpose + s.practiceTranspose * slots[0].chorus
     for (let j = 1; j <= measures.length; j++) {
       const real = resolvedChords(measures, (mi0 - j + measures.length) % measures.length).filter((c) => c.chord && c.chord.root !== 'W')
       if (real.length) {
-        primeHarmony(transposeChord(real[real.length - 1].chord!, tp, useSharps(transposeKey(song.key || 'C', tp))))
+        primeHarmony(transposeChord(real[real.length - 1].chord!, tp, useSharps(keyAt(tp))))
         break
       }
     }
   }
   let time = 0.05
   // count-in
-  const firstM = measures[order[startAt]?.measure ?? 0]
+  const firstM = measures[slots[0]?.measure ?? 0]
   const beatsPerBar = firstM ? Math.max(2, Math.round(firstM.beats)) : 4
   const ciBars = s.countIn === 'off' ? 0 : s.countIn === '2' ? 2 : s.countIn === '1' ? 1 : baseTempo >= 180 ? 2 : 1
-  const startTempo = practiceTempoAt(baseTempo, s.practiceTempo, order[startAt]?.chorus ?? 0)
+  const startTempo = practiceTempoAt(baseTempo, s.practiceTempo, slots[0]?.chorus ?? 0)
   const spbStart = 60 / startTempo
   for (let b = 0; b < ciBars * beatsPerBar; b++) {
     const accent = b % beatsPerBar === 0
@@ -149,80 +213,144 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     visuals.push({ time, order: -1, measure: -1, cell: null, chorus: 0, transpose: s.transpose, tempo: startTempo, beat: b, loop: !!s.loop })
     time += spbStart
   }
-  let prevChorus = -1
-  let chorusStart = 0
-  for (let k = startAt; k < order.length; k++) {
-    const { measure: mi, chorus } = order[k]
-    // choruses are contiguous in the order, so only a mid-chorus start needs a search
-    if (chorus !== prevChorus) chorusStart = prevChorus === -1 ? order.findIndex((o) => o.chorus === chorus) : k
-    const m = measures[mi]
-    const tempo = practiceTempoAt(baseTempo, s.practiceTempo, chorus)
-    const spb = 60 / tempo
-    const transpose = s.transpose + s.practiceTranspose * chorus
-    const sharps = useSharps(transposeKey(song.key || 'C', transpose))
-    const tr = (c: Chord | null) => (c ? transposeChord(c, transpose, sharps) : null)
-    const chords = resolvedChords(measures, mi).map((c) => ({ chord: tr(c.chord), beat: c.beat, beats: c.beats, cell: c.cell }))
-    // empty measure or leading slashes: the previous chord keeps sounding
-    let effective = chords
-    const firstBeat = chords.length ? chords[0].beat : m.beats
-    if (firstBeat > 0) {
-      // the chord sounding before this bar: earlier in the form, or for a loop the bar written before it
-      for (let j = k - 1, w = mi - 1; s.loop ? w >= 0 : j >= 0; j--, w--) {
-        const pc = resolvedChords(measures, s.loop ? w : order[j].measure)
-        if (pc.length) {
-          effective = [{ chord: tr(pc[pc.length - 1].chord), beat: 0, beats: firstBeat, cell: -1 }, ...chords]
-          break
-        }
-      }
-    }
-    // the last bar of a loop block leads back into the loop's first bar
-    const nextIdx = order[k + 1] ?? (s.loop ? { measure: Math.min(s.loop[0], s.loop[1]), chorus: chorus + 1 } : undefined)
-    let next: Chord | null = null
-    if (nextIdx) {
-      const nc = resolvedChords(measures, nextIdx.measure)
-      // in the next chorus's key; a bar that starts by holding this chord leads into this chord
-      const ntp = s.transpose + s.practiceTranspose * nextIdx.chorus
-      if (nc.length && nc[0].beat === 0) next = nc[0].chord ? transposeChord(nc[0].chord, ntp, useSharps(transposeKey(song.key || 'C', ntp))) : null
-      else next = effective.length ? effective[effective.length - 1].chord : null
-    }
-    const gen = generate(
-      style,
-      {
-        chords: effective,
-        beats: m.beats,
-        next,
-        barInPhrase: k - chorusStart,
-        first: phrased ? !!m.section || chorus !== prevChorus : k === startAt && firstPass === 0,
-        lastOfChorus: phrased && (!order[k + 1] || order[k + 1].chorus !== chorus),
-        rich: s.rich,
-        pad: !!inst('pad'),
-        blockEnd: !!s.loop && !order[k + 1],
-      },
-      tempo,
-    )
-    prevChorus = chorus
-    for (const n of gen.notes) {
+  const emit = (notes: ReturnType<typeof generate>['notes'], drums: ReturnType<typeof generate>['drums'], at: number, spb: number) => {
+    for (const n of notes) {
       const instrument = inst(n.track)
       if (!instrument) continue
       // a chord is rolled a hair from the bottom up (a guitar strums), and its top voice sings a little louder
       const roll = n.track === 'chords' ? ROLL[instrument] ?? 0 : 0
       const top = n.notes.length > 2 ? Math.max(...n.notes) : -1
       for (const [i, midi] of [...n.notes].sort((x, y) => x - y).entries())
-        events.push({ time: time + n.t * spb + i * roll, kind: 'note', track: n.track, inst: instrument, midi, dur: Math.max(0.05, n.d * spb - i * roll), vel: midi === top ? Math.min(1, n.v + 0.07) : n.v })
+        events.push({ time: at + n.t * spb + i * roll, kind: 'note', track: n.track, inst: instrument, midi, dur: Math.max(0.05, n.d * spb - i * roll), vel: midi === top ? Math.min(1, n.v + 0.07) : n.v })
     }
-    if (inst('drums')) for (const d of gen.drums) events.push({ time: time + d.t * spb, kind: 'drum', drum: d.drum, vel: d.v })
+    if (inst('drums')) for (const d of drums) events.push({ time: at + d.t * spb, kind: 'drum', drum: d.drum, vel: d.v })
+  }
+  const group = (x: Slot) => (x.intro ? -1 : x.chorus)
+  let finalChord: Chord | null = null
+  let finalBeats = 4
+  let finalSpb = 0.5
+  for (let i = 0; i < slots.length; i++) {
+    const slot = slots[i]
+    const { measure: mi, chorus, k } = slot
+    const nextSlot = slots[i + 1]
+    const m = measures[mi]
+    const tempo = practiceTempoAt(baseTempo, s.practiceTempo, chorus)
+    const spb = 60 / tempo
+    const transpose = s.transpose + s.practiceTranspose * chorus
+    const sharps = useSharps(keyAt(transpose))
+    const tr = (c: Chord | null) => (c ? transposeChord(c, transpose, sharps) : null)
+    const chords = resolvedChords(measures, mi).map((c) => ({ chord: tr(c.chord), beat: c.beat, beats: c.beats, cell: c.cell }))
+    // empty measure or leading slashes: the previous chord keeps sounding
+    let effective = chords
+    const firstBeat = chords.length ? chords[0].beat : m.beats
+    if (firstBeat > 0) {
+      // the chord sounding before this bar: earlier in the form, or for a loop or the intro the bar written before it
+      const written = !!s.loop || !!slot.intro
+      for (let j = k - 1, w = mi - 1; written ? w >= 0 : j >= 0; j--, w--) {
+        const pc = resolvedChords(measures, written ? w : order[j].measure)
+        if (pc.length) {
+          effective = [{ chord: tr(pc[pc.length - 1].chord), beat: 0, beats: firstBeat, cell: -1 }, ...chords]
+          break
+        }
+      }
+    }
+    // the very end of the tune: the band lands on the final chord after this bar
+    const final = arrange && !forever && !nextSlot
+    // the last bar of a loop block leads back into the loop's first bar; an endless one into the next chorus
+    const nextIdx = nextSlot ?? (s.loop ? { measure: Math.min(s.loop[0], s.loop[1]), chorus: chorus + 1 } : forever ? { measure: expandForm(measures, { first: false, last: false })[0] ?? 0, chorus: chorus + 1 } : undefined)
+    let next: Chord | null = null
+    if (nextIdx) {
+      const nc = resolvedChords(measures, nextIdx.measure)
+      // in the next chorus's key; a bar that starts by holding this chord leads into this chord
+      const ntp = s.transpose + s.practiceTranspose * nextIdx.chorus
+      if (nc.length && nc[0].beat === 0) next = nc[0].chord ? transposeChord(nc[0].chord, ntp, useSharps(keyAt(ntp))) : null
+      else next = effective.length ? effective[effective.length - 1].chord : null
+    } else if (final) {
+      finalChord = endingChord(effective.length ? effective[effective.length - 1].chord : null, keyAt(transpose), style, sharps)
+      finalBeats = m.beats
+      finalSpb = spb
+      next = finalChord
+    }
+    const pos = slot.intro ? i : k - (chorusFirst.get(chorus) ?? 0)
+    const role: Role = slot.intro ? 'intro' : roleOf(chorus)
+    const trade = !slot.intro && trades(chorus) && pos % 8 >= 4
+    const newGroup = !nextSlot || group(nextSlot) !== group(slot)
+    const gen = generate(
+      style,
+      {
+        chords: effective,
+        beats: m.beats,
+        next,
+        barInPhrase: pos,
+        first: phrased ? !!m.section || i === 0 || group(slots[i - 1]) !== group(slot) : k === startAt && firstPass === 0,
+        lastOfChorus: phrased && newGroup,
+        rich: s.rich,
+        pad: !!inst('pad'),
+        blockEnd: ((!!s.loop || forever) && !nextSlot) || final,
+        role,
+        energy: slot.intro ? 0.3 : energyOf(chorus, pos),
+        section: sectionAt[mi],
+        sectionEnd: phrased && (newGroup || (!!nextSlot && !!measures[nextSlot.measure].section) || (!sectioned && pos % 8 === 7)),
+        drumSolo: trade,
+        final,
+      },
+      tempo,
+    )
+    emit(gen.notes, gen.drums, time, spb)
     if (s.metronome) for (let b = 0; b < m.beats; b++) events.push({ time: time + b * spb, kind: 'drum', drum: b === 0 ? s.click1 : s.click2, vel: s.countInVolume * 0.8, click: true })
     // visuals: one per beat, with active chord cell (only chords written in this measure)
     for (let b = 0; b < Math.ceil(m.beats); b++) {
       let cell: number | null = null
       for (const c of m.chords) if (c.beat <= b + 1e-6) cell = c.cell
-      visuals.push({ time: time + b * spb, order: k, measure: mi, cell, chorus, transpose, tempo, beat: b, loop: !!s.loop })
+      const v: Visual = { time: time + b * spb, order: slot.intro ? -1 : base + k, measure: mi, cell, chorus, transpose, tempo, beat: b, loop: !!s.loop }
+      if (slot.intro) v.intro = true
+      if (trade) v.trade = true
+      visuals.push(v)
     }
     time += m.beats * spb
   }
+  let end = time
+  if (finalChord) {
+    const fin = ending(style, finalChord, finalBeats, !!inst('pad'))
+    emit(fin.notes, fin.drums, time, finalSpb)
+    end = time + Math.max(3, finalBeats) * finalSpb
+  }
   events.sort((a, b) => a.time - b.time)
   const last = order[order.length - 1]
-  return { events, visuals, duration: time + 1.5, end: time, nextPass: s.loop && last ? last.chorus + 1 : undefined, measures, style }
+  return { events, visuals, duration: end + 1.5, end, nextPass: (s.loop || forever) && last ? last.chorus + 1 : undefined, measures, style }
+}
+
+/** the chord the band ends on: the last chord if it is on the tonic, otherwise the tonic of the key */
+function endingChord(last: Chord | null, key: string, style: StyleDef, sharps: boolean): Chord {
+  const { pc, minor } = keyRoot(key)
+  if (last && last.root !== 'W' && pitchClass(last.root) === pc) return { root: last.root, quality: last.quality }
+  const jazz = style.group === 'Jazz' || ['bossa', 'samba', 'latin', 'bolero'].includes(style.family)
+  return { root: noteName(pc, sharps), quality: minor ? (jazz ? '-6' : '-') : jazz ? '69' : '' }
+}
+
+/** one block of an endless performance: whole choruses from the one holding play-order position `firstPass`'s start + `startAt`, a couple of minutes of them */
+function foreverBlock(measures: Measure[], firstPass: number, startAt: number, tempoAt: (chorus: number) => number) {
+  const head = expandForm(measures, { first: true, last: false })
+  const mid = expandForm(measures, { first: false, last: false })
+  const startOf = (c: number) => (c === 0 ? 0 : head.length + (c - 1) * mid.length)
+  const g = startOf(firstPass) + startAt
+  const c0 = g < head.length || !mid.length ? 0 : 1 + Math.floor((g - head.length) / mid.length)
+  const order: { measure: number; chorus: number }[] = []
+  let secs = 0
+  for (let c = c0; (c < c0 + 2 || secs < 120) && c < c0 + 500; c++) {
+    const form = c === 0 ? head : mid
+    if (!form.length) break
+    for (const mi of form) {
+      order.push({ measure: mi, chorus: c })
+      secs += (measures[mi].beats * 60) / tempoAt(c)
+    }
+  }
+  return { order, base: startOf(c0), startAt: g - startOf(c0) }
+}
+
+/** the play order the chart follows: `repeats` choruses, or for an endless performance enough of them to never run out */
+export function formOrder(measures: Measure[], repeats: number): { measure: number; chorus: number }[] {
+  return playOrder(measures, repeats > 0 ? repeats : 200)
 }
 
 const ROLL: Record<string, number> = { guitar: 0.012, piano: 0.003, epiano: 0.002, vibes: 0.002 }
@@ -626,7 +754,7 @@ export class Player {
       return
     }
     const pos = last && last.order >= 0 ? last.order + 1 : 0
-    void this.play(song, { ...s, countIn: 'off' }, pos)
+    void this.play(song, { ...s, countIn: 'off', intro: pos === 0 && !last ? s.intro : false }, pos)
   }
 
   stop(emit = true) {
@@ -667,7 +795,7 @@ export const player = new Player()
 // ---------------- export ----------------
 
 export async function renderWav(song: Song, s: PlaySettings, onProgress?: (p: number) => void): Promise<Blob> {
-  const perf = buildPerformance(song, { ...s, countIn: 'off', loop: null })
+  const perf = buildPerformance(song, { ...s, countIn: 'off', loop: null, repeats: s.repeats || 3 })
   const rate = 44100
   const ctx = new OfflineAudioContext(2, Math.ceil(perf.duration * rate), rate)
   await Promise.all([...neededInstruments(perf).map((i) => loadInstrument(ctx, i)), loadKit(ctx, kitPieces(perf))])
@@ -726,7 +854,7 @@ const GM_DRUM: Partial<Record<Drum, number>> = {
 }
 
 export function renderMidi(song: Song, s: PlaySettings): Blob {
-  const perf = buildPerformance(song, { ...s, countIn: 'off', loop: null })
+  const perf = buildPerformance(song, { ...s, countIn: 'off', loop: null, repeats: s.repeats || 3 })
   const tempo = effectiveTempo(song, s)
   const PPQ = 480
   const toTicks = (sec: number) => Math.round((sec * tempo * PPQ) / 60)

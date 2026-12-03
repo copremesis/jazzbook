@@ -4,16 +4,16 @@ import { buildPerformance, DEFAULT_SETTINGS } from '../src/audio/engine'
 import { chordLabel } from '../src/lib/chords'
 import { buildMeasures, parseMusic, resolvedChords } from '../src/lib/chart'
 
-const [title = 'Autumn Leaves', style = '', bars = '16'] = process.argv.slice(2)
+const [title = 'Autumn Leaves', style = '', bars = '16', repeats = '3', extra = ''] = process.argv.slice(2)
 const lib = (await Bun.file(new URL('../public/data/library.json', import.meta.url)).json()) as { songs: (string | number)[][] }
 const songs = lib.songs.map((r) => ({ id: r[9], title: r[0], composer: r[1], style: r[2], key: r[3], transpose: r[4], music: r[5], groove: r[6], bpm: r[7], repeats: r[8] })) as { title: string; music: string }[]
 const song = songs.find((s) => s.title.toLowerCase().startsWith(title.toLowerCase()))
 if (!song) throw new Error('no song ' + title)
 const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
 const nm = (n: number) => NAMES[n % 12] + (Math.floor(n / 12) - 1)
-const perf = buildPerformance(song as never, { ...DEFAULT_SETTINGS, countIn: 'off', style })
+const perf = buildPerformance(song as never, { ...DEFAULT_SETTINGS, countIn: 'off', style, repeats: +repeats, intro: extra.includes('intro'), trade4: extra.includes('trade') })
 const measures = buildMeasures(parseMusic(song.music))
-const starts = perf.visuals.filter((v) => v.beat === 0 && v.order >= 0)
+const starts = perf.visuals.filter((v) => v.beat === 0 && (v.order >= 0 || v.intro))
 console.log(song.title, '|', perf.style.name, '| tempo', starts[0].tempo)
 for (let i = 0; i < Math.min(+bars, starts.length); i++) {
   const t0 = starts[i].time
@@ -30,6 +30,9 @@ for (let i = 0; i < Math.min(+bars, starts.length); i++) {
     hits.set(beat(at), [...(hits.get(beat(at)) ?? []), e.midi])
   }
   const chords = resolvedChords(measures, starts[i].measure).map((c) => (c.chord ? chordLabel(c.chord) : 'NC')).join(' ')
-  console.log(`${String(i + 1).padStart(2)} ${chords.padEnd(16)} bass ${bass}`)
+  const drums = perf.events.filter((e) => e.kind === 'drum' && e.time >= t0 - 0.02 && e.time < t1 - 0.02 && !['ride', 'hatFoot', 'brush'].includes((e as { drum: string }).drum) && !(e as { drum: string; vel: number }).drum.startsWith('kick') || false) as { time: number; drum: string; vel: number }[]
+  const tag = starts[i].intro ? 'I' : starts[i].trade ? 'T' : String(starts[i].chorus + 1)
+  console.log(`${tag} ${String(i + 1).padStart(3)} ${chords.padEnd(16)} bass ${bass}`)
+  if (process.env.DRUMS) console.log(`   ${''.padEnd(16)} drum ${drums.filter((d) => d.vel > 0.2).map((d) => `${beat(d.time)}:${d.drum}`).join(' ')}`)
   console.log(`   ${''.padEnd(16)} comp ${[...hits].map(([k, v]) => `${k}:[${v.sort((a, b) => a - b).map(nm).join(' ')}]`).join(' ')}`)
 }

@@ -69,7 +69,8 @@ describe('bass and comping across the library', () => {
     for (const title of ['Satin Doll', 'For Minors Only', 'Sweet Lorraine', 'Giant Steps']) {
       const song = songs.find((s) => s.title === title)!
       for (const style of ['Jazz-Medium Swing', 'Jazz-Up Tempo Swing']) {
-        const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 1, style })
+        // every chorus: the light head, the solos and the last head
+        const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 4, style })
         const measures = buildMeasures(parseMusic(song.music))
         const comp = perf.events.filter((e) => e.kind === 'note' && e.track === 'chords') as { time: number; midi: number; dur: number }[]
         // no note struck twice at once
@@ -118,5 +119,60 @@ describe('bass and comping across the library', () => {
     const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 1 })
     const chords = perf.events.filter((e) => e.kind === 'note' && e.track === 'chords')
     expect(chords.length).toBeGreaterThan(100)
+  })
+})
+
+describe('band arrangement', () => {
+  const song = songs.find((s) => s.title === 'Autumn Leaves')!
+  const notes = (perf: ReturnType<typeof buildPerformance>, track: string) => perf.events.filter((e) => e.kind === 'note' && e.track === track) as { time: number; midi: number; dur: number }[]
+  test('the tune ends on the tonic, held after the last bar', () => {
+    const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 3 })
+    const lastBar = perf.visuals.at(-1)!
+    const barEnd = lastBar.time + 60 / lastBar.tempo
+    const fin = notes(perf, 'bass').filter((e) => e.time >= barEnd - 0.01)
+    expect(fin.length).toBe(1)
+    expect(fin[0].midi % 12).toBe(7) // G minor
+    expect(perf.duration).toBeGreaterThan(barEnd + 1.5)
+    // without the arrangement it stops after the last bar
+    const plain = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 3, arrange: false })
+    expect(notes(plain, 'bass').every((e) => e.time < barEnd - 0.01)).toBe(true)
+  })
+  test('the head is lighter than the solos', () => {
+    const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 4 })
+    const byChorus = (c: number) => {
+      const vs = perf.visuals.filter((v) => v.chorus === c && v.order >= 0)
+      const [a, b] = [vs[0].time, vs.at(-1)!.time]
+      const comp = notes(perf, 'chords').filter((e) => e.time >= a && e.time <= b)
+      return { hits: comp.length, vel: comp.reduce((x, e) => x + (e as unknown as { vel: number }).vel, 0) / comp.length, bass: notes(perf, 'bass').filter((e) => e.time >= a && e.time <= b).length }
+    }
+    const head = byChorus(0)
+    const solo = byChorus(2)
+    expect(head.bass).toBeLessThan(solo.bass) // in two, then walking
+    expect(head.vel).toBeLessThan(solo.vel)
+  })
+  test('an intro plays the last four bars in, and trading fours leaves the drums alone', () => {
+    const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 4, intro: true, trade4: true })
+    const intro = perf.visuals.filter((v) => v.intro && v.beat === 0)
+    expect(intro.length).toBe(4)
+    const trade = perf.visuals.filter((v) => v.trade)
+    expect(trade.length).toBeGreaterThan(30)
+    for (const v of trade) {
+      const at = notes(perf, 'bass').concat(notes(perf, 'chords')).filter((e) => e.time >= v.time + 0.05 && e.time < v.time + 60 / v.tempo - 0.05)
+      expect(at.length).toBe(0)
+    }
+    expect(trade.every((v) => v.chorus === 2)).toBe(true)
+  })
+  test('until stopped: blocks keep the play order and every chord of the form', () => {
+    const s = { ...DEFAULT_SETTINGS, countIn: 'off' as const, repeats: 0 }
+    const a = buildPerformance(song, s)
+    expect(a.nextPass).toBeGreaterThan(1)
+    const b = buildPerformance(song, s, 0, a.nextPass)
+    const firstB = b.visuals.find((v) => v.order >= 0)!
+    const lastA = a.visuals.at(-1)!
+    expect(firstB.order).toBe(lastA.order + 1)
+    expect(firstB.chorus).toBe(lastA.chorus + 1)
+    // resuming at a play-order position lands on that bar
+    const r = buildPerformance(song, s, lastA.order)
+    expect(r.visuals.find((v) => v.order >= 0)!.measure).toBe(lastA.measure)
   })
 })

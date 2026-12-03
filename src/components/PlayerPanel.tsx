@@ -138,13 +138,19 @@ export function Transport({ song, settings, onChange, onPlay, onStop, playing, l
             </svg>
           )}
         </button>
-        <div className="chorus-info">{playing && visual ? (visual.order < 0 ? `Count-in ${visual.beat + 1}` : visual.loop ? `Loop ${visual.chorus + 1}` : `Chorus ${visual.chorus + 1}/${settings.repeats}`) : ''}</div>
+        <div className="chorus-info">{playing && visual ? (visual.intro ? 'Intro' : visual.order < 0 ? `Count-in ${visual.beat + 1}` : visual.loop ? `Loop ${visual.chorus + 1}` : `Chorus ${visual.chorus + 1}${settings.repeats ? `/${settings.repeats}` : ''}${visual.trade ? ' · Drums' : ''}`) : ''}</div>
       </div>
       <div className="steppers">
         <div className="stepper">
           <span className="stepper-value">
-            <b>{settings.repeats}</b>
-            <UpDown up="More repeats" down="Fewer repeats" onUp={() => onChange({ repeats: Math.min(99, settings.repeats + 1) }, true)} onDown={() => onChange({ repeats: Math.max(1, settings.repeats - 1) }, true)} />
+            <b title={settings.repeats ? undefined : 'Until stopped'}>{settings.repeats || '∞'}</b>
+            {/* past 99 (or one more than you need) it plays until stopped */}
+            <UpDown
+              up="More repeats"
+              down="Fewer repeats"
+              onUp={() => onChange({ repeats: settings.repeats && settings.repeats < 99 ? settings.repeats + 1 : 0 }, true)}
+              onDown={() => onChange({ repeats: settings.repeats ? Math.max(1, settings.repeats - 1) : 99 }, true)}
+            />
           </span>
           <small>Repeats</small>
         </div>
@@ -286,6 +292,25 @@ export function PlayerPanel(props: PlayerProps) {
         <label className="check">
           <input type="checkbox" checked={settings.metronome} onChange={(e) => onChange({ metronome: e.target.checked }, true)} />
           Metronome Click
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={settings.repeats === 0} onChange={(e) => onChange({ repeats: e.target.checked ? 0 : 3 }, true)} />
+          Play Until Stopped
+        </label>
+      </div>
+      <hr />
+      <div className="checks">
+        <label className="check" title="A lighter first chorus (in two for medium swing), solos that build, the last head and a final chord">
+          <input type="checkbox" checked={settings.arrange} onChange={(e) => onChange({ arrange: e.target.checked }, true)} />
+          Band Arrangement
+        </label>
+        <label className="check" title="The band plays the last four bars in before the head">
+          <input type="checkbox" checked={settings.intro} onChange={(e) => onChange({ intro: e.target.checked }, false)} />
+          Intro
+        </label>
+        <label className="check" title="Four bars you, four bars drums, in the chorus before the last head">
+          <input type="checkbox" checked={settings.trade4} disabled={!settings.arrange} onChange={(e) => onChange({ trade4: e.target.checked }, true)} />
+          Trade Fours with Drums
         </label>
       </div>
       <hr />
