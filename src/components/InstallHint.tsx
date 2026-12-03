@@ -141,6 +141,7 @@ interface Spot {
   x: string
 }
 const right = (px: number) => `calc(100% - env(safe-area-inset-right) - ${px}px)`
+const left = (px: number) => `calc(env(safe-area-inset-left) + ${px}px)`
 interface Guide {
   spot: Spot | null
   steps: { icon: ReactNode; text: ReactNode }[]
@@ -156,19 +157,22 @@ function guideFor(p: Platform, landscape: boolean): Guide {
           // iPad toolbar, right side: Share, New Tab, Tabs
           spot: { edge: 'top', x: right(112) },
           steps: [{ icon: <Icon.Share />, text: <>Tap <b>Share</b> at the top right, next to the address bar</> }, add, { icon: <Icon.Check />, text: <>Tap <b>Add</b> at the top right</> }],
-          note: <>Compact tabs? Tap <b>•••</b> in the address bar, then <b>Share</b>.</>,
+          note: <>Compact tabs? Tap <Icon.PageMenu inline /> in the address bar, then <b>Share</b>.</>,
         }
       if (p.safari26)
         return {
-          // Safari 26 defaults to the Compact layout: back, address, ••• along the bottom
-          spot: landscape ? { edge: 'top', x: right(36) } : { edge: 'bottom', x: right(36) },
+          // Safari 26 defaults to the Compact layout: a bottom bar with Back, the address
+          // (page menu icon at its left end, reload at its right) and Tabs. Measured on an
+          // iPhone (402pt wide): the page menu icon is 114pt from the left edge.
+          // Landscape moves the bar to the top and its layout is unverified, so no arrow there.
+          spot: landscape ? null : { edge: 'bottom', x: left(114) },
           steps: [
-            { icon: <Icon.More />, text: <>Tap <b>•••</b> {landscape ? 'at the top right' : 'at the bottom right'}, next to the address bar</> },
+            { icon: <Icon.PageMenu />, text: <>Tap <Icon.PageMenu inline /> on the left of the address bar</> },
             { icon: <Icon.Share />, text: <>Tap <b>Share</b></> },
             { icon: <Icon.Add />, text: <>Scroll down and tap <b>Add to Home Screen</b></> },
             { icon: <Icon.Check />, text: <>Keep <b>Open as Web App</b> on and tap <b>Add</b></> },
           ],
-          note: <>No ••• button? Tap <Icon.Share inline /> Share in the toolbar instead.</>,
+          note: <>See a <Icon.Share inline /> Share button in the toolbar? Tap that instead.</>,
         }
       return {
         // iOS 18 and older: Share is the middle of five toolbar buttons; in landscape it moves top right
@@ -371,6 +375,8 @@ const Icon = {
       </>,
       inline,
     ),
+  // Safari 26 page menu: three lines, shortest at the bottom
+  PageMenu: ({ inline }: { inline?: boolean }) => svg(<path d="M5 7h14M5 12h14M5 17h9" />, inline),
   More: () =>
     svg(
       <>
