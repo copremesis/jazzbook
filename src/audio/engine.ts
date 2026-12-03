@@ -27,7 +27,7 @@ export interface PlaySettings {
   rich: boolean
   practiceTempo: number // bpm added each chorus
   practiceTranspose: number // semitones added each chorus (0 = off)
-  countIn: 'auto' | 'off' | '1' | '2'
+  countIn: 'off' | '1' | '2'
   countInVolume: number
   click1: ClickSound
   click2: ClickSound
@@ -49,7 +49,7 @@ export const DEFAULT_SETTINGS: PlaySettings = {
   rich: false,
   practiceTempo: 0,
   practiceTranspose: 0,
-  countIn: 'auto',
+  countIn: '1',
   countInVolume: 0.8,
   click1: 'cowbell',
   click2: 'rim',
@@ -140,7 +140,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
   // count-in
   const firstM = measures[order[startAt]?.measure ?? 0]
   const beatsPerBar = firstM ? Math.max(2, Math.round(firstM.beats)) : 4
-  const ciBars = s.countIn === 'off' ? 0 : s.countIn === '2' ? 2 : s.countIn === '1' ? 1 : baseTempo >= 180 ? 2 : 1
+  const ciBars = s.countIn === 'off' ? 0 : Number(s.countIn)
   const startTempo = practiceTempoAt(baseTempo, s.practiceTempo, order[startAt]?.chorus ?? 0)
   const spbStart = 60 / startTempo
   for (let b = 0; b < ciBars * beatsPerBar; b++) {

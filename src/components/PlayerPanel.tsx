@@ -312,7 +312,6 @@ export function PlayerPanel(props: PlayerProps) {
       <div className="form-row">
         <span>Count-In Duration:</span>
         <select className="popup" value={settings.countIn} onChange={(e) => onChange({ countIn: e.target.value as PlaySettings['countIn'] }, false)} aria-label="Count-in duration">
-          <option value="auto">Automatic</option>
           <option value="off">Off</option>
           <option value="1">1 bar</option>
           <option value="2">2 bars</option>

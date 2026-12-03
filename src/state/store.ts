@@ -120,8 +120,17 @@ function persist() {
   }, 300)
 }
 
-function mergePrefs(prefs: AppPrefs | undefined): AppPrefs {
-  return { ...DEFAULT_PREFS, ...(prefs ?? {}), play: { ...DEFAULT_SETTINGS, ...(prefs?.play ?? {}) } }
+type SavedPrefs = Partial<Omit<AppPrefs, 'play'>> & {
+  play?: Partial<Omit<PlaySettings, 'countIn'>> & { countIn?: PlaySettings['countIn'] | 'auto' }
+}
+
+function mergePrefs(prefs: SavedPrefs | undefined): AppPrefs {
+  const countIn = prefs?.play?.countIn
+  return {
+    ...DEFAULT_PREFS,
+    ...prefs,
+    play: { ...DEFAULT_SETTINGS, ...prefs?.play, countIn: countIn === 'off' || countIn === '2' ? countIn : '1' },
+  }
 }
 
 export function setUser(fn: (u: UserData) => UserData) {
