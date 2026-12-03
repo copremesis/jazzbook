@@ -1,0 +1,330 @@
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+
+/**
+ * "Add Jazzbook to your Home Screen" guide for first visits on phones and tablets.
+ * Browsers draw their own toolbars outside the page, so the arrow sits at the edge of
+ * the page nearest the real Share / menu button for the detected browser and layout.
+ */
+
+const KEY = 'jazzbook.installHint'
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
+}
+
+// Chrome on Android fires this once it considers the site installable; keep it for our own button.
+let deferred: BeforeInstallPromptEvent | null = null
+const subs = new Set<() => void>()
+const emit = () => subs.forEach((f) => f())
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault()
+    deferred = e as BeforeInstallPromptEvent
+    emit()
+  })
+  window.addEventListener('appinstalled', () => {
+    deferred = null
+    try {
+      localStorage.setItem(KEY, 'installed')
+    } catch {
+      /* private mode */
+    }
+    emit()
+  })
+}
+function useDeferredPrompt() {
+  return useSyncExternalStore(
+    (f) => {
+      subs.add(f)
+      return () => subs.delete(f)
+    },
+    () => deferred,
+  )
+}
+
+export type Platform =
+  | { os: 'ios'; browser: 'safari'; tablet: boolean; safari26: boolean }
+  | { os: 'ios'; browser: 'chrome'; tablet: boolean }
+  | { os: 'ios'; browser: 'firefox' | 'edge' | 'other'; tablet: boolean }
+  | { os: 'ios'; browser: 'inapp'; tablet: boolean }
+  | { os: 'android'; browser: 'chrome' | 'samsung' | 'firefox' | 'other'; tablet: boolean }
+  | { os: 'desktop' }
+
+export function detectPlatform(ua = navigator.userAgent, touch = navigator.maxTouchPoints, w: Window = window): Platform {
+  // iPadOS asks for desktop sites, so an iPad reports itself as a Mac with a touch screen
+  const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && touch > 1)
+  const ios = ipad || /iPhone|iPod/.test(ua)
+  if (ios) {
+    const tablet = ipad
+    // Chrome and Edge on iOS inject __gCrWeb; on iPad they can send Safari's desktop user agent
+    const gcr = '__gCrWeb' in w
+    if (/EdgiOS/.test(ua)) return { os: 'ios', browser: 'edge', tablet }
+    if (/CriOS/.test(ua) || gcr) return { os: 'ios', browser: 'chrome', tablet }
+    if (/FxiOS/.test(ua) || '__firefox__' in w) return { os: 'ios', browser: 'firefox', tablet }
+    if (/FBAN|FBAV|FB_IAB|Instagram|Line\/|Twitter|GSA\/|Snapchat|TikTok|musical_ly|Bytedance|LinkedInApp|Pinterest|WhatsApp|DuckDuckGo|OPT\//.test(ua) || !/Safari\//.test(ua))
+      return { os: 'ios', browser: 'inapp', tablet }
+    const v = /Version\/(\d+)/.exec(ua)
+    return { os: 'ios', browser: 'safari', tablet, safari26: !!v && Number(v[1]) >= 26 }
+  }
+  if (/Android/.test(ua)) {
+    const tablet = !/Mobile/.test(ua)
+    if (/SamsungBrowser/.test(ua)) return { os: 'android', browser: 'samsung', tablet }
+    if (/Firefox/.test(ua)) return { os: 'android', browser: 'firefox', tablet }
+    if (/EdgA|OPR|YaBrowser|UCBrowser|MiuiBrowser|HuaweiBrowser|; wv\)/.test(ua)) return { os: 'android', browser: 'other', tablet }
+    if (/Chrome\//.test(ua)) return { os: 'android', browser: 'chrome', tablet }
+    return { os: 'android', browser: 'other', tablet }
+  }
+  return { os: 'desktop' }
+}
+
+export function isStandalone() {
+  return (
+    matchMedia('(display-mode: standalone)').matches ||
+    matchMedia('(display-mode: fullscreen)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  )
+}
+
+/** Whether there is a guide (or a native prompt) for this device at all. */
+export function canInstall() {
+  if (isStandalone()) return false
+  return detectPlatform().os !== 'desktop' || !!deferred
+}
+
+/** First visit on a phone or tablet that is not already running the installed app. */
+export function shouldAutoShow() {
+  try {
+    if (localStorage.getItem(KEY)) return false
+  } catch {
+    return false
+  }
+  return !isStandalone() && detectPlatform().os !== 'desktop'
+}
+
+function remember(v: string) {
+  try {
+    localStorage.setItem(KEY, v)
+  } catch {
+    /* private mode */
+  }
+}
+
+/** Where the browser's button is: which screen edge, and how far across (CSS length). */
+interface Spot {
+  edge: 'top' | 'bottom'
+  x: string
+}
+const right = (px: number) => `calc(100% - ${px}px)`
+interface Guide {
+  spot: Spot | null
+  steps: { icon: ReactNode; text: ReactNode }[]
+  note?: ReactNode
+}
+
+function guideFor(p: Platform, landscape: boolean): Guide {
+  if (p.os === 'ios') {
+    if (p.browser === 'safari') {
+      const add = { icon: <Icon.Add />, text: <>Scroll down and tap <b>Add to Home Screen</b></> }
+      if (p.tablet)
+        return {
+          // iPad toolbar, right side: Share, New Tab, Tabs
+          spot: { edge: 'top', x: right(112) },
+          steps: [{ icon: <Icon.Share />, text: <>Tap <b>Share</b> at the top right, next to the address bar</> }, add, { icon: <Icon.Check />, text: <>Tap <b>Add</b> at the top right</> }],
+          note: <>Compact tabs? Tap <b>•••</b> in the address bar, then <b>Share</b>.</>,
+        }
+      if (p.safari26)
+        return {
+          // Safari 26 defaults to the Compact layout: back, address, ••• along the bottom
+          spot: landscape ? { edge: 'top', x: right(36) } : { edge: 'bottom', x: right(36) },
+          steps: [
+            { icon: <Icon.More />, text: <>Tap <b>•••</b> {landscape ? 'at the top right' : 'at the bottom right'}, next to the address bar</> },
+            { icon: <Icon.Share />, text: <>Tap <b>Share</b></> },
+            { icon: <Icon.Add />, text: <>Scroll down and tap <b>Add to Home Screen</b></> },
+            { icon: <Icon.Check />, text: <>Keep <b>Open as Web App</b> on and tap <b>Add</b></> },
+          ],
+          note: <>No ••• button? Tap <Icon.Share inline /> Share in the toolbar instead.</>,
+        }
+      return {
+        // iOS 18 and older: Share is the middle of five toolbar buttons; in landscape it moves top right
+        spot: landscape ? { edge: 'top', x: right(112) } : { edge: 'bottom', x: '50%' },
+        steps: [
+          { icon: <Icon.Share />, text: <>Tap <b>Share</b> {landscape ? 'at the top right' : 'in the middle of the bottom toolbar'}</> },
+          add,
+          { icon: <Icon.Check />, text: <>Tap <b>Add</b> at the top right</> },
+        ],
+        note: !landscape ? <>Don't see the toolbar? Scroll up a little or tap the bottom edge.</> : undefined,
+      }
+    }
+    if (p.browser === 'chrome')
+      return {
+        // Share sits at the right end of the address bar (iPhone) or the toolbar (iPad)
+        spot: { edge: 'top', x: right(p.tablet ? 140 : 36) },
+        steps: [
+          { icon: <Icon.Share />, text: <>Tap <b>Share</b> on the right of the address bar</> },
+          { icon: <Icon.Add />, text: <>Scroll down and tap <b>Add to Home Screen</b></> },
+          { icon: <Icon.Check />, text: <>Tap <b>Add</b></> },
+        ],
+        note: p.tablet ? undefined : <>Address bar at the bottom? The Share button is in it, down there.</>,
+      }
+    if (p.browser === 'inapp')
+      return {
+        spot: null,
+        steps: [
+          { icon: <Icon.More />, text: <>Open this page in <b>Safari</b> (the app's ••• or compass button)</> },
+          { icon: <Icon.Share />, text: <>In Safari, tap <b>Share</b></> },
+          { icon: <Icon.Add />, text: <>Tap <b>Add to Home Screen</b></> },
+        ],
+      }
+    return {
+      spot: null,
+      steps: [
+        { icon: <Icon.More />, text: <>Open the browser menu and tap <b>Share</b></> },
+        { icon: <Icon.Add />, text: <>Tap <b>Add to Home Screen</b></> },
+      ],
+      note: <>Easiest in Safari or Chrome.</>,
+    }
+  }
+  if (p.os === 'android') {
+    if (p.browser === 'samsung')
+      return {
+        spot: { edge: 'bottom', x: right(30) },
+        steps: [
+          { icon: <Icon.Menu />, text: <>Tap the <b>☰ menu</b> at the bottom right</> },
+          { icon: <Icon.Add />, text: <>Tap <b>Add page to</b>, then <b>Home screen</b></> },
+        ],
+      }
+    return {
+      spot: p.browser === 'chrome' ? { edge: 'top', x: right(22) } : null,
+      steps: [
+        { icon: <Icon.Dots />, text: p.browser === 'chrome' ? <>Tap <b>⋮</b> at the top right</> : <>Open the browser menu <b>⋮</b></> },
+        { icon: <Icon.Add />, text: <>Tap <b>Add to home screen</b> or <b>Install app</b></> },
+        { icon: <Icon.Check />, text: <>Tap <b>Install</b></> },
+      ],
+    }
+  }
+  return { spot: null, steps: [] }
+}
+
+export function InstallHint({ onClose }: { onClose: () => void }) {
+  const [p] = useState(() => detectPlatform())
+  const [landscape, setLandscape] = useState(() => matchMedia('(orientation: landscape)').matches)
+  const bip = useDeferredPrompt()
+  useEffect(() => {
+    const mq = matchMedia('(orientation: landscape)')
+    const h = () => setLandscape(mq.matches)
+    mq.addEventListener('change', h)
+    return () => mq.removeEventListener('change', h)
+  }, [])
+  const close = (v = 'dismissed') => {
+    remember(v)
+    onClose()
+  }
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  })
+
+  // iPhone in landscape (pre-26 Safari) moves its toolbar to the top; tablets keep the toolbar at the top
+  const g = guideFor(p, landscape && p.os === 'ios' && !p.tablet)
+  const spot = bip ? null : g.spot
+  return (
+    <div className={`install-backdrop${spot ? ' edge-' + spot.edge : ''}`} onClick={() => close()}>
+      <div className="install-card" role="dialog" aria-label="Add Jazzbook to your Home Screen" onClick={(e) => e.stopPropagation()}>
+        <div className="install-head">
+          <img src="/icon-180.png" alt="" width={44} height={44} />
+          <div>
+            <h3>Add Jazzbook to your Home Screen</h3>
+            <p>Opens full screen like an app and plays offline.</p>
+          </div>
+        </div>
+        {bip ? (
+          <button
+            className="btn primary install-now"
+            onClick={async () => {
+              await bip.prompt()
+              const { outcome } = await bip.userChoice
+              deferred = null
+              emit()
+              close(outcome === 'accepted' ? 'installed' : 'dismissed')
+            }}
+          >
+            Install app
+          </button>
+        ) : (
+          <ol className="install-steps">
+            {g.steps.map((s, i) => (
+              <li key={i}>
+                <span className="n">{i + 1}</span>
+                <span className="ic">{s.icon}</span>
+                <span className="tx">{s.text}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        {!bip && g.note && <p className="install-note">{g.note}</p>}
+        <div className="install-actions">
+          <button className="btn" onClick={() => close()}>
+            Not now
+          </button>
+          {!bip && (
+            <button className="btn primary" onClick={() => close('done')}>
+              Got it
+            </button>
+          )}
+        </div>
+      </div>
+      {spot && (
+        <div className={`install-arrow ${spot.edge}`} style={{ ['--x' as string]: spot.x }} aria-hidden>
+          <svg viewBox="0 0 40 56">
+            <path d="M20 2v46M6 34l14 16 14-16" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const svg = (children: ReactNode, inline?: boolean) => (
+  <svg className={inline ? 'inline-ic' : undefined} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    {children}
+  </svg>
+)
+const Icon = {
+  // iOS share: box with an arrow out of the top
+  Share: ({ inline }: { inline?: boolean }) =>
+    svg(
+      <>
+        <path d="M12 3v12M8 7l4-4 4 4" />
+        <path d="M8.5 10H6v11h12V10h-2.5" />
+      </>,
+      inline,
+    ),
+  More: () =>
+    svg(
+      <>
+        <circle cx="12" cy="12" r="9.5" />
+        <circle cx="7.8" cy="12" r="0.9" fill="currentColor" />
+        <circle cx="12" cy="12" r="0.9" fill="currentColor" />
+        <circle cx="16.2" cy="12" r="0.9" fill="currentColor" />
+      </>,
+    ),
+  Add: () =>
+    svg(
+      <>
+        <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+        <path d="M12 8v8M8 12h8" />
+      </>,
+    ),
+  Check: () => svg(<path d="M5 12.5l4.5 4.5L19 7.5" />),
+  Dots: () =>
+    svg(
+      <>
+        <circle cx="12" cy="5.5" r="1.3" fill="currentColor" />
+        <circle cx="12" cy="12" r="1.3" fill="currentColor" />
+        <circle cx="12" cy="18.5" r="1.3" fill="currentColor" />
+      </>,
+    ),
+  Menu: () => svg(<path d="M4 7h16M4 12h16M4 17h16" />),
+}

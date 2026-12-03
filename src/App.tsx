@@ -4,6 +4,7 @@ import { resolveStyle } from './audio/engine'
 import { ChartView } from './components/ChartView'
 import { ChordDiagram } from './components/ChordDiagram'
 import { Editor } from './components/Editor'
+import { canInstall, InstallHint, shouldAutoShow } from './components/InstallHint'
 import { PlayerPanel, Transport, usePlayerState } from './components/PlayerPanel'
 import { filterSongs, SongList, sortSongs } from './components/SongList'
 import { buildMeasures, parseMusic, playOrder, resolvedChords } from './lib/chart'
@@ -107,6 +108,7 @@ export default function App() {
   const [sidebar, setSidebar] = useState(true)
   const [libraryHidden, setLibraryHidden] = useState(false)
   const [toast, setToast] = useState('')
+  const [installOpen, setInstallOpen] = useState(false)
   const wide = useMedia('(min-width: 900px)')
   const xl = useMedia('(min-width: 1280px)')
   const song = useSong(route.song)
@@ -254,6 +256,13 @@ export default function App() {
 
   // playback errors (e.g. sounds not downloaded yet while offline)
   useEffect(() => player.onError((msg) => setToast(msg)), [])
+
+  // first visit on a phone or tablet: show how to add Jazzbook to the Home Screen
+  useEffect(() => {
+    if (!ready || !shouldAutoShow()) return
+    const t = setTimeout(() => setInstallOpen(true), 1200)
+    return () => clearTimeout(t)
+  }, [ready])
 
   // keyboard shortcuts
   useEffect(() => {
@@ -720,7 +729,18 @@ export default function App() {
           }}
         />
       )}
-      {dialog === 'settings' && <SettingsDialog prefs={prefs} onClose={() => setDialog(null)} onToast={setToast} />}
+      {dialog === 'settings' && (
+        <SettingsDialog
+          prefs={prefs}
+          onClose={() => setDialog(null)}
+          onToast={setToast}
+          onInstall={() => {
+            setDialog(null)
+            setInstallOpen(true)
+          }}
+        />
+      )}
+      {installOpen && <InstallHint onClose={() => setInstallOpen(false)} />}
       {menu && (
         <div className="menu" style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.min(menu.y, window.innerHeight - menu.items.length * 36 - 12) }} onClick={(e) => e.stopPropagation()}>
           {menu.items.map((it) => (
@@ -807,9 +827,14 @@ function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported
   )
 }
 
-function SettingsDialog({ prefs, onClose, onToast }: { prefs: AppPrefs; onClose: () => void; onToast: (s: string) => void }) {
+function SettingsDialog({ prefs, onClose, onToast, onInstall }: { prefs: AppPrefs; onClose: () => void; onToast: (s: string) => void; onInstall: () => void }) {
   return (
     <Sheet title="Settings" onClose={onClose}>
+      {canInstall() && (
+        <button className="btn primary wide install-open" onClick={onInstall}>
+          Add Jazzbook to your Home Screen
+        </button>
+      )}
       <div className="field">
         <select value={prefs.theme} onChange={(e) => setPrefs((p) => ({ ...p, theme: e.target.value as AppPrefs['theme'] }))}>
           <option value="dark">Dark</option>
