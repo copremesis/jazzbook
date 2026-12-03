@@ -259,7 +259,7 @@ export default function App() {
 
   // first visit on a phone or tablet: show how to add Jazzbook to the Home Screen,
   // after any import toast, and only once nothing else (a dialog, the editor) is open
-  const busy = !!dialog || route.edit || installOpen
+  const busy = !!dialog || !!menu || route.edit || installOpen
   useEffect(() => {
     if (!ready || busy || !shouldAutoShow()) return
     const t = setTimeout(() => shouldAutoShow() && setInstallOpen(true), 3000)
@@ -833,7 +833,7 @@ function SettingsDialog({ prefs, onClose, onToast, onInstall }: { prefs: AppPref
   return (
     <Sheet title="Settings" onClose={onClose}>
       {canInstall() && (
-        <button className="btn primary wide" onClick={onInstall}>
+        <button className="btn primary wide" style={{ marginTop: 0 }} onClick={onInstall}>
           {installLabel()}
         </button>
       )}

@@ -7,9 +7,10 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
  */
 
 const KEY = 'jazzbook.installHint'
-// "Not now" asks again on a visit after this long; "Got it" and installing are final
+// Showing the guide snoozes it for this long (so it never repeats in a visit, and comes back
+// if the user closed it without acting); "Got it" and installing are final.
 const SNOOZE_MS = 3 * 24 * 3600 * 1000
-let shownThisVisit = false
+let open = false
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>
@@ -22,8 +23,8 @@ const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e) => {
-    // hide Chrome's own install banner only while our guide is still to come
-    if (shouldAutoShow()) e.preventDefault()
+    // hide Chrome's own install banner while our guide is up or still to come
+    if (open || shouldAutoShow()) e.preventDefault()
     deferred = e as BeforeInstallPromptEvent
     emit()
   })
@@ -81,7 +82,8 @@ function detectPlatform(ua = navigator.userAgent, touch = navigator.maxTouchPoin
     if (IN_APP.test(ua) || /; wv\)/.test(ua)) return { os: 'android', browser: 'inapp', tablet }
     if (/SamsungBrowser/.test(ua)) return { os: 'android', browser: 'samsung', tablet }
     if (/Firefox/.test(ua)) return { os: 'android', browser: 'firefox', tablet }
-    if (/EdgA|OPR|YaBrowser|UCBrowser|MiuiBrowser|HuaweiBrowser/.test(ua)) return { os: 'android', browser: 'other', tablet }
+    // Brave sends Chrome's user agent but keeps its menu in a bottom bar
+    if (/EdgA|OPR|YaBrowser|UCBrowser|MiuiBrowser|HuaweiBrowser/.test(ua) || 'brave' in navigator) return { os: 'android', browser: 'other', tablet }
     if (/Chrome\//.test(ua)) return { os: 'android', browser: 'chrome', tablet }
     return { os: 'android', browser: 'other', tablet }
   }
@@ -108,7 +110,6 @@ export function canInstall() {
 
 /** First visit on a phone or tablet that is not already running the installed app. */
 export function shouldAutoShow() {
-  if (shownThisVisit) return false
   try {
     const v = localStorage.getItem(KEY)
     const later = /^later:(\d+)$/.exec(v ?? '')
@@ -233,6 +234,7 @@ function guideFor(p: Platform, landscape: boolean): Guide {
         { icon: <Icon.Add />, text: <>Tap <b>Add to home screen</b> or <b>Install app</b></> },
         { icon: <Icon.Check />, text: <>Tap <b>Install</b></> },
       ],
+      note: p.browser === 'chrome' && !p.tablet ? <>Address bar at the bottom? The <b>⋮</b> button is down there.</> : undefined,
     }
   }
   return { spot: null, steps: [{ icon: <Icon.Add />, text: <>Click the <b>install</b> icon at the right of the address bar</> }] }
@@ -249,7 +251,7 @@ export function InstallHint({ onClose }: { onClose: () => void }) {
     return () => mq.removeEventListener('change', h)
   }, [])
   const card = useRef<HTMLDivElement>(null)
-  // no value: closed without an answer (tap outside, Escape), so it may ask again on a later visit
+  // no value: Not now, tap outside, Escape; the snooze saved on open stands
   const close = (v?: string) => {
     if (v) remember(v)
     onClose()
@@ -257,7 +259,12 @@ export function InstallHint({ onClose }: { onClose: () => void }) {
   const closeRef = useRef(close)
   closeRef.current = close
   useEffect(() => {
-    shownThisVisit = true
+    open = true
+    try {
+      if (!/^(done|installed)$/.test(localStorage.getItem(KEY) ?? '')) remember(`later:${Date.now()}`)
+    } catch {
+      /* private mode */
+    }
     // move focus (and screen readers) into the guide; desktop focuses its main button instead
     if (detectPlatform().os !== 'desktop') card.current?.focus({ preventScroll: true })
     const k = (e: KeyboardEvent) => {
@@ -272,13 +279,17 @@ export function InstallHint({ onClose }: { onClose: () => void }) {
       els[next].focus()
     }
     window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
+    return () => {
+      open = false
+      window.removeEventListener('keydown', k)
+    }
   }, [])
 
   // iPhone in landscape (pre-26 Safari) moves its toolbar to the top; tablets keep the toolbar at the top
   const g = guideFor(p, landscape && p.os === 'ios' && !p.tablet)
   const title = p.os === 'desktop' ? 'Install Jazzbook' : 'Add Jazzbook to your Home Screen'
-  const spot = bip ? null : g.spot
+  // an iPad in Slide Over or a narrow Split View gets the iPhone-style bottom bar
+  const spot = p.os === 'ios' && p.tablet && innerWidth < 600 ? null : g.spot
   return (
     <div className={`install-backdrop${spot ? ' edge-' + spot.edge : ''}`} onClick={() => close()}>
       <div className="install-card" ref={card} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
@@ -289,41 +300,41 @@ export function InstallHint({ onClose }: { onClose: () => void }) {
             <p>Opens full screen like an app and plays offline.</p>
           </div>
         </div>
-        {bip ? (
-          <button
-            className="btn primary install-now"
-            autoFocus={p.os === 'desktop'}
-            onClick={async () => {
-              deferred = null
-              try {
-                await bip.prompt()
-                const { outcome } = await bip.userChoice
-                close(outcome === 'accepted' ? 'installed' : `later:${Date.now()}`)
-              } catch {
-                // the prompt can only be used once; fall back to the manual steps
-              }
-              emit()
-            }}
-          >
-            Install app
-          </button>
-        ) : (
-          <ol className="install-steps">
-            {g.steps.map((s, i) => (
-              <li key={i}>
-                <span className="n">{i + 1}</span>
-                <span className="ic">{s.icon}</span>
-                <span className="tx">{s.text}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-        {!bip && g.note && <p className="install-note">{g.note}</p>}
+        <ol className="install-steps">
+          {g.steps.map((s, i) => (
+            <li key={i}>
+              <span className="n">{i + 1}</span>
+              <span className="ic">{s.icon}</span>
+              <span className="tx">{s.text}</span>
+            </li>
+          ))}
+        </ol>
+        {g.note && <p className="install-note">{g.note}</p>}
         <div className="install-actions">
-          <button className="btn" onClick={() => close(`later:${Date.now()}`)}>
+          <button className="btn" onClick={() => close()}>
             Not now
           </button>
-          {!bip && (
+          {bip ? (
+            // Chrome can install directly; the steps above stay as the fallback
+            <button
+              className="btn primary"
+              autoFocus={p.os === 'desktop'}
+              onClick={async () => {
+                try {
+                  await bip.prompt()
+                  const { outcome } = await bip.userChoice
+                  close(outcome === 'accepted' ? 'installed' : undefined)
+                } catch {
+                  // the prompt can only be used once; the steps still work
+                } finally {
+                  deferred = null
+                  emit()
+                }
+              }}
+            >
+              Install app
+            </button>
+          ) : (
             <button className="btn primary" autoFocus={p.os === 'desktop'} onClick={() => close('done')}>
               Got it
             </button>
