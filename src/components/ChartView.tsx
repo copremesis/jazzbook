@@ -1,7 +1,8 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CELLS_PER_ROW, parseMusic, type Cell } from '../lib/chart'
-import { chordParts, transposeChord, transposeKey, useSharps, type Chord } from '../lib/chords'
+import { chordParts, displayChord, transposeKey, type Chord, type Spelling } from '../lib/chords'
 import type { Song } from '../lib/ireal'
+import { memorizeStages } from '../lib/memorize'
 import { chordToText } from '../lib/textchart'
 
 interface Props {
@@ -9,6 +10,10 @@ interface Props {
   transpose: number
   notation: 'symbols' | 'text'
   showAlt: boolean
+  spelling?: Spelling
+  /** Zero-based chorus or loop pass. Null leaves the chart visible. */
+  memorizeChorus?: number | null
+  memorizeRange?: [number, number] | null
   activeCell: number | null
   activeMeasure: [number, number] | null // cell range
   onCellTap?: (cell: number) => void
@@ -167,10 +172,15 @@ const BAR_ROOM: Record<string, number> = { '}': 0.34, Z: 0.24, ']': 0.2 }
 
 const SECTION_LABEL: Record<string, string> = { i: 'In', v: 'V' }
 
-export function ChartView({ song, transpose, notation, showAlt, activeCell, activeMeasure, onCellTap, selection, onSelect, onClearSelection, styleLabel, compact }: Props) {
+export function ChartView({ song, transpose, notation, showAlt, spelling = 'auto', memorizeChorus = null, memorizeRange, activeCell, activeMeasure, onCellTap, selection, onSelect, onClearSelection, styleLabel, compact }: Props) {
   const cells = useMemo(() => parseMusic(song.music), [song.music])
   const key = transposeKey(song.key || 'C', transpose)
-  const sharps = useSharps(key)
+  const hiding = memorizeChorus !== null && memorizeChorus > 0
+  const stages = useMemo(() => hiding ? memorizeStages(cells, showAlt, memorizeRange) : null, [hiding, cells, showAlt, memorizeRange])
+  const [peek, setPeek] = useState<{ song: Song; chorus: number | null; cells: ReadonlySet<number> }>(() => ({ song, chorus: memorizeChorus, cells: new Set() }))
+  if (peek.song !== song || peek.chorus !== memorizeChorus) setPeek({ song, chorus: memorizeChorus, cells: new Set() })
+  const isHidden = (i: number) => memorizeChorus !== null && memorizeChorus >= (stages?.get(i) ?? Infinity) && !peek.cells.has(i)
+  const reveal = (i: number) => setPeek((p) => ({ ...p, cells: new Set([...p.cells, i]) }))
   const rows = useMemo(() => {
     const out: Cell[][] = []
     for (let i = 0; i < cells.length; i += CELLS_PER_ROW) out.push(cells.slice(i, i + CELLS_PER_ROW))
@@ -222,7 +232,7 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
     return n
   }
 
-  const tr = (c: Chord) => transposeChord(c, transpose, sharps)
+  const tr = (c: Chord) => displayChord(c, transpose, key, spelling)
 
   // squeeze chords that are wider than the room before the next chord or bar line;
   // sizes are all in cell units, so the ratio holds at any zoom and only changes with the content
@@ -256,7 +266,7 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
     return () => {
       live = false
     }
-  }, [cells, transpose, notation, showAlt])
+  }, [cells, transpose, key, notation, showAlt, spelling])
 
   // selecting measures: drag with a mouse, or touch and hold then drag on a phone or tablet
   const drag = useRef<{ start: number; last: number; x: number; y: number; selecting: boolean; timer: number; noTap: boolean } | null>(null)
@@ -269,8 +279,8 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
     document.addEventListener('scroll', h, { capture: true, passive: true })
     return () => document.removeEventListener('scroll', h, { capture: true })
   }, [])
-  const cb = useRef({ onSelect, onCellTap, onClearSelection, selection })
-  cb.current = { onSelect, onCellTap, onClearSelection, selection }
+  const cb = useRef({ onSelect, onCellTap, onClearSelection, selection, isHidden, reveal })
+  cb.current = { onSelect, onCellTap, onClearSelection, selection, isHidden, reveal }
   const cellAt = (x: number, y: number) => {
     const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('.cell[data-i]')
     return el && grid.current?.contains(el) ? Number(el.dataset.i) : null
@@ -331,7 +341,8 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
       clearTimeout(d.timer)
       if (d.selecting) cb.current.onSelect?.(d.start, d.last, true)
       else if (ev.type === 'pointerup' && !d.noTap) {
-        if (cb.current.selection) cb.current.onClearSelection?.()
+        if (cb.current.isHidden(d.start)) cb.current.reveal(d.start)
+        else if (cb.current.selection) cb.current.onClearSelection?.()
         else cb.current.onCellTap?.(d.start)
       }
       finish()
@@ -367,6 +378,7 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
                 const inMeasure = activeMeasure && i >= activeMeasure[0] && i < activeMeasure[1]
                 const sel = selection && i >= selection[0] && i < selection[1]
                 const small = c.small
+                const hidden = isHidden(i)
                 let chordEl = null
                 if (c.chord) {
                   const t = tr(c.chord)
@@ -380,7 +392,7 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
                     data-altspan={showAlt && c.alt ? altSpanOf(i) : undefined}
                     data-bar={c.chord || c.sym === 'n' ? BAR_ROOM[cells[i + spanOf(i) - 1]?.right ?? ''] : undefined}
                     data-i={i}
-                    className={`cell${k === 0 ? ' first' : ''}${active ? ' active' : ''}${inMeasure ? ' in-measure' : ''}${sel ? ' sel' : ''}${small ? ' small' : ''}`}
+                    className={`cell${k === 0 ? ' first' : ''}${active ? ' active' : ''}${inMeasure ? ' in-measure' : ''}${sel ? ' sel' : ''}${small ? ' small' : ''}${hidden ? ' chord-hidden' : ''}`}
                   >
                     {c.left && <Bar kind={c.left} side="left" />}
                     {c.right && <Bar kind={c.right} side="right" />}
@@ -417,6 +429,16 @@ export function ChartView({ song, transpose, notation, showAlt, activeCell, acti
                       </span>
                     )}
                     {chordEl}
+                    {hidden && (
+                      <button
+                        type="button"
+                        className="chord-peek"
+                        aria-label="Reveal chord"
+                        onClick={(e) => { if (e.detail === 0) reveal(i) }}
+                      >
+                        <span aria-hidden>?</span>
+                      </button>
+                    )}
                     {c.sym === 'x' && (
                       <span className="sym repeat">
                         <RepeatSign />

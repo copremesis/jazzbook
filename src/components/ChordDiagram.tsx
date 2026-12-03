@@ -113,38 +113,34 @@ function Fretboard({ chord, tuning }: { chord: Chord; tuning: number[] }) {
   )
 }
 
-function Keyboard({ chord }: { chord: Chord }) {
-  const notes = useMemo(() => {
-    const v = voiceChord(chord, null, true)
-    const bass = pitchClass(chord.bass ?? (chord.root === 'W' ? 'C' : chord.root))
-    return { v, bass }
-  }, [chord])
-  const lo = 48
-  const hi = 76
-  const white: number[] = []
-  for (let n = lo; n <= hi; n++) if (![1, 3, 6, 8, 10].includes(n % 12)) white.push(n)
+export function Keyboard({ chords, bass = null, lo = 48, hi = 76 }: { chords: number[]; bass?: number | null; lo?: number; hi?: number }) {
+  const white: { midi: number; x: number }[] = []
+  const black: { midi: number; x: number }[] = []
   const ww = 12
-  const xOf = (n: number) => white.indexOf(n) * ww
-  const on = new Set(notes.v)
+  for (let midi = lo; midi <= hi; midi++) {
+    const x = white.length * ww
+    if ([1, 3, 6, 8, 10].includes(midi % 12)) black.push({ midi, x: x - ww * 0.38 })
+    else white.push({ midi, x })
+  }
+  const on = (midi: number) => (chords.includes(midi) ? ' on' : '') + (bass === midi ? ' bass-on' : '')
   return (
-    <svg className="keyboard" viewBox={`0 0 ${white.length * ww} 60`}>
-      {white.map((n) => (
-        <rect key={n} x={xOf(n)} y={0} width={ww - 1} height={58} className={on.has(n) ? 'key white on' : 'key white'} />
+    <svg className="keyboard" viewBox={`0 0 ${white.length * ww} 60`} aria-hidden="true">
+      {white.map(({ midi, x }) => (
+        <rect key={midi} x={x} y={0} width={ww - 1} height={58} className={`key white${on(midi)}`} />
       ))}
-      {Array.from({ length: hi - lo + 1 }, (_, k) => lo + k)
-        .filter((n) => [1, 3, 6, 8, 10].includes(n % 12))
-        .map((n) => (
-          <rect key={n} x={xOf(n - 1) + ww * 0.62} y={0} width={ww * 0.72} height={36} className={on.has(n) ? 'key black on' : 'key black'} />
-        ))}
+      {black.map(({ midi, x }) => (
+        <rect key={midi} x={x} y={0} width={ww * 0.72} height={36} className={`key black${on(midi)}`} />
+      ))}
     </svg>
   )
 }
 
 export function ChordDiagram({ chord, kind, onPlay }: { chord: Chord; kind: 'piano' | 'guitar' | 'ukulele'; onPlay?: () => void }) {
+  const notes = useMemo(() => kind === 'piano' ? voiceChord(chord, null, true) : [], [kind, chord])
   return (
     <button className="diagram" onClick={onPlay} title="Play chord">
       <div className="diagram-name">{chordLabel(chord)}</div>
-      {kind === 'piano' ? <Keyboard chord={chord} /> : <Fretboard chord={chord} tuning={kind === 'guitar' ? GUITAR : UKE} />}
+      {kind === 'piano' ? <Keyboard chords={notes} /> : <Fretboard chord={chord} tuning={kind === 'guitar' ? GUITAR : UKE} />}
     </button>
   )
 }

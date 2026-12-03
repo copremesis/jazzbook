@@ -27,7 +27,7 @@ export interface PlaySettings {
   rich: boolean
   practiceTempo: number // bpm added each chorus
   practiceTranspose: number // semitones added each chorus (0 = off)
-  countIn: 'auto' | 'off' | '1' | '2'
+  countIn: 'off' | '1' | '2'
   countInVolume: number
   click1: ClickSound
   click2: ClickSound
@@ -55,7 +55,7 @@ export const DEFAULT_SETTINGS: PlaySettings = {
   rich: false,
   practiceTempo: 0,
   practiceTranspose: 0,
-  countIn: 'auto',
+  countIn: '1',
   countInVolume: 0.8,
   click1: 'cowbell',
   click2: 'rim',
@@ -204,7 +204,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
   // count-in
   const firstM = measures[slots[0]?.measure ?? 0]
   const beatsPerBar = firstM ? Math.max(2, Math.round(firstM.beats)) : 4
-  const ciBars = s.countIn === 'off' ? 0 : s.countIn === '2' ? 2 : s.countIn === '1' ? 1 : baseTempo >= 180 ? 2 : 1
+  const ciBars = s.countIn === 'off' ? 0 : Number(s.countIn)
   const startTempo = practiceTempoAt(baseTempo, s.practiceTempo, slots[0]?.chorus ?? 0)
   const spbStart = 60 / startTempo
   for (let b = 0; b < ciBars * beatsPerBar; b++) {
@@ -619,6 +619,7 @@ export class Player {
   settings: PlaySettings = DEFAULT_SETTINGS
   private token = 0
   private onHide: (() => void) | null = null
+  private scheduledNotes: Extract<Ev, { kind: 'note' }>[] = []
 
   ensureCtx(): AudioContext {
     if (!this.ctx) {
@@ -698,9 +699,12 @@ export class Player {
     const horizon = now + (document.hidden ? HIDDEN_AHEAD : 0.2)
     for (let n = 0; n < 4 && this.perf.nextPass !== undefined && horizon > this.perf.end - 5; n++) this.extendLoop()
     const ev = this.perf.events
+    this.scheduledNotes = this.scheduledNotes.filter((e) => e.time + e.dur > now)
     while (this.idx < ev.length && ev[this.idx].time < horizon) {
-      if (ev[this.idx].time >= now - 0.05) scheduleEvent(this.ctx, this.graph, ev[this.idx], this.startTime)
-      this.idx++
+      const event = ev[this.idx++]
+      if (event.time < now - 0.05) continue
+      scheduleEvent(this.ctx, this.graph, event, this.startTime)
+      if (event.kind === 'note' && (event.track === 'chords' || event.track === 'bass')) this.scheduledNotes.push(event)
     }
     if (now > this.perf.duration) this.stop()
   }
@@ -730,6 +734,30 @@ export class Player {
       changed = true
     }
     if (changed) this.emit()
+  }
+
+  /** Active note events on the audio clock, excluding the release tails. */
+  sounding(): { chords: number[]; bass: number | null } | null {
+    if (!this.playing || !this.ctx || !this.perf) return null
+    const now = this.ctx.currentTime - this.startTime
+    const chords = new Set<number>()
+    let bass: number | null = null
+    for (const e of this.scheduledNotes) {
+      if (e.time > now) break
+      if (e.time + e.dur <= now || !this.settings.volumes[e.track] || !this.settings.master) continue
+      if (e.track === 'chords') chords.add(e.midi)
+      else bass = e.midi
+    }
+    return { chords: [...chords].sort((a, b) => a - b), bass }
+  }
+
+  upcomingSection(): string | null {
+    if (!this.ctx || !this.perf || !this.last) return null
+    const next = this.perf.visuals[this.vIdx]
+    if (!next || next.beat !== 0 || next.measure < 0) return null
+    const inSeconds = next.time - (this.ctx.currentTime - this.startTime)
+    if (inSeconds <= 0 || inSeconds > 60 / this.last.tempo + 0.02) return null
+    return this.perf.measures[next.measure]?.section ?? null
   }
 
   /** live mixer changes (no rebuild needed) */
@@ -772,6 +800,7 @@ export class Player {
     }
     this.graph = null
     this.perf = null
+    this.scheduledNotes = []
     this.playing = false
     this.loading = false
     this.last = null

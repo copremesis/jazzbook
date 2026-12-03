@@ -6,9 +6,10 @@ import { ChordDiagram } from './components/ChordDiagram'
 import { Editor } from './components/Editor'
 import { canInstall, InstallHint, installLabel, shouldAutoShow } from './components/InstallHint'
 import { PlayerPanel, Transport, usePlayerState } from './components/PlayerPanel'
+import { LiveVoicing, SectionCue } from './components/PracticeDisplay'
 import { filterSongs, SongList, sortSongs } from './components/SongList'
 import { buildMeasures, parseMusic, resolvedChords } from './lib/chart'
-import { transposeChord, transposeKey, useSharps, voiceChord, type Chord } from './lib/chords'
+import { chordLabel, displayChord, prettyNote, transposeKey, voiceChord, type Chord } from './lib/chords'
 import { encodeLink, newId, parseLink, type Song } from './lib/ireal'
 import {
   addToPlaylist,
@@ -94,6 +95,9 @@ interface Menu {
   y: number
   items: { label: string; action: () => void; danger?: boolean }[]
 }
+
+const DIAGRAM_MODES = ['off', 'piano', 'guitar', 'ukulele', 'live'] as const
+const DIAGRAM_LABELS = { off: 'Off', piano: 'Piano', guitar: 'Guitar', ukulele: 'Ukulele', live: 'Live voicing' }
 
 export default function App() {
   const ready = useStore((s) => s.ready)
@@ -273,6 +277,7 @@ export default function App() {
       const t = e.target as HTMLElement
       if (route.edit || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || document.querySelector('.install-card')) return
       if (e.key === ' ') {
+        if (t.closest('button, a')) return
         e.preventDefault()
         if (ps.playing) stop()
         else play()
@@ -299,11 +304,12 @@ export default function App() {
   const order = useMemo(() => formOrder(measures, settings.repeats), [measures, settings.repeats])
   const visual = ps.playing ? ps.v : null
   const shownTranspose = visual ? visual.transpose : settings.transpose
+  const diagramKind = prefs.diagrams === 'off' || prefs.diagrams === 'live' ? null : prefs.diagrams
   const activeMeasure: [number, number] | null = visual && visual.measure >= 0 ? [measures[visual.measure]?.cellStart ?? 0, measures[visual.measure]?.cellEnd ?? 0] : null
 
   // current chord for diagrams
   const currentChord: Chord | null = useMemo(() => {
-    if (!song || prefs.diagrams === 'off') return null
+    if (!song || !diagramKind) return null
     const cells = parseMusic(song.music)
     const key = transposeKey(song.key || 'C', shownTranspose)
     let c: Chord | undefined
@@ -319,20 +325,20 @@ export default function App() {
       }
     } else if (!visual) c = cells.find((x) => x.chord)?.chord
     else return null
-    return c ? transposeChord(c, shownTranspose, useSharps(key)) : null
-  }, [song, visual, shownTranspose, prefs.diagrams, measures, order, settings.barLength])
+    return c ? displayChord(c, shownTranspose, key, prefs.spelling) : null
+  }, [song, visual, shownTranspose, diagramKind, measures, order, settings.barLength, prefs.spelling])
 
   const uniqueChords = useMemo(() => {
-    if (!song || prefs.diagrams === 'off' || ps.playing) return []
+    if (!song || !diagramKind || ps.playing) return []
     const key = transposeKey(song.key || 'C', shownTranspose)
     const seen = new Map<string, Chord>()
     for (const c of parseMusic(song.music)) if (c.chord && c.chord.root !== 'W') {
-      const t = transposeChord(c.chord, shownTranspose, useSharps(key))
+      const t = displayChord(c.chord, shownTranspose, key, prefs.spelling)
       const k = t.root + t.quality + (t.bass ?? '')
       if (!seen.has(k)) seen.set(k, t)
     }
     return [...seen.values()]
-  }, [song, shownTranspose, prefs.diagrams, ps.playing])
+  }, [song, shownTranspose, diagramKind, ps.playing, prefs.spelling])
 
   const onCellTap = useCallback(
     (cell: number) => {
@@ -373,10 +379,26 @@ export default function App() {
   }, [song, ps.playing, visual, order, settings])
   const selection = useMemo<[number, number] | null>(() => (loop && measures[loop[1]] ? [measures[loop[0]].cellStart, measures[loop[1]].cellEnd] : null), [loop, measures])
 
+  const reportChord = (s: Song) => {
+    const active = player.playing && player.song?.id === s.id ? player.last?.measure ?? -1 : -1
+    const index = active >= 0 ? active : s.id === song?.id ? loop?.[0] ?? -1 : -1
+    const bar = s.id === song?.id ? measures[index] : undefined
+    const details = [`Song: ${s.title}`, `Composer: ${s.composer || 'Unknown'}`, `Key: ${prettyNote((s.key || 'C').replace(/-$/, 'm'))}`]
+    if (bar) {
+      const written = resolvedChords(measures, index).map((c) => c.chord ? chordLabel(c.chord) : c.hold ? '/' : 'N.C.')
+      details.push(`Bar ${index + 1}: ${written.join(' · ') || '(no chord written)'}`)
+    }
+    const url = new URL(`${REPO_URL}/issues/new`)
+    url.searchParams.set('title', `Wrong chords: ${s.title}`)
+    url.searchParams.set('body', [...details, '', 'What is wrong, and what should the chords be?', ''].join('\n'))
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
+
   const songMenu = (s: Song, x: number, y: number) => {
     const items: Menu['items'] = [
       { label: 'Open', action: () => go({ song: s.id, edit: false }) },
-      { label: 'Edit', action: () => go({ song: s.id, edit: true }) },
+      { label: 'Edit chart', action: () => go({ song: s.id, edit: true }) },
+      { label: 'Report a wrong chord', action: () => reportChord(s) },
       { label: user.favorites[s.id] ? 'Remove from Favorites' : 'Add to Favorites', action: () => toggleFavorite(s.id) },
       {
         label: 'Duplicate',
@@ -595,6 +617,7 @@ export default function App() {
           <Editor
             song={editSong}
             notation={prefs.notation}
+            spelling={prefs.spelling}
             onCancel={() => {
               if (history.state?.app && history.state?.edit) history.back()
               else go({ edit: false, song: route.song === 'new' ? null : route.song }, true)
@@ -632,16 +655,26 @@ export default function App() {
               <button className={`btn-icon${user.favorites[song.id] ? ' on' : ''}`} title="Favorite" aria-label="Favorite" onClick={() => toggleFavorite(song.id)}>
                 <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill={user.favorites[song.id] ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7" /></svg>
               </button>
-              <button className="btn-icon" title="Chord diagrams" aria-label="Chord diagrams" onClick={() => setPrefs((p) => ({ ...p, diagrams: p.diagrams === 'off' ? 'piano' : p.diagrams === 'piano' ? 'guitar' : p.diagrams === 'guitar' ? 'ukulele' : 'off' }))}>
-                <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M5 8h14M9.6 3v18M14.4 3v18" stroke="currentColor" strokeWidth="1.2" /><circle cx="9.6" cy="11" r="1.6" /><circle cx="14.4" cy="14" r="1.6" /></svg>
+              <button
+                className={`btn-icon${prefs.memorize ? ' on' : ''}`}
+                title="Memorize mode"
+                aria-label="Memorize mode"
+                aria-pressed={prefs.memorize}
+                onClick={() => setPrefs((p) => ({ ...p, memorize: !p.memorize }))}
+              >
+                <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                  <path fill="none" d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
+                  <circle fill="none" cx="12" cy="12" r="2.5" />
+                  {prefs.memorize && <path d="M4 20 20 4" />}
+                </svg>
               </button>
-              <button className="btn-icon" title="Edit" aria-label="Edit" onClick={() => go({ edit: true })}>
-                <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
+              <button className={`btn-icon${prefs.diagrams !== 'off' ? ' on' : ''}`} title={`Chord diagrams: ${DIAGRAM_LABELS[prefs.diagrams]}`} aria-label={`Chord diagrams: ${DIAGRAM_LABELS[prefs.diagrams]}`} onClick={() => setPrefs((p) => ({ ...p, diagrams: DIAGRAM_MODES[(DIAGRAM_MODES.indexOf(p.diagrams) + 1) % DIAGRAM_MODES.length] }))}>
+                <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M5 8h14M9.6 3v18M14.4 3v18" stroke="currentColor" strokeWidth="1.2" /><circle cx="9.6" cy="11" r="1.6" /><circle cx="14.4" cy="14" r="1.6" /></svg>
               </button>
               <button
                 className="btn-icon"
-                title="Share"
-                aria-label="Share"
+                title="Song menu"
+                aria-label="Song menu"
                 onClick={(e) => {
                   e.stopPropagation()
                   setMenu({
@@ -657,12 +690,15 @@ export default function App() {
                         },
                       },
                       { label: 'Print / PDF', action: () => window.print() },
+                      { label: 'Edit chart', action: () => go({ edit: true }) },
+                      { label: 'Report a wrong chord', action: () => reportChord(song) },
+                      { label: 'Settings', action: () => setDialog('settings') },
                       { label: 'More…', action: () => songMenu(song, e.clientX, e.clientY) },
                     ],
                   })
                 }}
               >
-                <svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>
+                <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
               </button>
             </div>
             {wide && (
@@ -671,12 +707,17 @@ export default function App() {
               </button>
             )}
           </div>
+          {prefs.diagrams === 'live' && <LiveVoicing playing={ps.playing} musicKey={transposeKey(song.key || 'C', shownTranspose)} spelling={prefs.spelling} />}
+          {prefs.memorize && ps.playing && <SectionCue />}
           <div className="chart-scroll">
             <ChartView
               song={song}
               transpose={shownTranspose}
               notation={prefs.notation}
               showAlt={prefs.showAlt}
+              spelling={prefs.spelling}
+              memorizeChorus={prefs.memorize && visual && visual.measure >= 0 ? visual.chorus : null}
+              memorizeRange={visual?.loop ? selection : null}
               activeCell={visual?.cell ?? null}
               activeMeasure={activeMeasure}
               onCellTap={onCellTap}
@@ -685,10 +726,10 @@ export default function App() {
               onClearSelection={onClearSelection}
               styleLabel={styleLabel}
             />
-            {prefs.diagrams !== 'off' && (
+            {diagramKind && (
               <div className="diagrams">
                 {(ps.playing ? (currentChord ? [currentChord] : []) : uniqueChords).map((c, i) => (
-                  <ChordDiagram key={i + c.root + c.quality + (c.bass ?? '')} chord={c} kind={prefs.diagrams as 'piano' | 'guitar' | 'ukulele'} onPlay={() => void player.preview(voiceChord(c, null, true), 'piano')} />
+                  <ChordDiagram key={i + c.root + c.quality + (c.bass ?? '')} chord={c} kind={diagramKind} onPlay={() => void player.preview(voiceChord(c, null, true), 'piano')} />
                 ))}
               </div>
             )}
@@ -853,6 +894,18 @@ function SettingsDialog({ prefs, onClose, onToast, onInstall }: { prefs: AppPref
         </select>
         <small>Chord symbols</small>
       </div>
+      <label className="field">
+        <select value={prefs.spelling} onChange={(e) => setPrefs((p) => ({ ...p, spelling: e.target.value as AppPrefs['spelling'] }))}>
+          <option value="auto">Automatic</option>
+          <option value="flats">Flats (♭)</option>
+          <option value="sharps">Sharps (♯)</option>
+        </select>
+        <small>Note spelling</small>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={prefs.memorize} onChange={(e) => setPrefs((p) => ({ ...p, memorize: e.target.checked }))} />
+        Memorize mode
+      </label>
       <label className="check">
         <input type="checkbox" checked={prefs.showAlt} onChange={(e) => setPrefs((p) => ({ ...p, showAlt: e.target.checked }))} />
         Show alternate chords
@@ -861,15 +914,12 @@ function SettingsDialog({ prefs, onClose, onToast, onInstall }: { prefs: AppPref
         <span>Chart text size</span>
         <input type="range" min={0.6} max={1.6} step={0.05} value={prefs.fontScale} onChange={(e) => setPrefs((p) => ({ ...p, fontScale: Number(e.target.value) }))} />
       </div>
-      <div className="field">
+      <label className="field">
         <select value={prefs.diagrams} onChange={(e) => setPrefs((p) => ({ ...p, diagrams: e.target.value as AppPrefs['diagrams'] }))}>
-          <option value="off">Off</option>
-          <option value="piano">Piano</option>
-          <option value="guitar">Guitar</option>
-          <option value="ukulele">Ukulele</option>
+          {DIAGRAM_MODES.map((mode) => <option key={mode} value={mode}>{DIAGRAM_LABELS[mode]}</option>)}
         </select>
         <small>Chord diagrams</small>
-      </div>
+      </label>
       <hr />
       <h4>Backup</h4>
       <p className="muted">Your songs, edits and playlists live in this browser. Save a backup to move them to another device.</p>

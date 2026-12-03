@@ -6,6 +6,8 @@ export interface Chord {
   bass?: string
 }
 
+export type Spelling = 'auto' | 'flats' | 'sharps'
+
 export const CHORD_RE = /^([A-GW][b#]?)((?:sus|alt|add|[+\-^\dhob#])*)(\*[^*]*\*)?(\/[A-G][#b]?)?/
 
 const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
@@ -61,6 +63,17 @@ export function transposeChord(c: Chord, semis: number, sharps: boolean): Chord 
     quality: c.quality,
     bass: c.bass ? transposeNote(c.bass, semis, sharps) : undefined,
   }
+}
+
+export function spellingUsesSharps(key: string, spelling: Spelling): boolean {
+  return spelling === 'auto' ? useSharps(key) : spelling === 'sharps'
+}
+
+export function displayChord(chord: Chord, semis: number, key: string, spelling: Spelling): Chord {
+  const sharps = spellingUsesSharps(key, spelling)
+  if (spelling === 'auto') return transposeChord(chord, semis, sharps)
+  const spell = (note: string) => note === 'W' ? note : noteName(pitchClass(note) + semis, sharps)
+  return { ...chord, root: spell(chord.root), bass: chord.bass ? spell(chord.bass) : undefined }
 }
 
 
