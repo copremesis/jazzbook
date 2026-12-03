@@ -227,6 +227,9 @@ export default function App() {
   const changeSettings = useCallback(
     (patch: Partial<PlaySettings>, rebuild: boolean) => {
       if (!song) return
+      // fewer choruses than already played (or leaving "until stopped" late): this chorus becomes the last
+      const at = player.playing ? player.last : null
+      if (patch.repeats && at && at.order >= 0 && !at.loop && patch.repeats < at.chorus + 1) patch = { ...patch, repeats: at.chorus + 1 }
       const songKeys = ['tempo', 'transpose', 'style', 'repeats'] as const
       const sp: Record<string, unknown> = {}
       const gp: Partial<PlaySettings> = {}
@@ -277,7 +280,8 @@ export default function App() {
       const t = e.target as HTMLElement
       if (route.edit || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || document.querySelector('.install-card')) return
       if (e.key === ' ') {
-        if (t.closest('button, a')) return
+        // space on a hidden chord reveals it; everywhere else it plays or stops
+        if (t.closest('.chord-peek')) return
         e.preventDefault()
         if (ps.playing) stop()
         else play()
@@ -315,9 +319,10 @@ export default function App() {
     let c: Chord | undefined
     if (visual && visual.measure >= 0) {
       // follow % repeats and held bars back to the chord that is sounding
-      // (through the form, or for a loop through the bars written before)
-      for (let k = visual.order, w = visual.measure; (visual.loop ? w : k) >= 0 && !c; k--, w--) {
-        const mi = k === visual.order ? visual.measure : visual.loop ? w : order[k]?.measure
+      // (through the form, or for a loop or the intro through the bars written before)
+      const written = visual.loop || !!visual.intro
+      for (let k = visual.order, w = visual.measure; (written ? w : k) >= 0 && !c; k--, w--) {
+        const mi = k === visual.order ? visual.measure : written ? w : order[k]?.measure
         if (mi === undefined) break
         const rc = resolvedChords(measures, mi)
         const beat = k === visual.order ? visual.beat : Infinity

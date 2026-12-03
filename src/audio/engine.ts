@@ -274,6 +274,8 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     const pos = slot.intro ? i : k - (chorusFirst.get(chorus) ?? 0)
     const role: Role = slot.intro ? 'intro' : roleOf(chorus)
     const trade = !slot.intro && trades(chorus) && pos % 8 >= 4
+    // nothing rings over into the drummer's four
+    const nextTrade = !!nextSlot && !nextSlot.intro && trades(nextSlot.chorus) && (nextSlot.k - (chorusFirst.get(nextSlot.chorus) ?? 0)) % 8 >= 4
     const newGroup = !nextSlot || group(nextSlot) !== group(slot)
     const gen = generate(
       style,
@@ -286,7 +288,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
         lastOfChorus: phrased && newGroup,
         rich: s.rich,
         pad: !!inst('pad'),
-        blockEnd: ((!!s.loop || forever) && !nextSlot) || final,
+        blockEnd: ((!!s.loop || forever) && !nextSlot) || final || (nextTrade && !trade),
         role,
         energy: slot.intro ? 0.3 : energyOf(chorus, pos),
         section: sectionAt[mi],
@@ -296,6 +298,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
       },
       tempo,
     )
+    if (nextTrade && !trade) for (const n of gen.notes) n.d = Math.max(0.1, Math.min(n.d, m.beats - n.t - 0.05))
     emit(gen.notes, gen.drums, time, spb)
     if (s.metronome) for (let b = 0; b < m.beats; b++) events.push({ time: time + b * spb, kind: 'drum', drum: b === 0 ? s.click1 : s.click2, vel: s.countInVolume * 0.8, click: true })
     // visuals: one per beat, with active chord cell (only chords written in this measure)
@@ -782,7 +785,7 @@ export class Player {
       return
     }
     const pos = last && last.order >= 0 ? last.order + 1 : 0
-    void this.play(song, { ...s, countIn: 'off', intro: pos === 0 && !last ? s.intro : false }, pos)
+    void this.play(song, { ...s, countIn: 'off', intro: pos === 0 ? s.intro : false }, pos)
   }
 
   stop(emit = true) {
