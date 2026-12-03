@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { STYLES } from '../audio/styles'
 import { serializeMusic } from '../lib/chart'
-import { MAJOR_KEYS, MINOR_KEYS } from '../lib/chords'
+import { MAJOR_KEYS, MINOR_KEYS, type Spelling } from '../lib/chords'
 import type { Song } from '../lib/ireal'
 import { musicToText, textToCells } from '../lib/textchart'
 import { ChartView } from './ChartView'
@@ -11,6 +11,7 @@ interface Props {
   onSave: (s: Song) => void
   onCancel: () => void
   notation: 'symbols' | 'text'
+  spelling: Spelling
 }
 
 const ROOTS = ['C', 'D', 'E', 'F', 'G', 'A', 'B']
@@ -41,7 +42,7 @@ const MARKS: [string, string][] = [
   ['⏎', 'new line'],
 ]
 
-export function Editor({ song, onSave, onCancel, notation }: Props) {
+export function Editor({ song, onSave, onCancel, notation, spelling }: Props) {
   const [meta, setMeta] = useState({ title: song.title, composer: song.composer, style: song.style, key: song.key, groove: song.groove, bpm: song.bpm, repeats: song.repeats })
   const initialText = useMemo(() => (song.music ? musicToText(song.music) : '[A] 4/4 Cmaj7 | Am7 | Dm7 | G7 |\n'), [song.music])
   const [text, setText] = useState(initialText)
@@ -207,7 +208,7 @@ export function Editor({ song, onSave, onCancel, notation }: Props) {
           </details>
         </div>
         <div className="editor-preview">
-          <ChartView song={preview} transpose={0} notation={notation} showAlt activeCell={null} activeMeasure={null} compact />
+          <ChartView song={preview} transpose={0} notation={notation} spelling={spelling} showAlt activeCell={null} activeMeasure={null} compact />
         </div>
       </div>
     </div>

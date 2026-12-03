@@ -2,6 +2,7 @@
 import { get, set } from 'idb-keyval'
 import { useSyncExternalStore } from 'react'
 import { DEFAULT_SETTINGS, type PlaySettings } from '../audio/engine'
+import type { Spelling } from '../lib/chords'
 import { newId, type Song } from '../lib/ireal'
 
 export interface Playlist {
@@ -26,7 +27,9 @@ export interface AppPrefs {
   sort: { key: 'title' | 'composer' | 'style' | 'key'; dir: 1 | -1 }
   play: PlaySettings
   playerOpen: boolean
-  diagrams: 'off' | 'piano' | 'guitar' | 'ukulele'
+  diagrams: 'off' | 'piano' | 'guitar' | 'ukulele' | 'live'
+  spelling: Spelling
+  memorize: boolean
 }
 
 export interface UserData {
@@ -59,6 +62,8 @@ const DEFAULT_PREFS: AppPrefs = {
   play: DEFAULT_SETTINGS,
   playerOpen: true,
   diagrams: 'off',
+  spelling: 'auto',
+  memorize: false,
 }
 
 const EMPTY_USER: UserData = {
