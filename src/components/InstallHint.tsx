@@ -19,7 +19,8 @@ const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault()
+    // hide Chrome's own install banner only while our guide is still to come
+    if (shouldAutoShow()) e.preventDefault()
     deferred = e as BeforeInstallPromptEvent
     emit()
   })
@@ -43,15 +44,15 @@ function useDeferredPrompt() {
   )
 }
 
-export type Platform =
+type Platform =
   | { os: 'ios'; browser: 'safari'; tablet: boolean; safari26: boolean }
-  | { os: 'ios'; browser: 'chrome'; tablet: boolean }
-  | { os: 'ios'; browser: 'firefox' | 'edge' | 'other'; tablet: boolean }
-  | { os: 'ios'; browser: 'inapp'; tablet: boolean }
-  | { os: 'android'; browser: 'chrome' | 'samsung' | 'firefox' | 'other'; tablet: boolean }
+  | { os: 'ios'; browser: 'chrome' | 'firefox' | 'edge' | 'inapp'; tablet: boolean }
+  | { os: 'android'; browser: 'chrome' | 'samsung' | 'firefox' | 'inapp' | 'other'; tablet: boolean }
   | { os: 'desktop' }
 
-export function detectPlatform(ua = navigator.userAgent, touch = navigator.maxTouchPoints, w: Window = window): Platform {
+const IN_APP = /FBAN|FBAV|FB_IAB|Instagram|Line\/|Twitter|Snapchat|TikTok|musical_ly|Bytedance|LinkedInApp|Pinterest|WhatsApp/
+
+function detectPlatform(ua = navigator.userAgent, touch = navigator.maxTouchPoints, w: Window = window): Platform {
   // iPadOS asks for desktop sites, so an iPad reports itself as a Mac with a touch screen
   const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && touch > 1)
   const ios = ipad || /iPhone|iPod/.test(ua)
@@ -62,16 +63,19 @@ export function detectPlatform(ua = navigator.userAgent, touch = navigator.maxTo
     if (/EdgiOS/.test(ua)) return { os: 'ios', browser: 'edge', tablet }
     if (/CriOS/.test(ua) || gcr) return { os: 'ios', browser: 'chrome', tablet }
     if (/FxiOS/.test(ua) || '__firefox__' in w) return { os: 'ios', browser: 'firefox', tablet }
-    if (/FBAN|FBAV|FB_IAB|Instagram|Line\/|Twitter|GSA\/|Snapchat|TikTok|musical_ly|Bytedance|LinkedInApp|Pinterest|WhatsApp|DuckDuckGo|OPT\//.test(ua) || !/Safari\//.test(ua))
+    if (IN_APP.test(ua) || /GSA\/|DuckDuckGo|OPT\//.test(ua) || !/Safari\//.test(ua))
       return { os: 'ios', browser: 'inapp', tablet }
     const v = /Version\/(\d+)/.exec(ua)
     return { os: 'ios', browser: 'safari', tablet, safari26: !!v && Number(v[1]) >= 26 }
   }
-  if (/Android/.test(ua)) {
-    const tablet = !/Mobile/.test(ua)
+  // big Android tablets ask for desktop sites by default and then report a Linux desktop
+  const androidDesktop = /X11; Linux x86_64/.test(ua) && touch > 1 && /Chrome\//.test(ua)
+  if (/Android/.test(ua) || androidDesktop) {
+    const tablet = androidDesktop || !/Mobile/.test(ua)
+    if (IN_APP.test(ua) || /; wv\)/.test(ua)) return { os: 'android', browser: 'inapp', tablet }
     if (/SamsungBrowser/.test(ua)) return { os: 'android', browser: 'samsung', tablet }
     if (/Firefox/.test(ua)) return { os: 'android', browser: 'firefox', tablet }
-    if (/EdgA|OPR|YaBrowser|UCBrowser|MiuiBrowser|HuaweiBrowser|; wv\)/.test(ua)) return { os: 'android', browser: 'other', tablet }
+    if (/EdgA|OPR|YaBrowser|UCBrowser|MiuiBrowser|HuaweiBrowser/.test(ua)) return { os: 'android', browser: 'other', tablet }
     if (/Chrome\//.test(ua)) return { os: 'android', browser: 'chrome', tablet }
     return { os: 'android', browser: 'other', tablet }
   }
@@ -102,6 +106,11 @@ export function shouldAutoShow() {
   return !isStandalone() && detectPlatform().os !== 'desktop'
 }
 
+/** Settings button text: phones and tablets have a Home Screen, desktops just install. */
+export function installLabel() {
+  return detectPlatform().os === 'desktop' ? 'Install Jazzbook as an app' : 'Add Jazzbook to your Home Screen'
+}
+
 function remember(v: string) {
   try {
     localStorage.setItem(KEY, v)
@@ -115,7 +124,7 @@ interface Spot {
   edge: 'top' | 'bottom'
   x: string
 }
-const right = (px: number) => `calc(100% - ${px}px)`
+const right = (px: number) => `calc(100% - env(safe-area-inset-right) - ${px}px)`
 interface Guide {
   spot: Spot | null
   steps: { icon: ReactNode; text: ReactNode }[]
@@ -186,6 +195,15 @@ function guideFor(p: Platform, landscape: boolean): Guide {
     }
   }
   if (p.os === 'android') {
+    if (p.browser === 'inapp')
+      return {
+        spot: null,
+        steps: [
+          { icon: <Icon.Dots />, text: <>Tap the app's <b>⋮</b> menu and choose <b>Open in Chrome</b> (or <b>Open in browser</b>)</> },
+          { icon: <Icon.Dots />, text: <>In Chrome, tap <b>⋮</b> at the top right</> },
+          { icon: <Icon.Add />, text: <>Tap <b>Add to home screen</b> or <b>Install app</b></> },
+        ],
+      }
     if (p.browser === 'samsung')
       return {
         spot: { edge: 'bottom', x: right(30) },
@@ -203,7 +221,7 @@ function guideFor(p: Platform, landscape: boolean): Guide {
       ],
     }
   }
-  return { spot: null, steps: [] }
+  return { spot: null, steps: [{ icon: <Icon.Add />, text: <>Click the <b>install</b> icon at the right of the address bar</> }] }
 }
 
 export function InstallHint({ onClose }: { onClose: () => void }) {
@@ -228,26 +246,32 @@ export function InstallHint({ onClose }: { onClose: () => void }) {
 
   // iPhone in landscape (pre-26 Safari) moves its toolbar to the top; tablets keep the toolbar at the top
   const g = guideFor(p, landscape && p.os === 'ios' && !p.tablet)
+  const title = p.os === 'desktop' ? 'Install Jazzbook' : 'Add Jazzbook to your Home Screen'
   const spot = bip ? null : g.spot
   return (
     <div className={`install-backdrop${spot ? ' edge-' + spot.edge : ''}`} onClick={() => close()}>
-      <div className="install-card" role="dialog" aria-label="Add Jazzbook to your Home Screen" onClick={(e) => e.stopPropagation()}>
+      <div className="install-card" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="install-head">
           <img src="/icon-180.png" alt="" width={44} height={44} />
           <div>
-            <h3>Add Jazzbook to your Home Screen</h3>
+            <h3>{title}</h3>
             <p>Opens full screen like an app and plays offline.</p>
           </div>
         </div>
         {bip ? (
           <button
             className="btn primary install-now"
+            autoFocus={p.os === 'desktop'}
             onClick={async () => {
-              await bip.prompt()
-              const { outcome } = await bip.userChoice
               deferred = null
+              try {
+                await bip.prompt()
+                const { outcome } = await bip.userChoice
+                close(outcome === 'accepted' ? 'installed' : 'dismissed')
+              } catch {
+                // the prompt can only be used once; fall back to the manual steps
+              }
               emit()
-              close(outcome === 'accepted' ? 'installed' : 'dismissed')
             }}
           >
             Install app
@@ -269,7 +293,7 @@ export function InstallHint({ onClose }: { onClose: () => void }) {
             Not now
           </button>
           {!bip && (
-            <button className="btn primary" onClick={() => close('done')}>
+            <button className="btn primary" autoFocus={p.os === 'desktop'} onClick={() => close('done')}>
               Got it
             </button>
           )}

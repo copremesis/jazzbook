@@ -4,7 +4,7 @@ import { resolveStyle } from './audio/engine'
 import { ChartView } from './components/ChartView'
 import { ChordDiagram } from './components/ChordDiagram'
 import { Editor } from './components/Editor'
-import { canInstall, InstallHint, shouldAutoShow } from './components/InstallHint'
+import { canInstall, InstallHint, installLabel, shouldAutoShow } from './components/InstallHint'
 import { PlayerPanel, Transport, usePlayerState } from './components/PlayerPanel'
 import { filterSongs, SongList, sortSongs } from './components/SongList'
 import { buildMeasures, parseMusic, playOrder, resolvedChords } from './lib/chart'
@@ -257,18 +257,20 @@ export default function App() {
   // playback errors (e.g. sounds not downloaded yet while offline)
   useEffect(() => player.onError((msg) => setToast(msg)), [])
 
-  // first visit on a phone or tablet: show how to add Jazzbook to the Home Screen
+  // first visit on a phone or tablet: show how to add Jazzbook to the Home Screen,
+  // after any import toast, and not over a dialog or the editor (it waits for the next visit)
+  const busy = !!dialog || route.edit
   useEffect(() => {
-    if (!ready || !shouldAutoShow()) return
-    const t = setTimeout(() => setInstallOpen(true), 1200)
+    if (!ready || busy || !shouldAutoShow()) return
+    const t = setTimeout(() => setInstallOpen(true), 3000)
     return () => clearTimeout(t)
-  }, [ready])
+  }, [ready, busy])
 
   // keyboard shortcuts
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (route.edit || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return
+      if (route.edit || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || document.querySelector('.install-card')) return
       if (e.key === ' ') {
         e.preventDefault()
         if (ps.playing) stop()
@@ -831,8 +833,8 @@ function SettingsDialog({ prefs, onClose, onToast, onInstall }: { prefs: AppPref
   return (
     <Sheet title="Settings" onClose={onClose}>
       {canInstall() && (
-        <button className="btn primary wide install-open" onClick={onInstall}>
-          Add Jazzbook to your Home Screen
+        <button className="btn primary wide" onClick={onInstall}>
+          {installLabel()}
         </button>
       )}
       <div className="field">

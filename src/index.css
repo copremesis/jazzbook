@@ -1988,16 +1988,6 @@ input.range::-moz-range-thumb {
     translate: 0 -8px;
   }
 }
-@keyframes install-pulse {
-  0% {
-    transform: scale(0.6);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1.8);
-    opacity: 0;
-  }
-}
 @keyframes install-fade {
   from {
     opacity: 0;
