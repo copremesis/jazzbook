@@ -19,6 +19,7 @@ A free chord-chart player for jazz standards and more. It runs in the browser on
 - **Easy transcription.** Write a chart as plain text (`[A] Cmaj7 | Am7 | Dm7 G7 |`) with a keypad for chords and symbols and a live preview next to it.
 - **Sharing.** Import and export `irealb://` links and playlists, share links, print or save as PDF, export MIDI and WAV.
 - **Chord diagrams** for piano, guitar and ukulele.
+- **Your data, your choice.** Everything works without an account and stays on your device. Optionally sign in to sync favorites, playlists, your songs and edits across devices, or back up everything to a file and restore it anywhere.
 
 <p align="center"><img src="docs/screenshots/phone.png" alt="Phone: song list and chart" width="640"></p>
 
@@ -32,7 +33,7 @@ A free chord-chart player for jazz standards and more. It runs in the browser on
 
 ```sh
 bun install
-bun run dev        # dev server
+bun run dev        # dev server, with /api served from api/ (needs .env.local for sign-in and sync)
 bun test           # form, timing and round-trip checks over the whole library
 bun run build      # typecheck and production build
 ```
@@ -40,6 +41,8 @@ bun run build      # typecheck and production build
 - Library data: `bun scripts/build-data.ts <saved main-playlists.html>` writes `public/data/library.json`. Built-in song ids are hashes of title and composer, so rebuilding keeps favorites and edits.
 - Instrument and drum samples: `bun scripts/build-samples.ts` downloads, trims and encodes them into `public/samples/` (needs ffmpeg).
 - Stack: Vite, React, TypeScript, Web Audio. User data lives in IndexedDB and syncs between open tabs.
+- Optional accounts and sync: Clerk for sign-in (loaded from Clerk's CDN only when someone opens sign-in or is already signed in) and a Vercel Function, `api/sync.ts`, that stores each account's data in Upstash Redis. Local dev reads `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `VITE_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` from `.env.local` (`vercel -Q ~/.vercel-ytkimirti env pull .env.local`); `bun run dev -- --port 4565` then serves the app and `/api/sync` together. Sync design notes are at the top of `src/sync/schema.ts` and `src/sync/engine.ts`.
+- Backup: Settings > Back up my data writes a versioned JSON file; Restore from file merges it in or replaces local data.
 - Deploy: Vercel, personal account (`vercel -Q ~/.vercel-ytkimirti deploy --prod`).
 
 ## Credits

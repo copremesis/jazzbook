@@ -85,6 +85,13 @@ const emit = () => listeners.forEach((l) => l())
 export function getState() {
   return state
 }
+/** Calls `l` after every state change (any tab's saves included). */
+export function subscribe(l: () => void) {
+  listeners.add(l)
+  return () => {
+    listeners.delete(l)
+  }
+}
 export function useStore<T>(sel: (s: State) => T): T {
   return useSyncExternalStore(
     (l) => {
@@ -129,7 +136,7 @@ type SavedPrefs = Partial<Omit<AppPrefs, 'play'>> & {
   play?: Partial<Omit<PlaySettings, 'countIn'>> & { countIn?: PlaySettings['countIn'] | 'auto' }
 }
 
-function mergePrefs(prefs: SavedPrefs | undefined): AppPrefs {
+export function mergePrefs(prefs: SavedPrefs | undefined): AppPrefs {
   const countIn = prefs?.play?.countIn
   return {
     ...DEFAULT_PREFS,
@@ -337,17 +344,4 @@ export function movePlaylistSong(id: string, fromSong: string, toSong: string) {
       return { ...p, songs }
     }),
   }))
-}
-
-/** Full backup of user data as JSON. */
-export function exportBackup(): string {
-  return JSON.stringify({ app: 'changes', v: 1, user: state.user, prefs: state.prefs })
-}
-export function importBackup(json: string) {
-  const d = JSON.parse(json)
-  if (d.app !== 'changes' || !d.user) throw new Error('Not a backup file')
-  state = { ...state, user: { ...EMPTY_USER, ...d.user }, prefs: mergePrefs({ ...state.prefs, ...d.prefs }) }
-  invalidate()
-  emit()
-  persist()
 }
