@@ -168,8 +168,9 @@ function walkingRand() {
 }
 export function reseed(n: number) {
   seed = Math.max(1, Math.floor(n) % 2147483647)
-  // Keep the walk deterministic when the piano or drummer consumes a different number of draws.
-  walkingSeed = stepSeed(stepSeed(seed))
+  // Keep the walk deterministic when the piano or drummer consumes a different number of draws,
+  // on its own stream (a hash of the seed, not the main sequence a few steps ahead).
+  walkingSeed = ((Math.imul(seed, 0x9e3779b1) >>> 0) % 2147483646) + 1
 }
 const pick = <T,>(a: T[]): T => a[Math.floor(rand() * a.length)]
 const hum = (v: number, random = rand) => Math.max(0.05, Math.min(1, v + (random() - 0.5) * 0.12))
@@ -583,7 +584,7 @@ function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
     const time = Math.max(0, t + (rand() - .45) * .041)
     const up = t % 1 > .2
     const boundary = m.chords[harmony + 1]?.beat
-      ?? (push || !m.blockEnd && m.next && keyOf(m.next) === k ? B + .9 : B)
+      ?? (push || !m.blockEnd && m.next && keyOf(m.next) === k ? B + Math.min(.9, B / 4) : B)
     const end = Math.min(boundary, hits[i + 1] ?? Infinity)
     const length = rand() < (push ? .53 : .19) ? .59 + rand() * 1.17 : .09 + rand() ** 1.8 * (tempo >= 150 ? .28 : .34)
     const d = Math.max(.09, Math.min(end - time - .042, length))

@@ -118,14 +118,25 @@ export function voiceFor(c: Chord, prev: number[] | null, mode: VoiceMode, rich 
   return best
 }
 
-/** Revoice the chord around its guide tones. Choose the top note as a moving voice and
- * allow the lower voices to thin out, double, or open up across both hands. */
-export function swingVoice(
-  c: Chord, prev: number[] | null, size: number, anchor: number, spread: number, vary: boolean, random: () => number,
-): number[] {
-  const root = pitchClass(c.root)
+/** A voice pair a comping pianist avoids: a minor ninth, or the root a half step from a voice. */
+function harsh(shape: number[]): boolean {
+  for (let a = 0; a < shape.length; a++)
+    for (let b = a + 1; b < shape.length; b++) {
+      const iv = Math.abs(shape[b] - shape[a])
+      if (iv === 13) return true
+      if (iv === 1 && (((shape[a] % 12) + 12) % 12 === 0 || ((shape[b] % 12) + 12) % 12 === 0)) return true
+    }
+  return false
+}
+
+// the shapes for a chord quality and voicing size, as intervals above the root; the same for every root
+const shapeCache = new Map<string, number[][]>()
+
+function swingShapes(c: Chord, size: number): number[][] {
+  const key = `${c.quality}|${size}`
+  const hit = shapeCache.get(key)
+  if (hit) return hit
   const t = chordTones(c.quality)
-  if (t.third === null && !t.sus) return voiceFor(c, prev, 'jazz')
   const guide = t.third ?? 5
   const seventh = t.seventh ?? (t.tensions.includes(9) ? 9 : null)
   const explicit = t.tensions.filter((n) => n !== 5 || !t.sus)
@@ -156,17 +167,33 @@ export function swingVoice(
     // A dense explicit voicing may have more guide and color tones than the requested size.
     forms.push(form)
   }
-  const candidates = new Set<string>()
+  const seen = new Set<string>()
+  const shapes = forms.filter((f) => {
+    const k = f.join()
+    if (seen.has(k) || harsh(f)) return false
+    seen.add(k)
+    return true
+  })
+  shapeCache.set(key, shapes)
+  return shapes
+}
+
+/** Revoice the chord around its guide tones. Choose the top note as a moving voice and
+ * allow the lower voices to thin out, double, or open up across both hands. */
+export function swingVoice(
+  c: Chord, prev: number[] | null, size: number, anchor: number, spread: number, vary: boolean, random: () => number,
+): number[] {
+  const root = pitchClass(c.root)
+  const t = chordTones(c.quality)
+  if (t.third === null && !t.sus) return voiceFor(c, prev, 'jazz')
   let best: number[] = []
   let bestCost = Infinity
-  for (const f of forms) for (let octave = 3; octave <= 6; octave++) {
+  for (const f of swingShapes(c, size)) for (let octave = 3; octave <= 6; octave++) {
+    const lo = root + octave * 12 + f[0]
+    if (lo < 45 || lo > 67) continue
     const notes = f.map((n) => root + octave * 12 + n)
-    const lo = notes[0]
     const top = notes[notes.length - 1]
-    if (lo < 45 || lo > 67 || top > 85 || (lo < 53 && notes[1] - lo <= 3)) continue
-    const key = notes.join()
-    if (candidates.has(key)) continue
-    candidates.add(key)
+    if (top > 85 || (lo < 53 && notes[1] - lo <= 3)) continue
     let score = 1.8 * Math.abs(size - notes.length) + .30 * Math.abs(top - anchor) + .36 * Math.abs(top - lo - spread)
     if (prev?.length) {
       const topMove = Math.abs(top - prev[prev.length - 1])
