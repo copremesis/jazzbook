@@ -113,6 +113,7 @@ export async function openProfile() {
 }
 
 export async function signOut() {
+  uidWanted = null
   await stop()
   flag.set(null)
   setAccount({ status: 'off' }, true)
@@ -154,6 +155,7 @@ function onUser(user: ClerkUser | null) {
     // keep "pending" while the sign-in window is open (or a Google sign-in left the page)
     if (flag.get() !== 'pending') flag.set(null)
     setAccount({ status: 'off' }, true)
+    uidWanted = null
     void stop()
     return
   }
@@ -164,12 +166,13 @@ function onUser(user: ClerkUser | null) {
     email: user.primaryEmailAddress?.emailAddress,
     image: user.hasImage ? user.imageUrl : undefined,
   })
+  // Clerk calls this on every session refresh: only (re)start when the account changes
   if (uidWanted === user.id) return
+  uidWanted = user.id
   void stop().then(() => start(user.id))
 }
 
 function start(uid: string) {
-  uidWanted = uid
   // one tab per browser runs sync; the others pick up its changes through the store
   const run = async (release: () => void) => {
     if (uidWanted !== uid) return release()
@@ -208,8 +211,8 @@ function start(uid: string) {
   else void run(() => {})
 }
 
+/** Stops this tab's sync runner (if it has one), saving its bookkeeping. */
 async function stop() {
-  uidWanted = null
   const r = runner
   if (!r) return
   runner = null
