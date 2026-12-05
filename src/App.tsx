@@ -7,6 +7,7 @@ import { Editor } from './components/Editor'
 import { canInstall, InstallHint, installLabel, shouldAutoShow } from './components/InstallHint'
 import { PlayerPanel, Transport, usePlayerState } from './components/PlayerPanel'
 import { LiveVoicing, SectionCue } from './components/PracticeDisplay'
+import { RecordLayer } from './components/Record'
 import { filterSongs, SongList, sortSongs } from './components/SongList'
 import { buildMeasures, parseMusic, resolvedChords } from './lib/chart'
 import { chordLabel, displayChord, prettyNote, transposeKey, voiceChord, type Chord } from './lib/chords'
@@ -807,6 +808,7 @@ export default function App() {
         </div>
       )}
       {toast && <div className="toast">{toast}</div>}
+      <RecordLayer songId={song?.id ?? null} />
     </div>
   )
 }

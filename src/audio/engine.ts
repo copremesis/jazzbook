@@ -539,7 +539,7 @@ interface Graph {
   reverbSend: GainNode
 }
 
-function buildGraph(ctx: BaseAudioContext, s: PlaySettings): Graph {
+function buildGraph(ctx: BaseAudioContext, s: PlaySettings, out: AudioNode = ctx.destination): Graph {
   const comp = ctx.createDynamicsCompressor()
   comp.threshold.value = -14
   comp.ratio.value = 2.5
@@ -547,7 +547,7 @@ function buildGraph(ctx: BaseAudioContext, s: PlaySettings): Graph {
   comp.release.value = 0.2
   const master = ctx.createGain()
   master.gain.value = s.master
-  master.connect(comp).connect(ctx.destination)
+  master.connect(comp).connect(out)
   const reverb = ctx.createConvolver()
   reverb.buffer = makeImpulse(ctx)
   const reverbSend = ctx.createGain()
@@ -606,6 +606,8 @@ const HIDDEN_AHEAD = 90
 
 export class Player {
   ctx: AudioContext | null = null
+  /** the band's output, kept across songs so a recording can listen in (src/record) */
+  bus: GainNode | null = null
   graph: Graph | null = null
   perf: Performance | null = null
   startTime = 0
@@ -628,6 +630,8 @@ export class Player {
     if (!this.ctx) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
       this.ctx = new AC({ latencyHint: 'interactive' })
+      this.bus = this.ctx.createGain()
+      this.bus.connect(this.ctx.destination)
       const nav = navigator as Navigator & { audioSession?: { type: string } }
       if (nav.audioSession) nav.audioSession.type = 'playback'
     }
@@ -676,7 +680,7 @@ export class Player {
     }
     if (token !== this.token) return
     this.loading = false
-    this.graph = buildGraph(ctx, s)
+    this.graph = buildGraph(ctx, s, this.bus ?? ctx.destination)
     this.perf = perf
     this.startTime = ctx.currentTime + 0.1
     this.idx = 0
