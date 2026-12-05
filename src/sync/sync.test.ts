@@ -2,11 +2,12 @@ import { describe, expect, mock, test } from 'bun:test'
 import type { Song } from '../lib/ireal'
 import { mergePrefs, type AppPrefs, type UserData } from '../state/store'
 import { backupSummary, makeBackup, mergeBackup, parseBackup, replaceWithBackup, restorePrefs } from './backup'
+import { RedisStore } from '../../api/_store'
 import { SyncCancelled, SyncReset, type Shadow, type Transport } from './engine'
 import { applyChanges, assignPositions, between, flatten, sortByPos, type Positions } from './items'
-import { FORMAT, FORMAT_HEADER, LIMITS, USER_HEADER, type SyncItem } from './schema'
+import { clampName, FORMAT, FORMAT_HEADER, LIMITS, USER_HEADER, type SyncItem } from './schema'
 import { handle, MemoryStore, namespace, originAllowed, type Deps, type ServerEnv } from './server'
-import { parseFlag, resumeOutcome, retryDelay, SyncSession, type Owner } from './session'
+import { dataSummary, finishOutcome, hasData, isSignInReturn, parseFlag, resumeOutcome, retryDelay, startAction, SyncSession, type Owner } from './session'
 
 // ---- fakes ----
 
@@ -38,7 +39,23 @@ class Server {
   deps(): Deps {
     return { env: this.env, verify: async (t) => ({ sub: t, azp: ORIGIN }), limit: async () => true, store: this.store, now: () => this.world.t }
   }
-  async request(token: string, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+  /** items the server refuses with this reason (a rule the client doesn't know), on top of the real checks */
+  refuse?: (k: string) => string | undefined
+  async request(token: string, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
+    const refuse = this.refuse
+    if (method === 'POST' && refuse && body) {
+      const b = body as { items: SyncItem[] }
+      const refused = b.items.filter((it) => refuse(it.k)).map((it) => ({ k: it.k, error: refuse(it.k)! }))
+      this.refuse = undefined
+      try {
+        const res = await this.request(token, method, path, { ...b, items: b.items.filter((it) => !refuse(it.k)) }, headers)
+        if (!res.ok) return res
+        const j = (await res.json()) as { invalid?: unknown[] }
+        return Response.json({ ...j, invalid: [...(j.invalid ?? []), ...refused] })
+      } finally {
+        this.refuse = refuse
+      }
+    }
     return handle(
       new Request(`http://localhost${path}`, {
         method,
@@ -149,7 +166,7 @@ class Device {
     }
     return {
       pull: (since) => call('GET', `/api/sync?since=${since}`),
-      push: (base, items) => call('POST', '/api/sync', { base, items }),
+      push: (base, items, epoch) => call('POST', '/api/sync', { base, epoch, items }),
     }
   }
 
@@ -960,7 +977,7 @@ describe('11: deleting synced data', () => {
     expect(server.data('A')).toEqual({})
     expect(server.data('B')).toEqual({ 'f:b2': 2 })
     expect(d.user.favorites).toEqual({ b1: 1 }) // the device keeps its copy
-    expect(d.ownerRec).toBeNull()
+    expect(d.ownerRec).toEqual({ id: 'A', label: 'A@example.com', detached: true }) // still A's (see 4 below)
 
     await expect(other.sync()).rejects.toBeInstanceOf(SyncReset)
     expect(server.data('A')).toEqual({})
@@ -979,6 +996,373 @@ describe('12: sign-in that never finished', () => {
     expect(parseFlag('pending', now)).toBeNull()
     expect(parseFlag('user_123', now)).toEqual({ uid: 'user_123' })
     expect(parseFlag(null, now)).toBeNull()
+  })
+})
+
+// ---- second review: findings ----
+
+/** tombstones (null values) the account has for keys starting with `prefix` */
+const tombstones = (server: Server, uid: string, prefix: string) =>
+  Object.entries(server.data(uid))
+    .filter(([k, v]) => k.startsWith(prefix) && v === null)
+    .map(([k]) => k)
+
+describe('R1: playlist songs that arrive without their playlist', () => {
+  test('songs and a position written without their playlist wait on the other device, are never deleted, and land when the playlist arrives', async () => {
+    const { world, server } = setup()
+    const a = await signedIn(world, server, 'A')
+    const b = await signedIn(world, server, 'A')
+    a.edit(addPlaylist('u1', 'Gig', ['s1', 's2']))
+    await a.sync()
+    await b.sync()
+    // another client's push reached the server only in part: the songs and position, not the playlist
+    world.t += 1000
+    await server.put('A', [
+      { k: 'pm:L2:s1', t: world.t, v: 'V' },
+      { k: 'pm:L2:s2', t: world.t, v: 'H' }, // s2 first
+      { k: 'po:L2', t: world.t, v: 'z' }, // after u1
+    ])
+    await b.sync()
+    await b.sync()
+    expect(tombstones(server, 'A', 'pm:')).toEqual([])
+    expect(tombstones(server, 'A', 'po:')).toEqual([])
+    expect(b.user.playlists.map((p) => p.id)).toEqual(['u1']) // nothing to show yet
+    expect(b.engine.pending()).toBe(0)
+    // the edit that used to tombstone them: any local change makes the device diff and push again
+    b.edit(fav('b1', 1))
+    await b.sync()
+    expect(tombstones(server, 'A', 'pm:')).toEqual([])
+    // a reload keeps them waiting too
+    await b.reload()
+    await b.sync()
+    expect(tombstones(server, 'A', 'pm:')).toEqual([])
+    // the playlist arrives later
+    world.t += 1000
+    await server.put('A', [{ k: 'p:L2', t: world.t, v: { name: 'Late' } }])
+    await b.sync()
+    expect(b.user.playlists.find((p) => p.id === 'L2')).toEqual({ id: 'L2', name: 'Late', songs: ['s2', 's1'] })
+    expect(b.user.playlists.map((p) => p.id)).toEqual(['u1', 'L2'])
+    await a.sync()
+    sameData(a, b)
+    expect(tombstones(server, 'A', 'p')).toEqual([])
+  })
+
+  test('a playlist the server refuses: its songs sent in the same request wait on other devices, later ones wait on this one', async () => {
+    const { world, server } = setup()
+    const a = await signedIn(world, server, 'A')
+    const b = await signedIn(world, server, 'A')
+    await b.sync()
+    server.refuse = (k) => (k === 'p:L' ? 'bad value' : undefined) // a rule this client doesn't know
+    a.edit(addPlaylist('L', 'Refused', ['s1', 's2']))
+    await a.sync()
+    expect(server.data('A')['p:L']).toBeUndefined()
+    expect(a.engine.problems()).toEqual(['p:L: bad value'])
+    expect(server.data('A')['pm:L:s1']).toBeString() // went out with it, before the refusal was known
+    // other device: the songs wait, nothing is deleted
+    await b.sync()
+    await b.sync()
+    expect(tombstones(server, 'A', 'pm:')).toEqual([])
+    expect(b.user.playlists).toEqual([])
+    // more songs added on the first device stay there while the playlist is refused
+    a.edit(editList('L', (s) => [...s, 's3']))
+    await a.sync()
+    expect(server.data('A')['pm:L:s3']).toBeUndefined()
+    expect(a.engine.shadow.dirty['pm:L:s3']).toBe(1) // not dropped: unsynced
+    expect(a.user.playlists[0].songs).toEqual(['s1', 's2', 's3'])
+    // the server accepts it again (a rename here): everything goes out, and the other device gets all of it
+    server.refuse = undefined
+    a.edit(renameList('L', 'Accepted'))
+    await a.sync()
+    expect(a.engine.pending()).toBe(0)
+    await b.sync()
+    expect(b.user.playlists).toEqual([{ id: 'L', name: 'Accepted', songs: ['s1', 's2', 's3'] }])
+    expect(tombstones(server, 'A', 'pm:')).toEqual([])
+  })
+
+  test('a playlist this device knows the server would refuse holds back its songs and position in the same push', async () => {
+    const { world, server } = setup()
+    const a = await signedIn(world, server, 'A')
+    a.edit((u) => ({ ...u, playlists: [{ id: 'L', name: 42 as unknown as string, songs: ['s1'] }] })) // a broken name from old storage
+    await a.sync()
+    expect(server.data('A')).toEqual({})
+    expect(a.engine.problems()).toEqual(['p:L: bad value'])
+    expect(a.engine.pending()).toBe(3) // p, po and the song: unsynced, not lost
+    a.edit(renameList('L', 'Fixed'))
+    await a.sync()
+    expect(Object.keys(server.data('A')).sort()).toEqual(['p:L', 'pm:L:s1', 'po:L'])
+    // deleting a refused playlist frees what waited on it: nothing stays unsynced forever
+    a.edit(addPlaylist('M', 7 as unknown as string, ['s2']))
+    await a.sync()
+    expect(a.engine.pending()).toBe(3)
+    a.edit((u) => ({ ...u, playlists: u.playlists.filter((p) => p.id !== 'M') }))
+    await a.sync()
+    expect(a.engine.pending()).toBe(0)
+    expect(a.engine.problems()).toEqual([])
+  })
+
+  test('a push split over several requests: a device syncing in between never deletes the songs not sent yet', async () => {
+    const { world, server } = setup()
+    const a = await signedIn(world, server, 'A')
+    const b = await signedIn(world, server, 'A')
+    await b.sync()
+    const ids = ['s1', 's2', 's3', 's4', 's5', 's6', 's7']
+    a.edit(addPlaylist('L', 'Long', ids))
+    a.edit(renameList('L', 'Long list')) // the playlist item changes after its songs: it would go last without ordering
+    const per = LIMITS.itemsPerPush
+    LIMITS.itemsPerPush = 2
+    let requests = 0
+    try {
+      a.gate = async () => {
+        requests++
+        a.gate = undefined
+        await b.sync() // between the first and the second request
+        a.gate = async () => void requests++
+      }
+      await a.sync()
+    } finally {
+      LIMITS.itemsPerPush = per
+    }
+    expect(requests).toBeGreaterThan(3)
+    await b.sync()
+    expect(songsOf(b, 'L')).toEqual(ids)
+    expect(tombstones(server, 'A', 'pm:')).toEqual([])
+    // the receiving side alone: songs first, the playlist in a later request
+    const c = await signedIn(world, server, 'C')
+    world.t += 1000
+    await server.put('C', [{ k: 'pm:X:s1', t: world.t, v: 'V' }])
+    await c.sync()
+    await server.put('C', [{ k: 'p:X', t: world.t, v: { name: 'X' } }])
+    await c.sync()
+    expect(songsOf(c, 'X')).toEqual(['s1'])
+    expect(tombstones(server, 'C', '')).toEqual([])
+  })
+
+  test('playlist names too long for the server are cut to its limit: from local data, from a backup, and from sync', async () => {
+    const { world, server } = setup()
+    const a = await signedIn(world, server, 'A')
+    const b = await signedIn(world, server, 'A')
+    const long = 'Imported from iReal Pro: '.padEnd(300, 'x')
+    a.edit(addPlaylist('L', long, ['s1']))
+    await a.sync()
+    expect(a.engine.problems()).toEqual([])
+    expect(server.data('A')['p:L']).toEqual({ name: long.slice(0, LIMITS.nameChars) })
+    await b.sync()
+    expect(b.user.playlists).toEqual([{ id: 'L', name: long.slice(0, LIMITS.nameChars), songs: ['s1'] }])
+    // the long name stays as it is on the device that has it, and isn't sent again
+    await a.sync()
+    expect(a.user.playlists[0].name).toBe(long)
+    expect(a.engine.pending()).toBe(0)
+    // a backup file
+    const file = JSON.stringify({ app: 'jazzbook', v: 2, user: { playlists: [{ id: 'p9', name: `  ${long}`, songs: [] }, { id: 'p8', name: '   ', songs: [] }] } })
+    expect(parseBackup(file).user.playlists.map((p) => p.name)).toEqual([long.slice(0, LIMITS.nameChars), 'Untitled Playlist'])
+    // never cuts a character in half
+    const emoji = 'a'.repeat(LIMITS.nameChars - 1) + '🎷'
+    expect(clampName(emoji)).toBe('a'.repeat(LIMITS.nameChars - 1))
+  })
+})
+
+describe('R2: synced data deleted and uploaded again elsewhere', () => {
+  async function twoDevices() {
+    const { world, server } = setup()
+    const a = await signedIn(world, server, 'A')
+    const b = await signedIn(world, server, 'A')
+    a.edit(fav('b1', 1))
+    a.edit(addPlaylist('L', 'Old', ['s1', 's2', 's3']))
+    await a.sync()
+    await b.sync()
+    expect(b.user.favorites).toEqual({ b1: 1 })
+    return { world, server, a, b }
+  }
+
+  test("re-uploaded with fewer writes than the other device's counter: it pauses, and stays paused after a reload", async () => {
+    const { world, server, a, b } = await twoDevices()
+    const bRev = b.engine.shadow.rev
+    await server.call('A', 'DELETE', '/api/sync')
+    // a new device uploads a little
+    const c = await signedIn(world, server, 'A', { ...emptyUser(), favorites: { c1: 2 } })
+    await c.sync()
+    expect(server.store.users.get('A')!.rev).toBeLessThan(bRev)
+    b.edit(fav('b2', 3))
+    await expect(b.sync()).rejects.toBeInstanceOf(SyncReset)
+    expect(server.data('A')).toEqual({ 'f:c1': 2 }) // B wrote nothing
+    expect(b.user.favorites).toEqual({ b1: 1, b2: 3 }) // and kept everything
+    expect(b.engine.shadow.paused).toBe(true)
+    await b.session.save()
+    await b.reload()
+    await expect(b.sync()).rejects.toBeInstanceOf(SyncReset) // still paused, without asking the server
+    expect(server.data('A')).toEqual({ 'f:c1': 2 })
+    void a
+  })
+
+  test("re-uploaded with more writes than the other device's counter: it still pauses (the counter alone can't tell)", async () => {
+    const { world, server, b } = await twoDevices()
+    const bRev = b.engine.shadow.rev
+    await server.call('A', 'DELETE', '/api/sync')
+    const many: UserData = { ...emptyUser(), favorites: Object.fromEntries(Array.from({ length: bRev + 5 }, (_, i) => [`n${i}`, i + 1])) }
+    const c = await signedIn(world, server, 'A', many)
+    await c.sync()
+    expect(server.store.users.get('A')!.rev).toBeGreaterThan(bRev)
+    const before = server.data('A')
+    await expect(b.sync()).rejects.toBeInstanceOf(SyncReset)
+    expect(server.data('A')).toEqual(before)
+    expect(b.user.favorites).toEqual({ b1: 1 }) // none of the new data mixed in either
+    expect(b.user.playlists.map((p) => p.name)).toEqual(['Old'])
+    // the user picks "Upload this device's data": merged with what the account has now
+    b.engine.restart()
+    await b.sync()
+    expect(server.data('A')).toMatchObject({ 'f:b1': 1, 'f:n0': 1, 'p:L': { name: 'Old' } })
+    expect(Object.keys(b.user.favorites)).toHaveLength(bRev + 6)
+    await c.sync()
+    sameData(b, c)
+  })
+
+  test('a push after the data was deleted (between pull and push) writes nothing and pauses', async () => {
+    const { world, server, b } = await twoDevices()
+    b.edit(fav('b2', 3))
+    b.gate = async () => {
+      b.gate = undefined
+      await server.call('A', 'DELETE', '/api/sync') // right after B's pull
+      const c = await signedIn(world, server, 'A', { ...emptyUser(), favorites: { c1: 2 } })
+      await c.sync()
+    }
+    await expect(b.sync()).rejects.toBeInstanceOf(SyncReset)
+    expect(server.data('A')).toEqual({ 'f:c1': 2 })
+  })
+
+  test('the server keeps one epoch per data lifetime and refuses pushes for another', async () => {
+    const { world, server } = setup()
+    const p1 = await server.call<{ epoch: string }>('A', 'POST', '/api/sync', { base: 0, items: [{ k: 'f:b1', t: world.t, v: 1 }] })
+    expect(p1.epoch).toMatch(/^[0-9a-f]{32}$/)
+    expect((await server.call<{ epoch: string }>('A', 'GET', '/api/sync?since=0')).epoch).toBe(p1.epoch)
+    expect((await server.call<{ epoch: string }>('A', 'POST', '/api/sync', { base: 1, epoch: p1.epoch, items: [] })).epoch).toBe(p1.epoch)
+    await server.call('A', 'DELETE', '/api/sync')
+    expect((await server.call<{ epoch: string }>('A', 'GET', '/api/sync?since=0')).epoch).toBe('')
+    expect(await server.call('A', 'POST', '/api/sync', { base: 0, epoch: p1.epoch, items: [{ k: 'f:b2', t: world.t, v: 2 }] })).toMatchObject({ reset: true, epoch: '' })
+    expect(server.data('A')).toEqual({})
+    const p2 = await server.call<{ epoch: string }>('A', 'POST', '/api/sync', { base: 0, epoch: '', items: [{ k: 'f:b3', t: world.t, v: 3 }] })
+    expect(p2.epoch).not.toBe(p1.epoch)
+    expect((await server.request('A', 'POST', '/api/sync', { base: 0, epoch: 'no spaces', items: [] })).status).toBe(400)
+  })
+})
+
+describe('R3: Google sign-in comes back with a page load', () => {
+  test('a pending sign-in is finished on start; a stale one is forgotten; nothing loads for people who never signed in', () => {
+    const now = T0
+    expect(startAction(`pending:${now - 60_000}`, now)).toBe('finish')
+    expect(startAction(`pending:${now - 16 * 60_000}`, now)).toBe('forget')
+    expect(startAction('user_1', now)).toBe('resume')
+    expect(startAction(null, now)).toBe('none')
+  })
+
+  test('after loading sign-in: signed in, still going, abandoned or offline', () => {
+    const base = { loaded: true, status: 'ready', online: true }
+    expect(finishOutcome({ ...base, hasUser: true, returning: false })).toBe('signed-in')
+    expect(finishOutcome({ ...base, hasUser: false, returning: true })).toBe('continue')
+    expect(finishOutcome({ ...base, hasUser: false, returning: false })).toBe('abandoned')
+    expect(finishOutcome({ loaded: false, hasUser: false, online: false, returning: true })).toBe('offline')
+    expect(isSignInReturn('https://jazzbook.app/?__clerk_modal_state=abc')).toBe(true)
+    expect(isSignInReturn('https://jazzbook.app/#/sso-callback?x=1')).toBe(true)
+    expect(isSignInReturn('https://jazzbook.app/?song=b1')).toBe(false)
+  })
+})
+
+describe('R4: after "Delete my synced data" the data stays that account\'s', () => {
+  test('another account asks before replacing it; the same account merges it back', async () => {
+    const { world, server } = setup()
+    const d = await signedIn(world, server, 'A', { ...emptyUser(), favorites: { b1: 1 }, songs: { u1: song('u1', 'Mine') } })
+    await d.sync()
+    await server.call('A', 'DELETE', '/api/sync')
+    await d.signOut('detach')
+    expect(d.ownerRec).toMatchObject({ id: 'A', detached: true })
+    expect(d.shadows.has('A')).toBe(false)
+
+    // a stale save from the stopped session doesn't bring the bookkeeping back
+    await d.session.save()
+    expect(d.shadows.has('A')).toBe(false)
+
+    expect(await d.signIn('B')).toBe('switch')
+    expect(server.data('B')).toEqual({})
+    await d.signOut('keep') // cancel
+    expect(d.user.songs.u1.title).toBe('Mine')
+
+    expect(await d.signIn('A')).toBe('sync')
+    expect(d.ownerRec).toEqual({ id: 'A', label: 'A@example.com' })
+    await d.sync()
+    expect(server.data('A')).toMatchObject({ 'f:b1': 1, 's:u1': { title: 'Mine' } })
+  })
+})
+
+describe('R5: switching accounts counts what the old account never got', () => {
+  test("changes made while signed out, or after its synced copy was deleted, are counted; a fully synced device has none", async () => {
+    const { world, server } = setup()
+    const d = await signedIn(world, server, 'A', { ...emptyUser(), favorites: { b1: 1 } })
+    d.edit((u) => ({ ...u, viewed: { b1: world.t } }))
+    await d.sync()
+    await d.signOut('keep')
+    expect(await d.signIn('B')).toBe('switch')
+    expect(await d.session.unsynced()).toBe(0)
+    await d.signOut('keep')
+
+    d.edit(fav('b2', 2)) // signed out: never synced
+    expect(await d.signIn('B')).toBe('switch')
+    expect(await d.session.unsynced()).toBe(1)
+    await d.signOut('keep')
+
+    await d.signIn('A')
+    await d.sync()
+    await server.call('A', 'DELETE', '/api/sync')
+    await d.signOut('detach')
+    expect(await d.signIn('B')).toBe('switch')
+    expect(await d.session.unsynced()).toBe(3) // nothing of it is anywhere else: two favorites and the history
+  })
+})
+
+describe('R6: small things', () => {
+  test('viewing history alone is no reason to ask before switching accounts', async () => {
+    const { world, server } = setup()
+    const d = await signedIn(world, server, 'A', { ...emptyUser(), viewed: { b1: 5, b2: 6 }, imported: { b3: 1 }, edited: { b3: 2 } })
+    await d.sync()
+    await d.signOut('keep')
+    expect(hasData(d.user)).toBe(false)
+    expect(dataSummary(d.user)).toEqual({ songs: 0, playlists: 0, favorites: 0, other: 0 })
+    expect(await d.signIn('B')).toBe('sync') // no prompt
+    await d.sync()
+    expect(d.user.viewed).toEqual({}) // A's history left with A
+    expect(server.data('B')['v:b1']).toBeUndefined()
+    expect(dataSummary({ ...emptyUser(), trash: { b1: 1 }, songPrefs: { b2: { tempo: 100 } }, playlists: [{ id: 'p', name: 'P', songs: [] }] })).toEqual({ songs: 0, playlists: 1, favorites: 0, other: 2 })
+  })
+
+  test("deleting an account's data removes its keys in every storage format, and nobody else's", async () => {
+    const keys = new Set([
+      'jb:v2:u:user_1:items',
+      'jb:v2:u:user_1:log',
+      'jb:v2:u:user_1:meta',
+      'jb:v3:u:user_1:items',
+      'jb:u:user_1:items',
+      'jb:u:user_1:meta',
+      'jb:v2:u:user_12:items',
+      'jb:u:user_12:items',
+      'jbdev:v2:u:user_1:items',
+      'jb:rl:user_1',
+    ])
+    const glob = (p: string) => new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`)
+    const redis = {
+      async scan(cursor: string, o: { match: string; count: number }) {
+        const all = [...keys].filter((k) => glob(o.match).test(k)).sort()
+        const i = Number(cursor)
+        return [i + 2 >= all.length ? '0' : String(i + 2), all.slice(i, i + 2)] as [string, string[]]
+      },
+      async del(...ks: string[]) {
+        for (const k of ks) keys.delete(k)
+        return ks.length
+      },
+      async eval() {
+        throw new Error('not used')
+      },
+    }
+    await new RedisStore(redis as never, 'jb').remove('user_1')
+    expect([...keys].sort()).toEqual(['jb:rl:user_1', 'jb:u:user_12:items', 'jb:v2:u:user_12:items', 'jbdev:v2:u:user_1:items'])
+    await expect(new RedisStore(redis as never, 'jb').remove('*')).rejects.toThrow('bad user id')
   })
 })
 

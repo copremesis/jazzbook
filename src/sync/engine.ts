@@ -33,9 +33,20 @@ export interface Shadow {
   held: Record<string, [number, string]>
   /** server clock minus device clock, in ms */
   skew: number
+  /** the account's data epoch this device synced with (see server.ts); unset until the first reply that has one */
+  epoch?: string
+  /** the account's data was deleted (or deleted and uploaded again) elsewhere: nothing syncs until restart() */
+  paused: boolean
+  /**
+   * Items from the account that can't be applied here yet: a playlist's songs
+   * or position that arrived before the playlist itself (the playlist was
+   * refused, or is in a later request). key -> value. They are applied when
+   * the playlist arrives and are never taken for local deletes.
+   */
+  pend: Record<string, unknown>
 }
 
-export const newShadow = (): Shadow => ({ v: SHADOW_VERSION, rev: 0, items: {}, dirty: {}, first: true, pos: {}, raw: {}, held: {}, skew: 0 })
+export const newShadow = (): Shadow => ({ v: SHADOW_VERSION, rev: 0, items: {}, dirty: {}, first: true, pos: {}, raw: {}, held: {}, skew: 0, paused: false, pend: {} })
 
 /** A saved shadow, or a fresh one if it is missing or from an older format. */
 export function loadShadow(saved: unknown): Shadow {
@@ -48,10 +59,15 @@ export interface PullResult {
   rev: number
   items: SyncItem[]
   more: boolean
+  /** the account's data epoch ("" or missing: none yet) */
+  epoch?: string
   /** server clock */
   now?: number
 }
 export interface PushResult {
+  /** the account's data epoch is not the one the push expected: nothing was written */
+  reset?: boolean
+  epoch?: string
   rev: number
   /** true when nobody else wrote since `base`, so the caller can move its cursor to `rev` */
   ff: boolean
@@ -63,7 +79,8 @@ export interface PushResult {
 }
 export interface Transport {
   pull(since: number): Promise<PullResult>
-  push(base: number, items: SyncItem[]): Promise<PushResult>
+  /** `epoch`: the data epoch this device synced with ("" = none yet: any) */
+  push(base: number, items: SyncItem[], epoch: string): Promise<PushResult>
 }
 
 export interface Local {
@@ -85,6 +102,14 @@ export class SyncCancelled extends Error {
   constructor() {
     super('cancelled')
   }
+}
+
+/** The playlist an item belongs to (its songs and its position), or null. */
+export function parentOf(k: string): string | null {
+  const p = prefix(k)
+  if (p === 'po') return k.slice(3)
+  if (p === 'pm') return k.slice(3, k.indexOf(':', 3))
+  return null
 }
 
 export class SyncEngine {
@@ -159,6 +184,7 @@ export class SyncEngine {
     let changed = false
     const stamp = (prev: [number, number] | undefined) => Math.max(this.time(), (prev?.[1] ?? 0) + 1)
     for (const [k, v] of flat) {
+      if (k in sh.pend) delete sh.pend[k] // here now (the playlist came back)
       const h = hashValue(v)
       const prev = sh.items[k]
       if (prev && prev[0] === h) continue
@@ -184,6 +210,8 @@ export class SyncEngine {
       const prev = sh.items[k]
       if (prev[0] === 0 || flat.has(k)) continue
       if (sh.raw[k]?.[0] === 0) continue // a setting this version doesn't keep
+      if (k in sh.pend) continue // waiting for its playlist: not deleted here
+      delete sh.held[k] // deleted here: a tombstone is never refused, and frees what waited on it
       sh.items[k] = [0, stamp(prev)]
       sh.dirty[k] = 1
       changed = true
@@ -217,24 +245,19 @@ export class SyncEngine {
         delete sh.dirty[r.k]
         delete sh.raw[r.k]
         delete sh.held[r.k]
-        const p = prefix(r.k)
-        if (p === 'pm' || p === 'po') {
-          const [list, id] = p === 'pm' ? r.k.slice(3).split(':') : [LISTS, r.k.slice(3)]
-          const m = (sh.pos[list] = { ...sh.pos[list] })
-          if (r.v === null) delete m[id]
-          else m[id] = r.v as string
-        }
-        if (hashValue(mine ?? null) !== h) changes.push({ k: r.k, v: r.v })
+        this.setPos(r.k, r.v)
+        if (hashValue(mine ?? null) !== h || r.k in sh.pend) changes.push({ k: r.k, v: r.v })
       } else if (r.t === prev[1]) {
         delete sh.dirty[r.k] // server already has exactly this
       } else {
         sh.dirty[r.k] = 1 // ours is newer: make sure it gets pushed
       }
     }
-    if (!changes.length) return
-    this.local.apply(changes, sh.pos)
+    const ready = this.holdOrphans(changes, user.playlists.map((p) => p.id))
+    if (!ready.length) return
+    this.local.apply(ready, sh.pos)
     // settings this version stores differently (or not at all) are remembered as they came
-    const settings = changes.filter((c) => prefix(c.k) === 'pr')
+    const settings = ready.filter((c) => prefix(c.k) === 'pr')
     if (settings.length) {
       const now = flattenPrefs(this.local.get().prefs)
       for (const c of settings) {
@@ -244,16 +267,73 @@ export class SyncEngine {
     }
   }
 
+  /** Records a playlist position item in the shadow's position keys. */
+  private setPos(k: string, v: unknown) {
+    const p = prefix(k)
+    if (p !== 'pm' && p !== 'po') return
+    const [list, id] = p === 'pm' ? k.slice(3).split(':') : [LISTS, k.slice(3)]
+    const m = (this.shadow.pos[list] = { ...this.shadow.pos[list] })
+    if (v === null) delete m[id]
+    else m[id] = v as string
+  }
+
+  /**
+   * Keeps back the changes that belong to a playlist this device doesn't have
+   * (see Shadow.pend), and adds the kept ones whose playlist is here now.
+   * `lists`: the playlists on this device before `changes`.
+   */
+  private holdOrphans(changes: Change[], lists: string[]): Change[] {
+    const sh = this.shadow
+    const have = new Set(lists)
+    for (const c of changes) {
+      if (prefix(c.k) !== 'p') continue
+      if (c.v === null) have.delete(c.k.slice(2))
+      else have.add(c.k.slice(2))
+    }
+    const out: Change[] = []
+    const seen = new Set<string>()
+    for (const c of changes) {
+      const list = parentOf(c.k)
+      if (list !== null && !have.has(list)) {
+        if (c.v === null) delete sh.pend[c.k]
+        else sh.pend[c.k] = c.v
+        continue
+      }
+      delete sh.pend[c.k]
+      out.push(c)
+      seen.add(c.k)
+    }
+    for (const k in sh.pend) {
+      if (!have.has(parentOf(k) ?? '') || seen.has(k)) continue
+      const v = sh.pend[k]
+      delete sh.pend[k]
+      this.setPos(k, v)
+      out.push({ k, v })
+    }
+    return out
+  }
+
+  /** Stops syncing until the user decides what to do (see restart). */
+  private pause(): never {
+    this.shadow.paused = true
+    throw new SyncReset()
+  }
+
   async pull() {
+    const sh = this.shadow
+    if (sh.paused) throw new SyncReset()
     const all: SyncItem[] = []
-    let since = this.shadow.rev
+    let since = sh.rev
     for (;;) {
       const sent = this.now()
       const res = await this.transport.pull(since)
       this.check()
       this.learnClock(res.now, sent)
-      // the account's revision went backwards: its data was deleted or reset on the server
-      if (res.rev < since) throw new SyncReset()
+      const epoch = res.epoch || undefined
+      // another data epoch (or none): the account's data was deleted, and maybe uploaded again, elsewhere.
+      // Without one yet (synced before epochs existed): the revision going backwards says the same.
+      if ((sh.epoch !== undefined && epoch !== sh.epoch) || res.rev < since) this.pause()
+      sh.epoch ??= epoch
       all.push(...res.items)
       since = res.rev
       if (!res.more) break
@@ -263,10 +343,15 @@ export class SyncEngine {
     this.shadow.rev = since
   }
 
-  /** After a SyncReset: upload everything on this device to the (now empty) account. */
+  /** After a SyncReset, the user agreed: upload everything on this device to the account (merged with whatever it has now). */
   restart() {
     const sh = this.shadow
     sh.rev = 0
+    sh.epoch = undefined
+    sh.paused = false
+    // items waiting for a playlist were the old data's: they never were on this device
+    for (const k in sh.pend) delete sh.items[k]
+    sh.pend = {}
     for (const k in sh.items) if (sh.items[k][0] !== 0 && sh.items[k][1] > 0) sh.dirty[k] = 1
   }
 
@@ -274,14 +359,17 @@ export class SyncEngine {
     let restamps = 0
     for (;;) {
       const sh = this.shadow
-      const keys = Object.keys(sh.dirty).filter((k) => !sh.held[k])
-      if (!keys.length) return
+      if (sh.paused) throw new SyncReset()
       const { user, prefs } = this.local.get()
       const flat = flatten(user, prefs, sh.pos)
       const now = this.time()
-      const batch: SyncItem[] = []
-      let bytes = 0
-      for (const k of keys) {
+      const ready: SyncItem[] = []
+      for (const k of Object.keys(sh.dirty)) {
+        if (k in sh.pend) {
+          delete sh.dirty[k] // the account's own value, not on this device yet: nothing to send
+          continue
+        }
+        if (sh.held[k]) continue
         const it = (sh.items[k] ??= [hashValue(flat.get(k) ?? null), now])
         // stamped by a clock that was far ahead: the server would refuse it, so use its time now
         if (it[1] > now + LIMITS.futureMs / 2) it[1] = now
@@ -291,17 +379,31 @@ export class SyncEngine {
           sh.held[k] = [hashValue(item.v), err] // too large or malformed: stays here, reported, retried when it changes
           continue
         }
-        const size = JSON.stringify(item.v).length + k.length + 40
+        ready.push(item)
+      }
+      // a playlist the server refuses holds back its songs and position (they wait here, still unsynced);
+      // playlists go first, so a push split over several requests never sends songs before their playlist
+      const waits = (k: string) => {
+        const list = parentOf(k)
+        return list !== null && !!sh.held[`p:${list}`]
+      }
+      const todo = ready.filter((it) => !waits(it.k)).sort((a, b) => Number(prefix(a.k) !== 'p') - Number(prefix(b.k) !== 'p'))
+      if (!todo.length) return
+      const batch: SyncItem[] = []
+      let bytes = 0
+      for (const item of todo) {
+        const size = JSON.stringify(item.v).length + item.k.length + 40
         if (batch.length && (batch.length >= LIMITS.itemsPerPush || bytes + size > LIMITS.requestBytes * 0.9)) break
         batch.push(item)
         bytes += size
       }
-      if (!batch.length) continue
       const base = sh.rev
       const sent = this.now()
-      const res = await this.transport.push(base, batch)
+      const res = await this.transport.push(base, batch, sh.epoch ?? '')
       this.check()
       this.learnClock(res.now, sent)
+      if (res.reset) this.pause() // the data was deleted (or replaced) since this device last pulled: nothing was written
+      sh.epoch ??= res.epoch || undefined
       const invalid = new Map((res.invalid ?? []).map((x) => [x.k, x.error]))
       let future = false
       for (const it of batch) {
@@ -326,6 +428,7 @@ export class SyncEngine {
   /** One full round: record local changes, pull, push. */
   async sync() {
     const sh = this.shadow
+    if (sh.paused) throw new SyncReset()
     for (const k in sh.held) if (sh.held[k][1] === 'future') delete sh.held[k]
     this.diff()
     await this.pull()

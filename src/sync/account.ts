@@ -3,7 +3,7 @@
 // or was already signed in on this device.
 import { useSyncExternalStore } from 'react'
 import { getState, subscribe, type UserData } from '../state/store'
-import { parseFlag, retryDelay, type Owner, type SignOutMode } from './session'
+import { isSignInReturn, parseFlag, retryDelay, startAction, type Owner, type SignOutMode } from './session'
 
 export interface Profile {
   name?: string
@@ -21,8 +21,8 @@ export interface Account extends Profile {
   /** local changes not synced yet */
   unsynced?: number
   /** the data on this device belongs to another account: waiting for the user before switching */
-  switching?: { from: string }
-  /** the synced data of this account was deleted (from another device): sync is paused */
+  switching?: { from: string; /** changes here that account's synced copy doesn't have */ unsynced?: number }
+  /** the synced data of this account was deleted (from another device, and maybe uploaded again): sync is paused */
   reset?: boolean
   /** one-off message after an account action */
   notice?: string
@@ -169,14 +169,29 @@ function tryResume() {
     .catch(again)
 }
 
-/** On start: reconnect if this device was signed in, after the app has loaded and the browser is idle. */
+/** The address the page was opened with (sign-in may tidy it up while loading). */
+const startUrl = typeof location !== 'undefined' ? location.href : ''
+
+/**
+ * On start: reconnect if this device was signed in, or finish a sign-in that
+ * left the page (Google), after the app has loaded and the browser is idle.
+ * Nothing is loaded for people who never started a sign-in.
+ */
 export function resumeSync() {
-  if (!flag.uid()) {
-    if (flag.get() && !flag.pending()) flag.set(null) // a sign-in that never finished
-    return
-  }
+  const action = startAction(flag.get(), Date.now())
+  if (action === 'forget') flag.set(null) // a sign-in that never finished
+  if (action !== 'resume' && action !== 'finish') return
+  // finishing a sign-in, like reconnecting, waits for the data here to load: it decides whose data this is
+  const go =
+    action === 'resume'
+      ? tryResume
+      : () =>
+          void client()
+            .then((c) => c.finishSignIn(isSignInReturn(startUrl)))
+            .catch(() => setAccount({ status: 'off' }))
+  if (action === 'finish') setAccount({ status: 'loading' })
   const whenReady = () => {
-    if (getState().ready) return (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500)))(tryResume)
+    if (getState().ready) return action === 'finish' ? go() : (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500)))(go)
     const un = subscribe(() => {
       if (!getState().ready) return
       un()

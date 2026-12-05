@@ -8,7 +8,7 @@ import { flag, getAccount, OWNER, owner, profile, requestPersistentStorage, setA
 import { SyncCancelled, SyncReset, type PullResult, type PushResult } from './engine'
 import { applyChanges } from './items'
 import { FORMAT, FORMAT_HEADER, SYNCED_PREFS, USER_HEADER } from './schema'
-import { resumeOutcome, retryDelay, SyncSession, type SignOutMode } from './session'
+import { finishOutcome, resumeOutcome, retryDelay, SyncSession, type SignOutMode } from './session'
 
 declare global {
   interface Window {
@@ -147,6 +147,42 @@ export async function signIn() {
   }
 }
 
+/**
+ * Page load while a sign-in was in progress (a Google sign-in leaves the page
+ * and comes back): load sign-in, finish the session, and with it replace the
+ * "pending" flag by the account (see onUser). `returning`: the page address
+ * carried the sign-in provider's answer.
+ */
+export async function finishSignIn(returning: boolean) {
+  let clerk: Clerk
+  try {
+    clerk = await loadClerk()
+  } catch {
+    setAccount({ status: 'off' }) // offline: the flag stays until it expires, and the next start tries again
+    return
+  }
+  const out = finishOutcome({ loaded: clerk.loaded, status: clerk.status, hasUser: !!clerk.user, online: navigator.onLine, returning })
+  if (out === 'signed-in') return onUser(clerk.user!)
+  if (out === 'continue') {
+    // the sign-in screens pick up where the provider left off; Clerk then reports the user (see loadClerk)
+    try {
+      await loadUI()
+    } catch {
+      setAccount({ status: 'off' })
+      return
+    }
+    watchSignInClose(clerk)
+    setTimeout(() => {
+      if (clerk.user || !flag.pending() || document.querySelector('.cl-modalBackdrop')) return
+      flag.set(null)
+      if (getAccount().status !== 'on') setAccount({ status: 'off' })
+    }, 20_000)
+    return
+  }
+  if (out === 'abandoned' && flag.pending()) flag.set(null)
+  if (getAccount().status !== 'on') setAccount({ status: 'off' })
+}
+
 export async function openProfile() {
   const clerk = await loadClerk()
   await loadUI()
@@ -268,7 +304,7 @@ const session = new SyncSession({
   },
   transport: (uid, live) => ({
     pull: (since) => call<PullResult>('GET', `/api/sync?since=${since}`, uid, live),
-    push: (base, items) => call<PushResult>('POST', '/api/sync', uid, live, { base, items }),
+    push: (base, items, epoch) => call<PushResult>('POST', '/api/sync', uid, live, { base, epoch, items }),
   }),
 })
 
@@ -328,7 +364,10 @@ async function begin(uid: string, label?: string) {
   const r = await session.signIn(uid, label)
   if (wanted !== uid) return
   if (r === 'switch') {
-    setAccount({ switching: { from: session.waiting?.label || 'another account' } })
+    const from = session.waiting?.label || 'another account'
+    setAccount({ switching: { from } })
+    const unsynced = await session.unsynced().catch(() => 0)
+    if (wanted === uid && session.waiting) setAccount({ switching: { from, unsynced } })
     return
   }
   setAccount({ switching: undefined })

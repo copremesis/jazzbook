@@ -40,7 +40,18 @@ export const LIMITS = {
   userBytes: 10_000_000, // everything stored for one account
   userItems: 100_000,
   futureMs: 24 * 3600_000, // reject times this far ahead of the server clock
+  nameChars: 200, // a playlist name
 }
+
+/** A playlist name the server accepts: cut to LIMITS.nameChars (never in the middle of a character). */
+export function clampName(name: string): string {
+  if (typeof name !== 'string' || name.length <= LIMITS.nameChars) return name
+  const s = name.slice(0, LIMITS.nameChars)
+  return /[\uD800-\uDBFF]$/.test(s) ? s.slice(0, -1) : s
+}
+
+/** A data epoch: a random id the server stores with an account's data, new each time the data starts over (after a delete). */
+export const isEpoch = (x: unknown): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x)
 
 /** App settings that follow the account (theme, sort and panel state stay per device). */
 export const SYNCED_PREFS = ['notation', 'showAlt', 'spelling', 'diagrams', 'memorize', 'play'] as const
@@ -82,7 +93,7 @@ export function isValidValue(k: string, v: unknown): boolean {
     case 'sp':
       return isNum(v) || isStr(v, 100)
     case 'p':
-      return isObj(v) && isStr(v.name, 200)
+      return isObj(v) && isStr(v.name, LIMITS.nameChars)
     case 'po':
     case 'pm':
       return isPos(v)

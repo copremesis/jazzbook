@@ -1,7 +1,7 @@
 // Converts between the app's UserData/AppPrefs and flat sync items.
 import type { AppPrefs, Playlist, SongPrefs, UserData } from '../state/store'
 import type { Song } from '../lib/ireal'
-import { isKey, isPos, isValidValue, prefix, SYNCED_PREFS } from './schema'
+import { clampName, isKey, isPos, isValidValue, prefix, SYNCED_PREFS } from './schema'
 
 /** Timestamp maps in UserData and their item prefix. */
 const STAMPS = [
@@ -50,7 +50,7 @@ export function flatten(user: UserData, prefs: AppPrefs, pos: Positions = positi
   for (const [field, p] of STAMPS) for (const [id, t] of Object.entries(user[field])) add(`${p}:${id}`, t)
   for (const [id, sp] of Object.entries(user.songPrefs)) for (const [f, v] of Object.entries(sp ?? {})) add(`sp:${id}:${f}`, v)
   for (const pl of user.playlists) {
-    add(`p:${pl.id}`, { name: pl.name })
+    add(`p:${pl.id}`, { name: clampName(pl.name) }) // a name too long for the server (an import, an old backup) syncs cut short
     add(`po:${pl.id}`, pos[LISTS]?.[pl.id])
     const at = pos[pl.id] ?? {}
     for (const s of pl.songs) add(`pm:${pl.id}:${s}`, at[s])
@@ -250,7 +250,7 @@ export function applyChanges(user: UserData, prefs: AppPrefs, changes: Change[],
       if (v === null) {
         if (at >= 0) list.splice(at, 1)
       } else {
-        const name = (v as { name: string }).name
+        const name = clampName((v as { name: string }).name)
         if (at >= 0) list[at] = { ...list[at], name }
         else {
           list.push({ id: rest, name, songs: [] })

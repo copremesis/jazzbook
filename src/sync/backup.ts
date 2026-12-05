@@ -3,7 +3,7 @@
 // data on this device or replaces that data.
 import type { AppPrefs, Playlist, SongPrefs, UserData } from '../state/store'
 import type { Song } from '../lib/ireal'
-import { isSong } from './schema'
+import { clampName, isSong } from './schema'
 
 export const BACKUP_VERSION = 2
 
@@ -46,7 +46,7 @@ export function parseBackup(text: string): Backup {
   if (Array.isArray(u.playlists))
     for (const p of u.playlists)
       if (isObj(p) && typeof p.id === 'string' && typeof p.name === 'string' && Array.isArray(p.songs) && !p.builtin)
-        playlists.push({ id: p.id, name: p.name, songs: p.songs.filter((s): s is string => typeof s === 'string') })
+        playlists.push({ id: p.id, name: clampName(p.name.trim()) || 'Untitled Playlist', songs: p.songs.filter((s): s is string => typeof s === 'string') })
   const songPrefs: Record<string, SongPrefs> = {}
   if (isObj(u.songPrefs)) for (const [id, sp] of Object.entries(u.songPrefs)) if (isObj(sp)) songPrefs[id] = sp as SongPrefs
   const user: UserData = {

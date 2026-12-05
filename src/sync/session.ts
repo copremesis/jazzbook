@@ -6,19 +6,24 @@
 //   signs in gets it merged in and becomes its owner.
 // - Signing out keeps the data (still owned by that account, so a different
 //   account signing in later doesn't absorb it) or removes it from the device.
+// - Deleting an account's synced data keeps the data here, still that
+//   account's ("detached": no sync bookkeeping), so the next different account
+//   asks before replacing it, and the same account merges it back in.
 // - Signing in with a different account than the owner never merges: it waits
 //   until the user agrees (after saving a backup), then replaces the data here
 //   with that account's.
 // - Every account change bumps a generation; requests and saves of an older
 //   generation are dropped, so one account's data never lands in another's.
 import type { AppPrefs, UserData } from '../state/store'
-import { loadShadow, SyncCancelled, SyncEngine, type Shadow, type Transport } from './engine'
+import { loadShadow, newShadow, SyncCancelled, SyncEngine, type Shadow, type Transport } from './engine'
 import type { Change, Positions } from './items'
 
 export interface Owner {
   id: string
   /** email or name, to tell the user whose data is here */
   label?: string
+  /** the account's synced data was deleted: the data here is still its, but nothing syncs until it signs in again */
+  detached?: boolean
 }
 
 export interface SessionDeps {
@@ -40,9 +45,29 @@ export interface SessionDeps {
 
 export type SignOutMode = 'keep' | 'remove' | 'detach'
 
-/** True when the device has anything of the user's (not counting settings). */
+/**
+ * What the user made on this device: songs (their own and edited built-ins),
+ * playlists, favorites, and other changes (per-song settings, trash, deleted
+ * songs). Viewing history and settings don't count.
+ */
+export function dataSummary(u: UserData) {
+  return {
+    songs: Object.keys(u.songs).length,
+    playlists: u.playlists.length,
+    favorites: Object.keys(u.favorites).length,
+    other: Object.keys(u.songPrefs).length + Object.keys(u.trash).length + Object.keys(u.deleted).length,
+  }
+}
+
+/** True when the device has anything the user made (see dataSummary): only then does switching accounts ask first. */
 export function hasData(u: UserData): boolean {
-  return [u.songs, u.favorites, u.trash, u.deleted, u.songPrefs, u.edited, u.imported, u.viewed].some((m) => Object.keys(m).length > 0) || u.playlists.length > 0
+  const s = dataSummary(u)
+  return s.songs + s.playlists + s.favorites + s.other > 0
+}
+
+const noNetwork: Transport = {
+  pull: () => Promise.reject(new Error('offline')),
+  push: () => Promise.reject(new Error('offline')),
 }
 
 export class SyncSession {
@@ -59,9 +84,15 @@ export class SyncSession {
     this.deps = deps
   }
 
+  /** True when the data here is `uid`'s and syncs with it. */
+  private owns(uid: string) {
+    const o = this.deps.owner.get()
+    return o?.id === uid && !o.detached
+  }
+
   /** Whether results for `uid` from generation `gen` may still touch data. */
   private live(uid: string, gen: number) {
-    return this.gen === gen && this.uid === uid && this.deps.owner.get()?.id === uid
+    return this.gen === gen && this.uid === uid && this.owns(uid)
   }
 
   /**
@@ -71,7 +102,7 @@ export class SyncSession {
   async signIn(uid: string, label?: string): Promise<'sync' | 'switch'> {
     if (this.uid === uid) {
       this.label = label ?? this.label
-      if (this.deps.owner.get()?.id === uid) {
+      if (this.owns(uid)) {
         this.waiting = null // (another tab may have done the switch)
         return 'sync'
       }
@@ -82,13 +113,31 @@ export class SyncSession {
     this.label = label
     this.waiting = null
     const owner = this.deps.owner.get()
-    if (owner?.id === uid) return 'sync'
+    if (owner?.id === uid) {
+      if (owner.detached) await this.adopt(null) // its own data: merged back into its account
+      return 'sync'
+    }
     if (owner && hasData(this.deps.data.get().user)) {
       this.waiting = owner
       return 'switch'
     }
     await this.adopt(owner)
     return 'sync'
+  }
+
+  /**
+   * Changes on this device that the account owning the data here (`waiting`)
+   * doesn't have in its synced copy: lost from everywhere but a backup if the
+   * user switches now.
+   */
+  async unsynced(): Promise<number> {
+    const o = this.waiting
+    if (!o) return 0
+    const shadow = o.detached ? newShadow() : loadShadow(await this.deps.shadows.get(o.id))
+    const data = this.deps.data
+    const e = new SyncEngine(shadow, { get: () => data.get(), apply: () => {}, defaults: () => data.defaults() }, noNetwork, this.deps.now)
+    e.diff()
+    return e.pending()
   }
 
   /** The user agreed (after saving a backup): replace the other account's data here with this account's. */
@@ -118,7 +167,7 @@ export class SyncSession {
   /** Loads the bookkeeping and creates the engine (call once signIn() returned "sync"). */
   async start(): Promise<SyncEngine | null> {
     const uid = this.uid
-    if (!uid || this.waiting || this.deps.owner.get()?.id !== uid) return null
+    if (!uid || this.waiting || !this.owns(uid)) return null
     if (this.engine) return this.engine
     const gen = this.gen
     const shadow = loadShadow(await this.deps.shadows.get(uid))
@@ -150,7 +199,7 @@ export class SyncSession {
     const uid = this.uid
     if (!e || !uid) return
     await this.deps.data.flush()
-    if (this.engine === e && this.deps.owner.get()?.id === uid) await this.deps.shadows.set(uid, e.shadow)
+    if (this.engine === e && this.owns(uid)) await this.deps.shadows.set(uid, e.shadow)
   }
 
   /** Stops the engine: requests in flight are dropped. */
@@ -161,7 +210,7 @@ export class SyncSession {
     this.engine = null
     if (!e) return
     e.cancel()
-    if (save && uid && this.deps.owner.get()?.id === uid) {
+    if (save && uid && this.owns(uid)) {
       await this.deps.data.flush()
       await this.deps.shadows.set(uid, e.shadow)
     }
@@ -170,7 +219,7 @@ export class SyncSession {
   /**
    * keep: the data stays here, still owned by this account.
    * remove: the data is deleted from this device (the account keeps its copy).
-   * detach: the data stays here but no longer belongs to the account (its synced copy was deleted).
+   * detach: the data stays here, still the account's, without its sync bookkeeping (its synced copy was deleted).
    */
   async signOut(mode: SignOutMode) {
     const uid = this.uid
@@ -178,12 +227,14 @@ export class SyncSession {
     this.uid = null
     this.waiting = null
     if (!uid || mode === 'keep') return
-    if (this.deps.owner.get()?.id === uid) {
-      this.deps.owner.set(null) // first, so sync in other tabs stops before the data changes
+    const o = this.deps.owner.get()
+    if (o?.id === uid) {
+      // first, so sync in other tabs stops before anything changes
       if (mode === 'remove') {
+        this.deps.owner.set(null)
         this.deps.data.clear()
         await this.deps.data.flush()
-      }
+      } else this.deps.owner.set({ ...o, detached: true })
     }
     await this.deps.shadows.del(uid)
   }
@@ -201,6 +252,34 @@ export function parseFlag(raw: string | null, now: number): { uid: string } | 'p
   }
   return { uid: raw }
 }
+
+/**
+ * What to do on start: reconnect a signed-in device, finish a sign-in that left
+ * the page (Google sign-in comes back with a page load), forget a stale flag,
+ * or nothing (people who never started a sign-in load nothing of it).
+ */
+export function startAction(raw: string | null, now: number): 'resume' | 'finish' | 'forget' | 'none' {
+  const f = parseFlag(raw, now)
+  if (f === 'pending') return 'finish'
+  if (f) return 'resume'
+  return raw ? 'forget' : 'none'
+}
+
+/**
+ * Finishing a sign-in that left the page, once the sign-in service loaded:
+ * signed in; still going (the page came back from the sign-in provider, and the
+ * sign-in screens take it from there); abandoned (nothing to finish: forget
+ * it); or offline (try again later, until the flag expires).
+ */
+export function finishOutcome(r: { loaded: boolean; status?: string; hasUser: boolean; online: boolean; returning: boolean }): 'signed-in' | 'continue' | 'abandoned' | 'offline' {
+  const out = resumeOutcome(r)
+  if (out === 'signed-in') return 'signed-in'
+  if (out === 'offline') return 'offline'
+  return r.returning ? 'continue' : 'abandoned'
+}
+
+/** True when a page address carries a sign-in provider's answer (Clerk adds these on the way back). */
+export const isSignInReturn = (url: string) => /[?&#]__clerk_|sso-callback/.test(url)
 
 /**
  * What a reconnect attempt found. Only a sign-in service that loaded and
