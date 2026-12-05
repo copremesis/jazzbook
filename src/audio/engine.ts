@@ -933,9 +933,9 @@ export const player = new Player()
 
 // ---------------- export ----------------
 
-/** the performance as a WAV file (no count-in unless `countIn`) */
-export async function renderWav(song: Song, s: PlaySettings, onProgress?: (p: number) => void, countIn = false): Promise<Blob> {
-  const perf = buildPerformance(song, { ...s, countIn: countIn ? s.countIn : 'off', loop: null, repeats: s.repeats || 3 })
+/** the performance as a WAV file (no count-in; metronome clicks at the count-in volume, through the click bus) */
+export async function renderWav(song: Song, s: PlaySettings, onProgress?: (p: number) => void): Promise<Blob> {
+  const perf = buildPerformance(song, { ...s, countIn: 'off', loop: null, repeats: s.repeats || 3 })
   const rate = 44100
   // the music starts once the bus compressor has settled
   const lead = COMP_SETTLE - 0.05
@@ -1012,8 +1012,11 @@ export function renderMidi(song: Song, s: PlaySettings): Blob {
       raws.push({ tick: toTicks(e.time), data: [0x90 | ch, e.midi, v] })
       raws.push({ tick: toTicks(e.time + e.dur), data: [0x80 | ch, e.midi, 0] })
     } else {
+      // metronome clicks follow the count-in volume (played live through the click bus gain)
+      const level = e.click ? clickLevel(s.countInVolume) : 1
+      if (level <= 0) continue
       const n = GM_DRUM[e.drum] ?? 76
-      raws.push({ tick: toTicks(e.time), data: [0x99, n, Math.max(1, Math.round(e.vel * 110))] })
+      raws.push({ tick: toTicks(e.time), data: [0x99, n, Math.max(1, Math.min(127, Math.round(e.vel * 110 * level)))] })
       raws.push({ tick: toTicks(e.time) + 60, data: [0x89, n, 0] })
     }
   }

@@ -246,10 +246,49 @@ export function mixStems(band: Float32Array, voice: Float32Array, rate: number, 
 }
 
 /**
+ * mixStems written straight into a mono 16-bit WAV a chunk at a time, so a long take never
+ * needs a second full-length copy in floats or one huge buffer: header and chunks as Blob parts.
+ */
+export function mixStemsWav(band: Float32Array, voice: Float32Array, rate: number, offsetMs: number, balance: number, chunk = 1 << 16): ArrayBuffer[] {
+  const g = balanceGains(balance)
+  const shift = Math.round((offsetMs / 1000) * rate)
+  const frames = band.length
+  const header = encodeWav([new Float32Array(0)], rate)
+  const hv = new DataView(header)
+  hv.setUint32(4, 36 + frames * 2, true)
+  hv.setUint32(40, frames * 2, true)
+  const parts: ArrayBuffer[] = [header]
+  for (let start = 0; start < frames; start += chunk) {
+    const n = Math.min(chunk, frames - start)
+    const view = new DataView(new ArrayBuffer(n * 2))
+    for (let k = 0; k < n; k++) {
+      const i = start + k
+      const j = i + shift
+      const x = band[i] * g.band + (j >= 0 && j < voice.length ? voice[j] : 0) * g.voice
+      const v = Math.max(-1, Math.min(1, Math.fround(x)))
+      view.setInt16(k * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true)
+    }
+    parts.push(view.buffer)
+  }
+  return parts
+}
+
+/** the first `frames` samples of `channels` summed to one channel (findLag reads only the start) */
+export function monoHead(channels: Float32Array[], frames: number): Float32Array {
+  const n = Math.min(frames, channels[0]?.length ?? 0)
+  const out = new Float32Array(n)
+  for (const d of channels) for (let i = 0; i < n; i++) out[i] += d[i]
+  return out
+}
+
+/** how much of the start findLag compares */
+export const LAG_SECONDS = 20
+
+/**
  * How far `main` is shifted against `ref` (seconds): main[t + lag] matches ref[t]. Correlates the
  * first `seconds` at about 2 kHz. Null when they don't match well enough to tell.
  */
-export function findLag(main: Float32Array, ref: Float32Array, rate: number, maxLag = 0.5, seconds = 20): number | null {
+export function findLag(main: Float32Array, ref: Float32Array, rate: number, maxLag = 0.5, seconds = LAG_SECONDS): number | null {
   const d = Math.max(1, Math.round(rate / 2000))
   const down = (x: Float32Array) => {
     const n = Math.floor(Math.min(x.length, seconds * rate) / d)

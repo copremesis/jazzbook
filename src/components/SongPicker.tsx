@@ -44,7 +44,12 @@ export function SongPicker({ playlist, songs, favorites, viewed, onClose }: Prop
   // recent and playlist order mean something; search results go best match first
   const results = useMemo(() => (query.trim() || scope === 'all' || scope === 'favorites' ? rankSongs(source, query) : source), [source, query, scope])
 
-  useEffect(() => setActive(0), [query, scope])
+  // new results start at the top, with the first one highlighted
+  useEffect(() => {
+    setActive(0)
+    if (body.current) body.current.scrollTop = 0
+    setScroll(0)
+  }, [query, scope])
   useEffect(() => {
     input.current?.focus()
     const el = body.current
@@ -78,7 +83,15 @@ export function SongPicker({ playlist, songs, favorites, viewed, onClose }: Prop
       e.preventDefault()
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey) return onClose()
       const s = results[active]
-      if (s) toggle(s)
+      const el = body.current
+      // only the highlighted row you can see: one scrolled out of view comes back into view first
+      if (!s || !el) return
+      const top = active * ROW
+      if (top + ROW <= el.scrollTop || top >= el.scrollTop + el.clientHeight) {
+        el.scrollTop = Math.max(0, top - (el.clientHeight - ROW) / 2)
+        return
+      }
+      toggle(s)
     } else if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()

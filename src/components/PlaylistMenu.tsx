@@ -1,6 +1,6 @@
 // Popover listing the user's playlists with checkmarks, for one song or a selection.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPlaylist, togglePlaylistSongs, type Playlist } from '../state/store'
+import { createPlaylist, playlistName, togglePlaylistSongs, type Playlist } from '../state/store'
 
 export const SUGGESTED_PLAYLIST = 'Tunes I Know'
 
@@ -41,8 +41,15 @@ export function PlaylistMenu({ songIds, playlists, x, y, onClose, onToast }: Pro
     return () => window.removeEventListener('keydown', h, true)
   }, [onClose])
 
+  // nothing to add (the songs went out of view): close rather than act on an empty set
+  const empty = !songIds.length
+  useEffect(() => {
+    if (empty) onClose()
+  }, [empty, onClose])
+
   const what = songIds.length === 1 ? '' : `${count(songIds.length)} `
   const toggle = (p: Playlist) => {
+    if (empty) return onClose()
     const all = songIds.every((s) => p.songs.includes(s))
     togglePlaylistSongs(p.id, songIds)
     onToast(all ? `Removed ${what}from “${p.name}”` : `Added ${what}to “${p.name}”`)
@@ -50,11 +57,12 @@ export function PlaylistMenu({ songIds, playlists, x, y, onClose, onToast }: Pro
   }
   const create = (n: string) => {
     const nm = n.trim()
-    if (!nm) return
-    createPlaylist(nm, songIds)
-    onToast(`Added ${what}to new playlist “${nm}”`)
+    if (!nm || empty) return
+    const id = createPlaylist(nm, songIds)
+    onToast(`Added ${what}to new playlist “${playlistName(id) ?? nm}”`)
     onClose()
   }
+  if (empty) return null
   const suggest = !playlists.some((p) => p.name.toLowerCase() === SUGGESTED_PLAYLIST.toLowerCase())
 
   return (

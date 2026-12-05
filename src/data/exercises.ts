@@ -169,6 +169,13 @@ Abmaj7 | Db7 | 1. Gm7 C7b9 | Fm7 Bb7 } 2. Fm7 Bb7 | Ebmaj7 ||
 [B] Am7 | D7 | Gmaj7 | Gm7 C7 |
 Fm7 | Bb7 | Ebmaj7 | Fm7 Bb7 |]
 `),
+  // ii-V-I with Coltrane's major-third cycle, into C, Ab and E
+  ex('Coltrane Changes', 'mediumUp', 'C', '44', 16, `
+[A] Dm7 Eb7 | Abmaj7 B7 | Emaj7 G7 | Cmaj7 |
+Bbm7 B7 | Emaj7 G7 | Cmaj7 Eb7 | Abmaj7 |
+F#m7 G7 | Cmaj7 Eb7 | Abmaj7 B7 | Emaj7 |
+[B] Em7 A7 | Dm7 G7 | Cmaj7 | Em7 A7 |]
+`),
   // dominant sevenths around the cycle of fourths, two bars each
   ex('Dominant 7 Workout', 'medium', 'C', '44', 24, perKey(CYCLE, (k) => `${k}7 | % |`, 2, [0, 6])),
   // Lydian dominants down in half steps, the way tritone subs move
@@ -213,6 +220,12 @@ Dm7 G7 | Cm7 F7 | Bbmaj7 | Cm7 F7 |]
 Cm7 | % | Gø7 | C7b9 ||
 [B] Fm7 | Bb7 | Ebmaj7 | Abmaj7 |
 Dø7 | G7alt | Cm7 | Dø7 G7alt |]
+`),
+  // ii-Vs falling in half steps through all twelve
+  ex('II-V Chain', 'mediumUp', 'C', '44', 12, `
+[A] Em7 A7 | Ebm7 Ab7 | Dm7 G7 | Dbm7 Gb7 |
+Cm7 F7 | Bm7 E7 | Bbm7 Eb7 | Am7 D7 |
+Abm7 Db7 | Gm7 C7 | F#m7 B7 | Fm7 Bb7 |]
 `),
   // tonics a whole step apart, so each new ii is the old tonic made minor; a half step down halfway
   ex(
@@ -273,7 +286,7 @@ Gm7 | C7 | Am7 D7 | Gm7 C7 ||
 [B] Fmaj7 | Cm7 F7 | Bbmaj7 | Bbm7 Eb7 |
 Am7 D7 | Gm7 C7 | Fmaj7 D7 | Gm7 C7 |]
 `),
-  // a ii-V a whole step down to bVII, and a passing diminished
+  // a ii-V to bIII (Cm7 F7 to Bbmaj7 in G), and a passing diminished
   ex('Medium Jazz 3', 'medium', 'G', '44', 16, `
 [A] Gmaj7 | Bm7 E7 | Am7 D7 | Gmaj7 |
 Cm7 | F7 | Bbmaj7 | Am7 D7 ||
@@ -339,7 +352,6 @@ Em7 | % | Am7 | B7alt ||
 [B] Cmaj7 | D | Em7 | % |
 Cmaj7 | D | B7sus | B7alt |]
 `),
-  // beyond the basics
   ex('Rhythm Changes', 'mediumUp', 'Bb', '44', 32, `
 {[A] Bbmaj7 Gm7 | Cm7 F7 | Dm7 G7 | Cm7 F7 |
 Fm7 Bb7 | Ebmaj7 Eo7 | 1. Dm7 G7 | Cm7 F7 } 2. Cm7 F7 | Bb6 ||
@@ -347,44 +359,6 @@ Fm7 Bb7 | Ebmaj7 Eo7 | 1. Dm7 G7 | Cm7 F7 } 2. Cm7 F7 | Bb6 ||
 C7 | % | F7 | % ||
 [A] Bbmaj7 Gm7 | Cm7 F7 | Dm7 G7 | Cm7 F7 |
 Fm7 Bb7 | Ebmaj7 Eo7 | Cm7 F7 | Bb6 |]
-`),
-  // I-VI7-ii-V, then I-I7 and the ii-V of the next key up a fourth
-  ex(
-    'Turnarounds in 12 Keys',
-    'medium',
-    'C',
-    '44',
-    48,
-    perKey(CYCLE, (k, next) => {
-      const sh = useSharps(k)
-      const nsh = useSharps(next)
-      return `${k}maj7 ${up(k, 9, sh)}7 | ${up(k, 2, sh)}m7 ${up(k, 7, sh)}7 | ${k}maj7 ${k}7 | ${up(next, 2, nsh)}m7 ${up(next, 7, nsh)}7 |`
-    }, 1, [0, 6]),
-  ),
-  // ii, then the dominant a tritone away (bII7), around the cycle
-  ex(
-    'Tritone Subs in 12 Keys',
-    'medium',
-    'C',
-    '44',
-    24,
-    perKey(CYCLE, (k) => {
-      const sh = useSharps(k)
-      return `${up(k, 2, sh)}m7 ${up(k, 1, false)}7 | ${k}maj7 |`
-    }, 2, [0, 6]),
-  ),
-  // ii-Vs falling in half steps through all twelve
-  ex('II-V Chain', 'mediumUp', 'C', '44', 12, `
-[A] Em7 A7 | Ebm7 Ab7 | Dm7 G7 | Dbm7 Gb7 |
-Cm7 F7 | Bm7 E7 | Bbm7 Eb7 | Am7 D7 |
-Abm7 Db7 | Gm7 C7 | F#m7 B7 | Fm7 Bb7 |]
-`),
-  // ii-V-I with Coltrane's major-third cycle, into C, Ab and E
-  ex('Coltrane Changes', 'mediumUp', 'C', '44', 16, `
-[A] Dm7 Eb7 | Abmaj7 B7 | Emaj7 G7 | Cmaj7 |
-Bbm7 B7 | Emaj7 G7 | Cmaj7 Eb7 | Abmaj7 |
-F#m7 G7 | Cmaj7 Eb7 | Abmaj7 B7 | Emaj7 |
-[B] Em7 A7 | Dm7 G7 | Cmaj7 | Em7 A7 |]
 `),
   ex('Samba 1', 'samba', 'D-', '44', 16, `
 [A] Dm7 | % | Eø7 | A7b9 |
@@ -398,4 +372,29 @@ Am7 | D7 | Gm7 | C7 ||
 [B] Cm7 | F7 | Bbmaj7 | Bbm6 |
 Am7 | D7b9 | Gm7 | C7 |]
 `),
+  // ii, then the dominant a tritone away (bII7), around the cycle
+  ex(
+    'Tritone Subs in 12 Keys',
+    'medium',
+    'C',
+    '44',
+    24,
+    perKey(CYCLE, (k) => {
+      const sh = useSharps(k)
+      return `${up(k, 2, sh)}m7 ${up(k, 1, false)}7 | ${k}maj7 |`
+    }, 2, [0, 6]),
+  ),
+  // I-VI7-ii-V, then I-I7 and the ii-V of the next key up a fourth
+  ex(
+    'Turnarounds in 12 Keys',
+    'medium',
+    'C',
+    '44',
+    48,
+    perKey(CYCLE, (k, next) => {
+      const sh = useSharps(k)
+      const nsh = useSharps(next)
+      return `${k}maj7 ${up(k, 9, sh)}7 | ${up(k, 2, sh)}m7 ${up(k, 7, sh)}7 | ${k}maj7 ${k}7 | ${up(next, 2, nsh)}m7 ${up(next, 7, nsh)}7 |`
+    }, 1, [0, 6]),
+  ),
 ]

@@ -35,7 +35,8 @@ import {
   revertSong,
   saveSong,
   songById,
-  setPlaylistSongs,
+  playlistName,
+  restorePlaylistSongs,
   setPrefs,
   setSongPrefs,
   toggleFavorite,
@@ -97,6 +98,16 @@ interface Toast {
   text: string
   undo?: () => void
 }
+
+// the built-in lists before the curated ones, by their old ids bp0, bp1…, and the list that replaces each
+const OLD_BUILTIN: [name: string, now: string | null][] = [
+  ['Jazz Standards', 'top-100'],
+  ['Brazilian', null],
+  ['Latin', null],
+  ['Blues', null],
+  ['Pop', null],
+  ['Country', null],
+]
 
 const DIAGRAM_MODES = ['off', 'piano', 'guitar', 'ukulele', 'live'] as const
 const DIAGRAM_LABELS = { off: 'Off', piano: 'Piano', guitar: 'Guitar', ukulele: 'Ukulele', live: 'Live voicing' }
@@ -164,6 +175,17 @@ export default function App() {
     return () => window.removeEventListener('hashchange', run)
   }, [ready, go])
 
+  // links to the built-in lists from before the curated ones (#l=pl:bp<n>): the closest list now, and say so
+  useEffect(() => {
+    if (!ready) return
+    const m = /^pl:bp(\d+)$/.exec(route.list)
+    if (!m || builtinPlaylists.some((p) => p.id === m[0].slice(3)) || getState().user.playlists.some((p) => p.id === m[0].slice(3))) return
+    const old = OLD_BUILTIN[Number(m[1])]
+    const now = old?.[1] && builtinPlaylists.find((p) => p.id === old[1])
+    go({ list: now ? `pl:${now.id}` : 'all' }, true)
+    setToast(old ? (now ? `“${old[0]}” is now “${now.name}”` : `The “${old[0]}” list is gone, showing All Songs`) : 'That list is gone, showing All Songs')
+  }, [ready, route.list, builtinPlaylists, go, setToast])
+
   // freeze the Last Viewed order while browsing it, so arrow keys don't bounce
   const viewedSnapshot = useMemo(() => (route.list === 'viewed' ? { ...getState().user.viewed } : null), [route.list])
 
@@ -221,6 +243,12 @@ export default function App() {
     setMulti(new Set())
     setAnchor(null)
   }, [route.list])
+  // and holds only songs on screen: a search (or a removal) that hides picked songs drops them,
+  // so the bar, the menu, drag and Backspace never act on songs you can't see
+  const multiIds = useMemo(() => visibleList.filter((s) => multi.has(s.id)).map((s) => s.id), [visibleList, multi])
+  useEffect(() => {
+    if (multiIds.length !== multi.size) setMulti(new Set(multiIds))
+  }, [multiIds, multi])
   useEffect(() => {
     if (renaming && route.list !== `pl:${renaming}`) setRenaming(null)
     if (picker && route.list !== `pl:${picker}`) setPicker(null)
@@ -300,12 +328,14 @@ export default function App() {
   // remove songs from the playlist on screen, with Undo
   const removeSongs = useCallback(
     (ids: string[]) => {
-      if (!userPl || !ids.length) return
-      const before = userPl.songs
-      removeFromPlaylist(userPl.id, ids)
+      const before = userPl?.songs ?? []
+      const gone = ids.filter((id) => before.includes(id))
+      if (!userPl || !gone.length) return
+      removeFromPlaylist(userPl.id, gone)
       setMulti(new Set())
-      const one = ids.length === 1 ? allSongs().find((s) => s.id === ids[0])?.title : null
-      setToast(one ? `Removed “${one}”` : `Removed ${ids.length} songs`, () => setPlaylistSongs(userPl.id, before))
+      const one = gone.length === 1 ? allSongs().find((s) => s.id === gone[0])?.title : null
+      // Undo puts back only these songs, where they were: songs added meanwhile stay
+      setToast(one ? `Removed “${one}”` : `Removed ${gone.length} songs`, () => restorePlaylistSongs(userPl.id, before, gone))
     },
     [userPl, setToast],
   )
@@ -314,7 +344,9 @@ export default function App() {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (route.edit || picker || plMenu || document.querySelector('.install-card')) return
+      // nothing acts behind the editor, a dialog or sheet (settings, import, song picker, takes,
+      // record setup, install card, sign-in) or the add-to-playlist popover: they handle their own keys
+      if (route.edit || dialog || picker || plMenu || installOpen || modalOpen()) return
       // Esc closes a menu, then a pane opened over the others (from its search field too), then a selection
       if (e.key === 'Escape') {
         if (menu) setMenu(null)
@@ -322,6 +354,8 @@ export default function App() {
         else if (multi.size && t.tagName !== 'INPUT') setMulti(new Set())
         return
       }
+      // an open context menu only takes Esc (or a click)
+      if (menu) return
       if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return
       if (e.key === ' ') {
         // space on a hidden chord reveals it; everywhere else it plays or stops
@@ -353,8 +387,8 @@ export default function App() {
           requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.search input')?.focus())
         }
       } else if ((e.key === 'Backspace' || e.key === 'Delete') && userPl && !e.altKey) {
-        // remove the picked songs (or the open one) from your playlist
-        const ids = multi.size ? [...multi] : route.song ? [route.song] : []
+        // remove the picked songs on screen (or the open one) from your playlist
+        const ids = multi.size ? multiIds : route.song && userPl.songs.includes(route.song) ? [route.song] : []
         if (!ids.length) return
         e.preventDefault()
         removeSongs(ids)
@@ -364,7 +398,7 @@ export default function App() {
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [ps.playing, play, stop, visibleList, route, go, changeSettings, settings.transpose, picker, plMenu, dialog, menu, overlay, closeOverlay, multi, userPl, query, removeSongs])
+  }, [ps.playing, play, stop, visibleList, route, go, changeSettings, settings.transpose, picker, plMenu, dialog, installOpen, menu, overlay, closeOverlay, multi, multiIds, userPl, query, removeSongs])
 
   const measures = useMemo(() => (song ? buildMeasures(parseMusic(song.music)) : []), [song])
   const order = useMemo(() => formOrder(measures, settings.repeats), [measures, settings.repeats])
@@ -463,11 +497,11 @@ export default function App() {
 
   const songMenu = (s: Song, x: number, y: number) => {
     // right-click inside a Cmd/Shift selection acts on the whole selection
-    if (multi.size > 1 && multi.has(s.id)) {
-      const ids = visibleList.filter((x) => multi.has(x.id)).map((x) => x.id)
+    if (multiIds.length > 1 && multiIds.includes(s.id)) {
+      const ids = multiIds
       const items: Menu['items'] = [
         { label: `Add ${ids.length} songs to Playlist…`, action: () => setPlMenu({ ids, x, y }) },
-        { label: `Copy share link for ${ids.length} songs`, action: () => copyShare(visibleList.filter((x) => multi.has(x.id))) },
+        { label: `Copy share link for ${ids.length} songs`, action: () => copyShare(visibleList.filter((x) => ids.includes(x.id))) },
       ]
       if (userPl) items.push({ label: `Remove ${ids.length} songs from this playlist`, action: () => removeSongs(ids) })
       items.push({ label: 'Clear selection', action: () => setMulti(new Set()) })
@@ -538,7 +572,7 @@ export default function App() {
       action: () => {
         const id = duplicatePlaylist(p)
         openList(`pl:${id}`)
-        setToast(p.builtin ? `Copied “${p.name}” to My Playlists` : 'Playlist duplicated')
+        setToast(p.builtin ? `Copied to My Playlists as “${playlistName(id)}”` : `Duplicated as “${playlistName(id)}”`)
       },
     })
     items.push({ label: 'Copy share link', action: () => copyShare(playlistSongs(p), p.name) })
@@ -637,7 +671,6 @@ export default function App() {
   const showChart = !!song && (wide || !!route.song)
   const sidebarOpen = layout.sidebarDocked || overlay === 'sidebar'
   const playerOpen = layout.playerDocked || overlay === 'player'
-  const multiIds = visibleList.filter((s) => multi.has(s.id)).map((s) => s.id)
 
   const navButton = (id: ListId, label: string, n: number, icon: string, p?: Playlist) => (
     <button
@@ -755,7 +788,7 @@ export default function App() {
           onClick={() => {
             const id = duplicatePlaylist(currentList.pl!)
             openList(`pl:${id}`)
-            setToast(`Copied “${currentList.pl!.name}” to My Playlists`)
+            setToast(`Copied to My Playlists as “${playlistName(id)}”`)
           }}
         >
           Duplicate
@@ -792,7 +825,7 @@ export default function App() {
     'Tap + to write your first chart'
   ) : undefined
 
-  const selectionBar = multi.size > 0 && (
+  const selectionBar = multiIds.length > 0 && (
     <div className="select-bar">
       <span>{multiIds.length} selected</span>
       <span className="grow" />
@@ -914,7 +947,7 @@ export default function App() {
             query={query}
             empty={emptyList}
             editable={userPl ? { onMove: (a, b) => movePlaylistSong(userPl.id, a, b), onRemove: (id) => removeSongs([id]) } : undefined}
-            dragIds={wide ? (id) => (multi.has(id) ? multiIds : [id]) : undefined}
+            dragIds={wide ? (id) => (multiIds.includes(id) ? multiIds : [id]) : undefined}
             foot={selectionBar || undefined}
           />
         </section>
@@ -1172,7 +1205,21 @@ function RenameInput({ name, onDone }: { name: string; onDone: (name: string | n
   )
 }
 
+/** a dialog, sheet, popover or the sign-in window is open: the page's own shortcuts wait */
+const MODAL = '[role="dialog"], [aria-modal="true"], .popover-catcher, .cl-modalBackdrop'
+function modalOpen(): boolean {
+  return !!document.querySelector(MODAL)
+}
+
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  // Esc closes the sheet, unless the sign-in window is open over it
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('.cl-modalBackdrop')) onClose()
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [onClose])
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>

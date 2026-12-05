@@ -150,6 +150,10 @@
   max-width: calc(100vw - 32px);
   text-align: center;
 }
+/* both messages at once: this one sits above the app's, so its Undo stays visible */
+.toast ~ .rec-toast {
+  bottom: calc(140px + env(safe-area-inset-bottom));
+}
 
 /* setup and takes */
 .rec-hint {
@@ -282,6 +286,17 @@
   width: 15px;
   height: 15px;
   border-width: 2px;
+}
+/* Share on an adjusted take: "Preparing…", then "Share now" for a second tap */
+.rec-share-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex: none;
+}
+.rec-slider .range:disabled {
+  opacity: 0.4;
 }
 .rec-warn {
   margin: 0;

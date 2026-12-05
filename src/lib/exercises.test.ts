@@ -23,8 +23,10 @@ describe('exercises', () => {
     }
   })
 
-  test('titles are unique and each style is the one named', () => {
+  test('titles are unique, in alphabetical order, and each style is the one named', () => {
     expect(new Set(EXERCISES.map((e) => e.title)).size).toBe(EXERCISES.length)
+    const titles = EXERCISES.map((e) => e.title)
+    expect(titles).toEqual([...titles].sort())
     for (const e of EXERCISES) {
       const st = styleFor(e.groove, e.style)
       expect(st.id).toBe(e.groove)
