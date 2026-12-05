@@ -396,7 +396,9 @@ export class Recorder {
     for (const n of s.nodes) n.disconnect()
     s.nodes = []
     s.analyser = null
-    setAudioSession('playback')
+    // a cancelled take cleaning up late (its permission prompt answered after a new take began)
+    // must not switch the audio session back to playback under the take now recording
+    if (!this.session || this.session.token === s.token) setAudioSession('playback')
   }
 
   /** ask the browser not to clear the takes when space runs low (Safari otherwise may after weeks unused) */

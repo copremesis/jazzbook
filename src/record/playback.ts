@@ -3,7 +3,7 @@
 // follows the audio clock, nudging the video's speed when it drifts.
 import { player } from '../audio/engine'
 import { takes } from './db'
-import { balanceGains, encodeWav, findLag, mixStems, playbackSchedule, type TakeMeta } from './takes'
+import { balanceGains, findLag, LAG_SECONDS, MAX_TAKE_SECONDS, mixStemsWav, monoHead, playbackSchedule, type TakeMeta } from './takes'
 
 export interface PlaybackState {
   id: string | null
@@ -14,10 +14,15 @@ export interface PlaybackState {
   error: string
 }
 
-/** decoding a long take holds it all in memory; past this the recorded mix plays as a file */
-const MAX_DECODE_SECONDS = 12 * 60
-/** measuring the video file's lag decodes its sound too; skip it for long takes */
-const MAX_LAG_SECONDS = 6 * 60
+// Decoded sound takes about 0.4 MB a second of take (two channels of floats at 48 kHz), and
+// phones and tablets (a coarse pointer) have far less memory for it than computers.
+const phone = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
+/** in-app playback decodes the stems; past this the recorded mix plays as a file */
+export const maxDecodeSeconds = () => (phone() ? 6 * 60 : 12 * 60)
+/** a file with the sync and balance applied decodes the whole take too; past this, it is shared as recorded */
+export const maxAdjustSeconds = () => (phone() ? 6 * 60 : MAX_TAKE_SECONDS)
+/** measuring the video file's lag decodes its sound as well; skip it for long takes */
+const maxLagSeconds = () => (phone() ? 3 * 60 : 6 * 60)
 
 export class TakePlayback {
   state: PlaybackState = { id: null, playing: false, loading: false, pos: 0, duration: 0, error: '' }
@@ -80,7 +85,7 @@ export class TakePlayback {
     const start = from ?? (same && this.state.pos < meta.duration - 0.05 ? this.state.pos : 0)
     this.meta = meta
     this.set({ id: meta.id, duration: meta.duration, pos: start, error: '' })
-    this.mediaOnly = meta.duration > MAX_DECODE_SECONDS
+    this.mediaOnly = meta.duration > maxDecodeSeconds()
     if (!this.mediaOnly && this.bufId !== meta.id) {
       this.set({ loading: true })
       try {
@@ -100,7 +105,7 @@ export class TakePlayback {
     }
     if (token !== this.token) return
     if (meta.video && !this.mediaOnly && meta.mainLag === undefined) {
-      const lag = meta.duration <= MAX_LAG_SECONDS ? await this.measureLag(meta, ctx) : 0
+      const lag = meta.duration <= maxLagSeconds() ? await this.measureLag(meta, ctx) : 0
       if (token !== this.token) return
       meta = { ...meta, mainLag: lag }
       this.meta = meta
@@ -240,18 +245,18 @@ export class TakePlayback {
       const stems = this.buf
       if (!blob || !stems) return 0
       const main = await ctx.decodeAudioData(await blob.arrayBuffer())
-      const mono = (b: AudioBuffer) => {
-        const out = new Float32Array(b.length)
-        for (let c = 0; c < b.numberOfChannels; c++) {
-          const d = b.getChannelData(c)
-          for (let i = 0; i < d.length; i++) out[i] += d[i]
-        }
-        return out
-      }
+      // findLag compares only the start: copy just that, not the whole take
+      const frames = Math.ceil(LAG_SECONDS * ctx.sampleRate)
+      const mono = (b: AudioBuffer) => monoHead(Array.from({ length: b.numberOfChannels }, (_, c) => b.getChannelData(c)), frames)
       return findLag(mono(main), mono(stems), ctx.sampleRate) ?? 0
     } catch {
       return 0
     }
+  }
+
+  /** the take's stems if they are decoded already (for the export) */
+  decoded(id: string): AudioBuffer | null {
+    return this.bufId === id ? this.buf : null
   }
 
   /** balance and offset changes while playing */
@@ -291,14 +296,26 @@ export class TakePlayback {
 
 export const takePlayback = new TakePlayback()
 
-/** The take as heard in the panel (offset and balance applied), as a WAV file. */
+export class TakeTooLongError extends Error {
+  constructor() {
+    super('too long to adjust on this device')
+  }
+}
+
+/**
+ * The take as heard in the panel (offset and balance applied), as a WAV file. Reuses the stems
+ * the panel already decoded to play the take, and writes the file in chunks. Throws
+ * TakeTooLongError past maxAdjustSeconds() rather than run a phone out of memory.
+ */
 export async function renderTakeWav(meta: TakeMeta): Promise<Blob> {
-  const blob = await takes.file(meta.id, 'stems')
-  if (!blob) throw new Error('missing')
-  const ctx = player.ensureCtx()
-  const buf = await ctx.decodeAudioData(await blob.arrayBuffer())
+  if (meta.duration > maxAdjustSeconds()) throw new TakeTooLongError()
+  let buf = takePlayback.decoded(meta.id)
+  if (!buf) {
+    const blob = await takes.file(meta.id, 'stems')
+    if (!blob) throw new Error('missing')
+    buf = await player.ensureCtx().decodeAudioData(await blob.arrayBuffer())
+  }
   const band = buf.getChannelData(0)
-  const voice = buf.numberOfChannels > 1 ? buf.getChannelData(1) : new Float32Array(band.length)
-  const mix = mixStems(band, voice, buf.sampleRate, meta.offset, meta.balance)
-  return new Blob([encodeWav([mix], buf.sampleRate)], { type: 'audio/wav' })
+  const voice = buf.numberOfChannels > 1 ? buf.getChannelData(1) : new Float32Array(0)
+  return new Blob(mixStemsWav(band, voice, buf.sampleRate, meta.offset, meta.balance), { type: 'audio/wav' })
 }

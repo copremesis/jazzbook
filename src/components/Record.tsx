@@ -1,10 +1,10 @@
 // Record yourself over the band: the record button next to play, the takes panel, the live
 // camera preview and recording messages. The panel and overlays render once, from RecordLayer.
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import type { PlaySettings } from '../audio/engine'
 import type { Song } from '../lib/ireal'
 import { takes } from '../record/db'
-import { renderTakeWav, takePlayback } from '../record/playback'
+import { maxAdjustSeconds, maxDecodeSeconds, renderTakeWav, takePlayback } from '../record/playback'
 import { canRecord, downloadBlob, recorder } from '../record/recorder'
 import { formatBytes, formatDuration, keyLabel, MAX_OFFSET_MS, MIN_OFFSET_MS, storageWarning, takeDate, takeFileName, type TakeMeta } from '../record/takes'
 import './record.css'
@@ -75,7 +75,7 @@ function useTakes(songId?: string) {
   return { list, total }
 }
 
-function Range({ value, min, max, step, onChange, label }: { value: number; min: number; max: number; step: number; onChange: (v: number) => void; label: string }) {
+function Range({ value, min, max, step, onChange, label, disabled }: { value: number; min: number; max: number; step: number; onChange: (v: number) => void; label: string; disabled?: boolean }) {
   const p = ((value - min) / (max - min)) * 100
   return (
     <input
@@ -86,6 +86,7 @@ function Range({ value, min, max, step, onChange, label }: { value: number; min:
       step={step}
       value={value}
       aria-label={label}
+      disabled={disabled}
       style={{ '--p': `${Math.max(0, Math.min(100, p))}%` } as CSSProperties}
       onChange={(e) => onChange(Number(e.target.value))}
     />
@@ -273,10 +274,15 @@ function canShareFiles(): boolean {
   }
 }
 
+/** a sound-only take you adjusted: its file is the mix as you hear it, made on the device */
+const needsMix = (t: TakeMeta) => !t.video && (t.offset !== 0 || t.balance !== 0.5)
+/** can this device apply the sync and balance to the take (playing it or as a file) */
+const adjustable = (t: TakeMeta) => t.duration <= maxAdjustSeconds()
+const mixKey = (t: TakeMeta) => `${t.id}:${t.offset}:${t.balance}`
+
 /** the file to hand out: the recorded mix, or for a sound-only take you adjusted, the mix as you hear it */
 async function exportFile(t: TakeMeta): Promise<File> {
-  const adjusted = !t.video && (t.offset !== 0 || t.balance !== 0.5)
-  if (adjusted) return new File([await renderTakeWav(t)], takeFileName(t, 'wav'), { type: 'audio/wav' })
+  if (needsMix(t) && adjustable(t)) return new File([await renderTakeWav(t)], takeFileName(t, 'wav'), { type: 'audio/wav' })
   const blob = await takes.file(t.id, 'main')
   if (!blob) throw new Error('missing')
   return new File([blob], takeFileName(t), { type: blob.type.split(';')[0] })
@@ -292,7 +298,52 @@ function TakesPanel({ songId, title, onClose }: { songId: string; title: string;
   const [blob, setBlob] = useState<Blob | null>(null)
   const media = useRef<HTMLVideoElement>(null)
   const share = canShareFiles()
-  const current = list.find((t) => t.id === selected) ?? list[0]
+  const stored = list.find((t) => t.id === selected) ?? list[0]
+  // slider moves show (and play) at once and save a moment later, so quick key presses all count
+  const [local, setLocal] = useState<{ id: string; offset: number; balance: number } | null>(null)
+  const current = stored && local?.id === stored.id ? { ...stored, offset: local.offset, balance: local.balance } : stored
+  const pendingSave = useRef<{ id: string; p: { offset: number; balance: number }; timer: number } | null>(null)
+  const flushSave = useCallback(() => {
+    const s = pendingSave.current
+    if (!s) return
+    clearTimeout(s.timer)
+    pendingSave.current = null
+    void takes.update(s.id, s.p)
+  }, [])
+  // another take picked, or the panel closed: save now
+  useEffect(() => flushSave, [stored?.id, flushSave])
+
+  // the adjusted file of a sound-only take, made ahead of a Share tap (iPhone lets a share start
+  // only straight from a tap, so it can't wait for the mixdown)
+  const [prepared, setPrepared] = useState<{ key: string; file: File } | null>(null)
+  const [preparing, setPreparing] = useState('')
+  const [shareAsked, setShareAsked] = useState('') // Share tapped before the file was ready
+  const wanted = useRef('')
+  const prepare = (t: TakeMeta) => {
+    const key = mixKey(t)
+    if (prepared?.key === key || wanted.current === key) return
+    wanted.current = key
+    setPreparing(key)
+    exportFile(t)
+      .then((file) => {
+        if (wanted.current === key) setPrepared({ key, file })
+      })
+      .catch(() => {
+        if (wanted.current !== key) return
+        wanted.current = ''
+        setShareAsked('')
+        setUi({ toast: 'Could not export the take' })
+      })
+      .finally(() => setPreparing((k) => (k === key ? '' : k)))
+  }
+  const curKey = current ? mixKey(current) : ''
+  const premix = !!current && share && needsMix(current) && adjustable(current)
+  useEffect(() => {
+    if (!premix || !current) return
+    // once the sliders settle
+    const t = setTimeout(() => prepare(current), 700)
+    return () => clearTimeout(t)
+  }, [curKey, premix])
 
   useEffect(() => {
     void navigator.storage?.estimate?.().then((e) => setQuota(e.quota)).catch(() => {})
@@ -324,22 +375,32 @@ function TakesPanel({ songId, title, onClose }: { songId: string; title: string;
   const playing = pb.playing && pb.id === current?.id
   const pos = pb.id === current?.id ? pb.pos : 0
   const patch = (t: TakeMeta, p: Partial<Pick<TakeMeta, 'offset' | 'balance'>>) => {
-    takePlayback.update({ ...t, ...p })
-    void takes.update(t.id, p)
+    const next = { ...t, ...p }
+    setLocal({ id: t.id, offset: next.offset, balance: next.balance })
+    takePlayback.update(next)
+    if (pendingSave.current && pendingSave.current.id !== t.id) flushSave()
+    if (pendingSave.current) clearTimeout(pendingSave.current.timer)
+    pendingSave.current = { id: t.id, p: { offset: next.offset, balance: next.balance }, timer: window.setTimeout(flushSave, 400) }
   }
-  const hand = async (t: TakeMeta, how: 'share' | 'download') => {
-    setBusy(t.id + how)
+  /** Share from the tap itself, never after waiting: a file not ready yet is made, then "Share now" */
+  const shareNow = (t: TakeMeta) => {
+    const mixed = needsMix(t) && adjustable(t)
+    const f = mixed ? (prepared?.key === mixKey(t) ? prepared.file : null) : blob && new File([blob], takeFileName(t), { type: blob.type.split(';')[0] })
+    if (!f) {
+      setShareAsked(mixKey(t))
+      prepare(t)
+      return
+    }
+    setShareAsked('')
+    navigator.share({ files: [f], title: t.songTitle }).catch((e) => {
+      if ((e as { name?: string })?.name !== 'AbortError') downloadBlob(f, f.name)
+    })
+  }
+  const download = async (t: TakeMeta) => {
+    setBusy(t.id)
     try {
-      // sharing must start within the tap on iPhone, so use the file already loaded when possible
-      const ready = blob && t.id === current?.id && (t.video || (t.offset === 0 && t.balance === 0.5))
-      const f = ready ? new File([blob], takeFileName(t), { type: blob.type.split(';')[0] }) : await exportFile(t)
-      if (how === 'share') {
-        try {
-          await navigator.share({ files: [f], title: t.songTitle })
-        } catch (e) {
-          if ((e as { name?: string })?.name !== 'AbortError') downloadBlob(f, f.name)
-        }
-      } else downloadBlob(f, f.name)
+      const f = needsMix(t) && prepared?.key === mixKey(t) ? prepared.file : await exportFile(t)
+      downloadBlob(f, f.name)
     } catch {
       setUi({ toast: 'Could not export the take' })
     } finally {
@@ -391,33 +452,45 @@ function TakesPanel({ songId, title, onClose }: { songId: string; title: string;
                 <span className="rec-clock">
                   {formatDuration(pos)} / {formatDuration(current.duration)}
                 </span>
-                {share && (
-                  <button className="btn-icon" aria-label="Share take" title="Share (save to Photos, send, post)" disabled={!!busy || !blob} onClick={() => void hand(current, 'share')}>
-                    <svg viewBox="0 0 24 24" aria-hidden>
-                      <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                      <path d="M6 11H5v10h14V11h-1" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-                    </svg>
-                  </button>
-                )}
+                {share &&
+                  (shareAsked === curKey && preparing !== curKey && prepared?.key === curKey ? (
+                    <button className="btn small primary rec-share-now" onClick={() => shareNow(current)}>
+                      Share now
+                    </button>
+                  ) : shareAsked === curKey ? (
+                    <button className="btn small rec-share-now" disabled>
+                      <span className="spinner small" /> Preparing…
+                    </button>
+                  ) : (
+                    <button className="btn-icon" aria-label="Share take" title="Share (save to Photos, send, post)" disabled={!!busy || !blob} onClick={() => shareNow(current)}>
+                      <svg viewBox="0 0 24 24" aria-hidden>
+                        <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                        <path d="M6 11H5v10h14V11h-1" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+                      </svg>
+                    </button>
+                  ))}
               </div>
               <div className="rec-slider">
                 <span>Band</span>
-                <Range label="Balance between the band and you" min={0} max={1} step={0.05} value={current.balance} onChange={(v) => patch(current, { balance: v })} />
+                <Range label="Balance between the band and you" min={0} max={1} step={0.05} value={current.balance} disabled={!adjustable(current)} onChange={(v) => patch(current, { balance: v })} />
                 <span>You</span>
               </div>
               <div className="rec-slider">
                 <span title="Move right if you sound late against the band">Sync</span>
-                <Range label="Sync offset in milliseconds" min={MIN_OFFSET_MS} max={MAX_OFFSET_MS} step={5} value={current.offset} onChange={(v) => patch(current, { offset: v })} />
+                <Range label="Sync offset in milliseconds" min={MIN_OFFSET_MS} max={MAX_OFFSET_MS} step={5} value={current.offset} disabled={!adjustable(current)} onChange={(v) => patch(current, { offset: v })} />
                 <span className="rec-ms">
                   {current.offset > 0 ? '+' : ''}
                   {current.offset} ms
                 </span>
-                <button className="btn small" disabled={current.offset === 0 && current.balance === 0.5} onClick={() => patch(current, { offset: 0, balance: 0.5 })}>
+                <button className="btn small" disabled={!adjustable(current) || (current.offset === 0 && current.balance === 0.5)} onClick={() => patch(current, { offset: 0, balance: 0.5 })}>
                   Reset
                 </button>
               </div>
               <p className="muted small">
-                Sounding late? Slide Sync right. Already corrected by {Math.round(current.latency * 1000)} ms when recorded.
+                {!adjustable(current)
+                  ? 'This take is too long to adjust on this device, so it plays and shares as recorded.'
+                  : `Sounding late? Slide Sync right. Already corrected by ${Math.round(current.latency * 1000)} ms when recorded.`}
+                {adjustable(current) && current.duration > maxDecodeSeconds() ? ' A take this long plays as recorded here; Sync and Balance apply to the downloaded file.' : ''}
                 {current.video && (current.offset !== 0 || current.balance !== 0.5) ? ' Video files keep the recorded mix.' : ''}
               </p>
             </div>
@@ -443,8 +516,8 @@ function TakesPanel({ songId, title, onClose }: { songId: string; title: string;
                       {t.video ? ' · Video' : ''} · {formatBytes(t.size)}
                     </small>
                   </button>
-                  <button className="btn-icon" aria-label="Download take" title="Download" disabled={!!busy} onClick={() => void hand(t, 'download')}>
-                    {busy === t.id + 'download' ? (
+                  <button className="btn-icon" aria-label="Download take" title="Download" disabled={!!busy} onClick={() => void download(t.id === current?.id ? current : t)}>
+                    {busy === t.id ? (
                       <span className="spinner small" />
                     ) : (
                       <svg viewBox="0 0 24 24" aria-hidden>

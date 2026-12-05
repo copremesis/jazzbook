@@ -11,6 +11,9 @@ import {
   makeTake,
   mediaErrorMessage,
   mixStems,
+  mixStemsWav,
+  monoHead,
+  LAG_SECONDS,
   pickMime,
   playbackSchedule,
   roundTripLatency,
@@ -183,6 +186,37 @@ describe('sync', () => {
     for (let i = shift; i < late.length; i++) late[i] = ref[i - shift]
     expect(findLag(late, ref, rate)!).toBeCloseTo(0.08, 3)
     expect(findLag(new Float32Array(rate).map(noise), new Float32Array(rate).map(noise), rate)).toBeNull()
+  })
+  test('the chunked WAV mixdown is byte for byte the one-piece one', async () => {
+    const rate = 1000
+    let seed = 3
+    const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2.4 - 1.2 // some clip
+    const band = new Float32Array(2500).map(noise)
+    const voice = new Float32Array(2500).map(noise)
+    for (const [offset, balance] of [[0, 0.5], [37, 0.3], [-120, 0.9]]) {
+      const whole = new Uint8Array(encodeWav([mixStems(band, voice, rate, offset, balance)], rate))
+      const parts = mixStemsWav(band, voice, rate, offset, balance, 700)
+      expect(parts.length).toBe(1 + Math.ceil(2500 / 700))
+      expect(new Uint8Array(await new Blob(parts).arrayBuffer())).toEqual(whole)
+    }
+    // no voice channel at all
+    expect(new Uint8Array(await new Blob(mixStemsWav(band, new Float32Array(0), rate, 0, 0.5)).arrayBuffer())).toEqual(new Uint8Array(encodeWav([mixStems(band, new Float32Array(band.length), rate, 0, 0.5)], rate)))
+  })
+  test('lag measuring copies only the start it reads, and finds the same lag', () => {
+    const a = new Float32Array([1, 2, 3, 4, 5])
+    const b = new Float32Array([10, 20, 30, 40, 50])
+    expect([...monoHead([a, b], 3)]).toEqual([11, 22, 33])
+    expect(monoHead([a], 99).length).toBe(5)
+    const rate = 4000
+    let seed = 11
+    const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1
+    const ref = new Float32Array(rate * (LAG_SECONDS + 10)).map(noise)
+    const shift = Math.round(0.05 * rate)
+    const main = new Float32Array(ref.length)
+    for (let i = shift; i < main.length; i++) main[i] = ref[i - shift]
+    const head = rate * LAG_SECONDS
+    expect(findLag(monoHead([main], head), monoHead([ref], head), rate)).toBe(findLag(main, ref, rate))
+    expect(findLag(monoHead([main], head), monoHead([ref], head), rate)!).toBeCloseTo(0.05, 3)
   })
   test('wav header and samples', () => {
     const buf = encodeWav([new Float32Array([0, 1, -1])], 48000)

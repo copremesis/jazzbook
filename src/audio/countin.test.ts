@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import type { Song } from '../lib/ireal'
 import { mergePrefs } from '../state/store'
 import { CLICK_SOUNDS, clickDrum } from './drums'
-import { buildPerformance, countInClick, DEFAULT_SETTINGS } from './engine'
+import { buildPerformance, countInClick, DEFAULT_SETTINGS, renderMidi } from './engine'
 import { KIT, kitFile } from './kit'
 
 const lib = (await Bun.file(new URL('../../public/data/library.json', import.meta.url)).json()) as {
@@ -75,5 +75,45 @@ describe('click settings', () => {
   test('migrated settings are marked', () => {
     expect(mergePrefs({}).version).toBe(2)
     expect(mergePrefs(undefined).play.click1).toBe('sticks')
+  })
+  test('the old player-open setting is dropped', () => {
+    expect('playerOpen' in mergePrefs({ playerOpen: false } as never)).toBe(false)
+  })
+})
+
+/** note-on velocities per (channel, note) in a one-track MIDI file */
+async function midiNotes(blob: Blob): Promise<{ ch: number; note: number; vel: number }[]> {
+  const b = new Uint8Array(await blob.arrayBuffer())
+  const out: { ch: number; note: number; vel: number }[] = []
+  let p = 22 // header (14) and track header (8)
+  while (p < b.length) {
+    while (b[p++] & 0x80); // delta time
+    const st = b[p++]
+    if (st === 0xff) {
+      p += 1
+      p += b[p] + 1
+    } else if ((st & 0xf0) === 0xc0 || (st & 0xf0) === 0xd0) p += 1
+    else {
+      if ((st & 0xf0) === 0x90 && b[p + 1] > 0) out.push({ ch: st & 0x0f, note: b[p], vel: b[p + 1] })
+      p += 2
+    }
+  }
+  return out
+}
+
+describe('MIDI export', () => {
+  test('metronome click velocities follow the count-in volume; the band does not change', async () => {
+    const song = byTitle('Autumn Leaves')
+    // the beep click is a note the band never plays (GM 33 and 34)
+    const at = (countInVolume: number) => midiNotes(renderMidi(song, { ...DEFAULT_SETTINGS, metronome: true, click1: 'click', click2: 'click', countInVolume, repeats: 1 }))
+    const isClick = (n: { ch: number; note: number }) => n.ch === 9 && (n.note === 33 || n.note === 34)
+    const [full, half, off] = await Promise.all([at(0.8), at(0.4), at(0)])
+    const fc = full.filter(isClick)
+    const hc = half.filter(isClick)
+    expect(fc.length).toBeGreaterThan(20)
+    expect(hc.length).toBe(fc.length)
+    for (let i = 0; i < fc.length; i++) expect(Math.abs(hc[i].vel - fc[i].vel / 2)).toBeLessThanOrEqual(1)
+    expect(off.filter(isClick)).toEqual([])
+    expect(full.filter((n) => !isClick(n))).toEqual(half.filter((n) => !isClick(n)))
   })
 })
