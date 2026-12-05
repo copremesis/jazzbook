@@ -117,3 +117,72 @@ export function voiceFor(c: Chord, prev: number[] | null, mode: VoiceMode, rich 
   else if (rich && mode === 'pop' && best.length >= 3) best = [...best, best[0] + 12]
   return best
 }
+
+/** Revoice the chord around its guide tones. Choose the top note as a moving voice and
+ * allow the lower voices to thin out, double, or open up across both hands. */
+export function swingVoice(
+  c: Chord, prev: number[] | null, size: number, anchor: number, spread: number, vary: boolean, random: () => number,
+): number[] {
+  const root = pitchClass(c.root)
+  const t = chordTones(c.quality)
+  if (t.third === null && !t.sus) return voiceFor(c, prev, 'jazz')
+  const guide = t.third ?? 5
+  const seventh = t.seventh ?? (t.tensions.includes(9) ? 9 : null)
+  const explicit = t.tensions.filter((n) => n !== 5 || !t.sus)
+  const forms: number[][] = []
+  for (const form of jazzForms(c)) {
+    const pcs = form.map((n) => n % 12)
+    const required = pcs.filter((n) => n === guide || n === seventh || explicit.includes(n))
+    // Keep an altered fifth or altered ninth when stripping down a chord.
+    const altered = pcs.filter((n) => n === t.fifth && t.fifth !== 7 || [1, 3, 6, 8].includes(n) && n !== guide)
+    for (let mask = 1; mask < 1 << form.length; mask++) {
+      const base = form.filter((_, i) => mask & (1 << i))
+      if (base.length < 2 || base.length > size || size - base.length > 2) continue
+      if (!required.every((n) => base.some((x) => x % 12 === n))) continue
+      if (altered.length && !altered.some((n) => base.some((x) => x % 12 === n))) continue
+      const add = size - base.length
+      const hasRoot = base.some((n) => n % 12 === 0)
+      const top = base[base.length - 1]
+      if (add === 1 && !hasRoot) forms.push([top - top % 12, ...base].sort((a, b) => a - b))
+      if (add === 2 && hasRoot) continue
+      const shape = add === 2 ? [0, ...base, top + 12] : add === 1 ? [...base, top + 12] : base
+      forms.push(shape)
+      // Move one voice out of the cluster, preserving the pitch classes.
+      if (add === 0 && shape.length >= 3) {
+        forms.push([shape[0] - 12, ...shape.slice(1)])
+        forms.push([...shape.slice(0, -1), top + 12])
+      }
+    }
+    // A dense explicit voicing may have more guide and color tones than the requested size.
+    forms.push(form)
+  }
+  const candidates = new Set<string>()
+  let best: number[] = []
+  let bestCost = Infinity
+  for (const f of forms) for (let octave = 3; octave <= 6; octave++) {
+    const notes = f.map((n) => root + octave * 12 + n)
+    const lo = notes[0]
+    const top = notes[notes.length - 1]
+    if (lo < 45 || lo > 67 || top > 85 || (lo < 53 && notes[1] - lo <= 3)) continue
+    const key = notes.join()
+    if (candidates.has(key)) continue
+    candidates.add(key)
+    let score = 1.8 * Math.abs(size - notes.length) + .30 * Math.abs(top - anchor) + .36 * Math.abs(top - lo - spread)
+    if (prev?.length) {
+      const topMove = Math.abs(top - prev[prev.length - 1])
+      score += .21 * topMove + .10 * Math.abs(lo - prev[0])
+      if (vary && topMove === 0) score += 1.55
+      for (const n of notes) {
+        let move = Infinity
+        for (const p of prev) move = Math.min(move, Math.abs(n - p))
+        score += .21 * move
+      }
+    }
+    score += Math.log(-Math.log(Math.max(.000001, random()))) * .64
+    if (score < bestCost) {
+      bestCost = score
+      best = notes
+    }
+  }
+  return best.length ? best : voiceFor(c, prev, 'jazz')
+}

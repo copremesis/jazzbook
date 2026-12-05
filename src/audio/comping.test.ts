@@ -120,6 +120,28 @@ describe('bass and comping across the library', () => {
     const chords = perf.events.filter((e) => e.kind === 'note' && e.track === 'chords')
     expect(chords.length).toBeGreaterThan(100)
   })
+  test('the piano marks each new change even when the bass is muted', () => {
+    const song = songs.find((s) => s.title === 'Autumn Leaves')!
+    const settings = { ...DEFAULT_SETTINGS, countIn: 'off' as const, tempo: 120, repeats: 4 }
+    const perf = buildPerformance(song, { ...settings, instruments: { ...settings.instruments, bass: 'off' } })
+    const bars = perf.visuals.filter((v) => v.beat === 0 && v.order >= 0)
+    const [f7, next] = bars.slice(1, 3)
+    expect(perf.events.some((e) => e.kind === 'note' && e.track === 'chords'
+      && e.time >= f7.time - .24 && e.time < next.time - .24)).toBe(true)
+  })
+  test('swing keeps closely spaced written changes in short bars', () => {
+    for (const [title, guideTone] of [['All Alone', 4], ['A Blossom Fell', 10]] as const) {
+      const song = songs.find((s) => s.title === title)!
+      const perf = buildPerformance(song, {
+        ...DEFAULT_SETTINGS, countIn: 'off', style: 'Jazz-Medium Swing', tempo: 120,
+        barLength: .5, repeats: 1, arrange: false,
+      })
+      const last = perf.visuals.findLast((v) => v.beat === 0)!
+      const start = last.time + .5
+      expect(perf.events.some((e) => e.kind === 'note' && e.track === 'chords'
+        && e.time >= start - .22 && e.time < start + .20 && e.midi % 12 === guideTone)).toBe(true)
+    }
+  })
 })
 
 describe('band arrangement', () => {
