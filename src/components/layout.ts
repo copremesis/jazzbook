@@ -5,7 +5,7 @@
 //   sm  <   900px  phones and iPad portrait: the list or the chart, one at a time
 // Docked panes the user hides or shows are remembered per size on this device; panes that
 // open over the others close when the window changes size.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 
 export type Tier = 'sm' | 'md' | 'lg' | 'xl'
 type Pane = 'sidebar' | 'player'
@@ -82,4 +82,74 @@ export function useLayout() {
     toggleSidebar: useCallback(() => toggle('sidebar'), [toggle]),
     togglePlayer: useCallback(() => toggle('player'), [toggle]),
   }
+}
+
+/**
+ * A pane the user can widen or narrow by dragging the divider after it (Arrow keys on the focused
+ * divider, double-click for the default). The width is remembered on this device; null = default.
+ */
+export function usePaneWidth(key: string, min: number, max: number) {
+  const storeKey = `jazzbook.width.${key}`
+  const [width, setWidth] = useState<number | null>(() => {
+    const n = Number(localStorage.getItem(storeKey))
+    return n ? Math.min(max, Math.max(min, n)) : null
+  })
+  const save = useCallback(
+    (w: number | null) => {
+      setWidth(w)
+      try {
+        if (w === null) localStorage.removeItem(storeKey)
+        else localStorage.setItem(storeKey, String(Math.round(w)))
+      } catch {
+        /* private mode */
+      }
+    },
+    [storeKey],
+  )
+  const clamp = (w: number) => Math.min(max, Math.max(min, w))
+  const handle = {
+    role: 'separator',
+    'aria-orientation': 'vertical' as const,
+    'aria-valuemin': min,
+    'aria-valuemax': max,
+    'aria-valuenow': width ?? undefined,
+    tabIndex: 0,
+    title: 'Drag to resize, double-click to reset',
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+      const pane = e.currentTarget.previousElementSibling as HTMLElement | null
+      if (e.button !== 0 || !pane) return
+      e.preventDefault()
+      const x0 = e.clientX
+      const w0 = pane.getBoundingClientRect().width
+      const el = e.currentTarget
+      el.setPointerCapture(e.pointerId)
+      el.classList.add('dragging')
+      document.body.classList.add('col-resizing')
+      let w = w0
+      const move = (ev: PointerEvent) => {
+        w = clamp(w0 + ev.clientX - x0)
+        setWidth(w)
+      }
+      const up = () => {
+        el.removeEventListener('pointermove', move)
+        el.removeEventListener('pointerup', up)
+        el.removeEventListener('pointercancel', up)
+        el.classList.remove('dragging')
+        document.body.classList.remove('col-resizing')
+        if (w !== w0) save(w)
+      }
+      el.addEventListener('pointermove', move)
+      el.addEventListener('pointerup', up)
+      el.addEventListener('pointercancel', up)
+    },
+    onDoubleClick: () => save(null),
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      e.preventDefault()
+      const pane = e.currentTarget.previousElementSibling as HTMLElement | null
+      const now = width ?? pane?.getBoundingClientRect().width ?? min
+      save(clamp(now + (e.key === 'ArrowRight' ? 16 : -16)))
+    },
+  }
+  return { width, handle }
 }

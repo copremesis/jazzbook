@@ -8,7 +8,7 @@ import { Editor } from './components/Editor'
 import { canInstall, InstallHint, installLabel, shouldAutoShow } from './components/InstallHint'
 import { PlayerPanel, Transport, usePlayerState } from './components/PlayerPanel'
 import { LiveVoicing, SectionCue } from './components/PracticeDisplay'
-import { useLayout } from './components/layout'
+import { usePaneWidth, useLayout } from './components/layout'
 import { PlaylistMenu, SUGGESTED_PLAYLIST } from './components/PlaylistMenu'
 import { SongPicker } from './components/SongPicker'
 import { filterSongs, SongList, SONGS_MIME, sortSongs, type SelectMods } from './components/SongList'
@@ -135,6 +135,9 @@ export default function App() {
   const [installOpen, setInstallOpen] = useState(false)
   const layout = useLayout()
   const { wide, tier, overlay, closeOverlay } = layout
+  // the docked sidebar and the song list are as wide as the user drags them
+  const sidebarW = usePaneWidth('sidebar', 180, 380)
+  const libraryW = usePaneWidth('library', 340, 1000)
   // playlist being renamed in its header; the add-songs picker; the add-to-playlist popover
   const [renaming, setRenaming] = useState<string | null>(null)
   const [picker, setPicker] = useState<string | null>(null) // playlist id
@@ -713,7 +716,7 @@ export default function App() {
   )
 
   const sidebarEl = (
-    <nav className={`sidebar${overlay === 'sidebar' ? ' overlay' : ''}`} aria-label="Library">
+    <nav className={`sidebar${overlay === 'sidebar' ? ' overlay' : ''}`} aria-label="Library" style={overlay !== 'sidebar' && sidebarW.width ? { width: sidebarW.width } : undefined}>
       <Brand />
       <div className="search">
         <input type="search" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search songs" />
@@ -785,7 +788,7 @@ export default function App() {
             {currentList.pl.name}
           </h2>
         )}
-        <small>
+        <small className="pl-meta">
           {currentList.pl.builtin ? 'Curated · ' : ''}
           {plCount} song{plCount === 1 ? '' : 's'}
           {currentList.source && (
@@ -799,41 +802,53 @@ export default function App() {
         </small>
         {currentList.pl.note && <small className="pl-note">{currentList.pl.note}</small>}
       </div>
-      {userPl ? (
-        <button className="btn primary pl-add" onClick={() => setPicker(userPl.id)}>
+      <div className="pl-actions">
+        {userPl ? (
+          <button className="btn primary pl-add" onClick={() => setPicker(userPl.id)}>
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+            Add Songs
+          </button>
+        ) : (
+          <button
+            className="btn pl-add"
+            title="Make your own copy you can reorder and change"
+            onClick={() => {
+              const id = duplicatePlaylist(currentList.pl!)
+              openList(`pl:${id}`)
+              setToast(`Copied to My Playlists as “${playlistName(id)}”`)
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              <path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" strokeWidth="1.8" />
+            </svg>
+            Copy to My Playlists
+          </button>
+        )}
+        <button className="btn pl-add" title="Copy a link to this playlist" onClick={() => copyShare(playlistSongs(currentList.pl!), currentList.pl!.name)}>
           <svg viewBox="0 0 24 24" aria-hidden>
-            <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           </svg>
-          Add Songs
+          Share
         </button>
-      ) : (
-        <button
-          className="btn pl-add"
-          title="Make your own copy you can change"
-          onClick={() => {
-            const id = duplicatePlaylist(currentList.pl!)
-            openList(`pl:${id}`)
-            setToast(`Copied to My Playlists as “${playlistName(id)}”`)
-          }}
-        >
-          Duplicate
-        </button>
-      )}
-      {/* phones: these items are in the top bar's menu */}
-      {wide && (
-        <button
-          className="btn-icon"
-          aria-label="Playlist menu"
-          title="Playlist menu"
-          onClick={(e) => {
-            e.stopPropagation()
-            const r = e.currentTarget.getBoundingClientRect()
-            playlistMenu(currentList.pl!, r.left, r.bottom + 4)
-          }}
-        >
-          <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
-        </button>
-      )}
+        {/* your own playlist: rename, duplicate and delete (phones have these in the top bar's menu) */}
+        {wide && userPl && (
+          <button
+            className="btn-icon"
+            aria-label="Playlist menu"
+            title="More"
+            onClick={(e) => {
+              e.stopPropagation()
+              const r = e.currentTarget.getBoundingClientRect()
+              playlistMenu(userPl, r.left, r.bottom + 4)
+            }}
+          >
+            <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+          </button>
+        )}
+      </div>
     </div>
   )
 
@@ -881,6 +896,7 @@ export default function App() {
   return (
     <div className={`app ${wide ? 'wide' : 'narrow'} tier-${tier}`} onClick={() => menu && setMenu(null)}>
       {wide && layout.sidebarDocked && sidebarEl}
+      {wide && layout.sidebarDocked && <div className="pane-resizer" aria-label="Resize sidebar" {...sidebarW.handle} />}
       {wide && overlay === 'sidebar' && (
         <>
           <div className="overlay-backdrop" onClick={closeOverlay} />
@@ -888,7 +904,7 @@ export default function App() {
         </>
       )}
       {showList && (
-        <section className="library">
+        <section className="library" style={wide && showChart && libraryW.width ? { flex: '0 1 auto', width: libraryW.width, maxWidth: 'none' } : undefined}>
           {!wide && <Brand />}
           <div className="topbar">
             {wide ? (
@@ -980,6 +996,7 @@ export default function App() {
           />
         </section>
       )}
+      {showList && wide && showChart && <div className="pane-resizer" aria-label="Resize song list" {...libraryW.handle} />}
       {editing && editSong ? (
         <div className="editor-overlay">
           <Editor
