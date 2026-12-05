@@ -53,25 +53,26 @@ export class TakeStore {
   async forSong(songId: string): Promise<TakeMeta[]> {
     return (await this.list()).filter((t) => t.songId === songId)
   }
-  async totalSize(): Promise<number> {
-    return (await this.list()).reduce((n, t) => n + t.size, 0)
-  }
 
   async save(meta: TakeMeta, main: Blob, stems: Blob) {
-    // files first: a take is listed only once its files are all there
+    // files first: a take is listed only once its files are all there. Any failure takes back
+    // whatever was written, so no file is left behind that no list shows.
     try {
-      await this.kv.set(MAIN + meta.id, main)
-      await this.kv.set(STEMS + meta.id, stems)
-    } catch (e) {
-      if ((e as { name?: string })?.name === 'QuotaExceededError') {
-        await this.remove(meta.id, false)
-        throw e
+      try {
+        await this.kv.set(MAIN + meta.id, main)
+        await this.kv.set(STEMS + meta.id, stems)
+      } catch (e) {
+        if ((e as { name?: string })?.name === 'QuotaExceededError') throw e
+        // retry as plain bytes
+        await this.kv.set(MAIN + meta.id, { buf: await main.arrayBuffer(), type: main.type } satisfies Stored)
+        await this.kv.set(STEMS + meta.id, { buf: await stems.arrayBuffer(), type: stems.type } satisfies Stored)
       }
-      // retry as plain bytes
-      await this.kv.set(MAIN + meta.id, { buf: await main.arrayBuffer(), type: main.type } satisfies Stored)
-      await this.kv.set(STEMS + meta.id, { buf: await stems.arrayBuffer(), type: stems.type } satisfies Stored)
+      await this.kv.set(META + meta.id, meta)
+    } catch (e) {
+      // each key on its own: one failed delete doesn't keep the others
+      await Promise.allSettled([META, MAIN, STEMS].map((k) => this.kv.del(k + meta.id)))
+      throw e
     }
-    await this.kv.set(META + meta.id, meta)
     this.changed()
   }
 
@@ -97,6 +98,14 @@ export class TakeStore {
     await this.kv.del(MAIN + id)
     await this.kv.del(STEMS + id)
     if (notify) this.changed()
+  }
+
+  /** every take of a song (the song was deleted for good); returns how many went */
+  async removeSong(songId: string): Promise<number> {
+    const gone = await this.forSong(songId)
+    for (const t of gone) await this.remove(t.id, false)
+    if (gone.length) this.changed()
+    return gone.length
   }
 }
 

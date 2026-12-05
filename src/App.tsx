@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_SETTINGS, formOrder, player, type PlaySettings } from './audio/engine'
 import { resolveStyle } from './audio/engine'
 import { AccountSettings } from './components/AccountSettings'
@@ -12,7 +12,7 @@ import { useLayout } from './components/layout'
 import { PlaylistMenu, SUGGESTED_PLAYLIST } from './components/PlaylistMenu'
 import { SongPicker } from './components/SongPicker'
 import { filterSongs, SongList, SONGS_MIME, sortSongs, type SelectMods } from './components/SongList'
-import { RecordLayer } from './components/Record'
+import { deleteSongTakes, RecordLayer, songTakeCount } from './components/Record'
 import { buildMeasures, parseMusic, resolvedChords } from './lib/chart'
 import { chordLabel, displayChord, prettyNote, transposeKey, voiceChord, type Chord } from './lib/chords'
 import { encodeLink, newId, parseLink, type Song } from './lib/ireal'
@@ -91,7 +91,8 @@ function useRoute(): [Route, (r: Partial<Route>, replace?: boolean) => void] {
 interface Menu {
   x: number
   y: number
-  items: { label: string; action: () => void; danger?: boolean }[]
+  /** `group`: a heading (and a line, past the first) above the item */
+  items: { label: string; action: () => void; danger?: boolean; group?: string }[]
 }
 
 interface Toast {
@@ -530,7 +531,18 @@ export default function App() {
     if (s.id.startsWith('b') && user.songs[s.id]) items.push({ label: 'Revert to original', action: () => revertSong(s.id) })
     if (user.trash[s.id]) {
       items.push({ label: 'Restore', action: () => restoreSong(s.id) })
-      items.push({ label: 'Delete forever', danger: true, action: () => deleteForever(s.id) })
+      items.push({
+        label: 'Delete forever',
+        danger: true,
+        action: async () => {
+          // nothing brings it back, and its takes go with it
+          const n = await songTakeCount(s.id)
+          const takesToo = n ? ` Its ${n === 1 ? 'take' : `${n} takes`} will be deleted too.` : ''
+          if (!confirm(`Delete “${s.title}” forever?${takesToo} This can't be undone.`)) return
+          deleteForever(s.id)
+          if (n) await deleteSongTakes(s.id).catch(() => setToast('Could not delete the takes'))
+        },
+      })
     } else items.push({ label: 'Move to Trash', danger: true, action: () => trashSong(s.id) })
     setMenu({ x, y, items })
   }
@@ -549,7 +561,8 @@ export default function App() {
     return id
   }
   const playlistSongs = (p: Playlist) => p.songs.map((id) => songById(id)).filter((x): x is Song => !!x)
-  const playlistMenu = (p: Playlist, x: number, y: number) => {
+  const playlistMenu = (p: Playlist, x: number, y: number) => setMenu({ x, y, items: playlistItems(p) })
+  const playlistItems = (p: Playlist) => {
     const items: Menu['items'] = []
     if (!p.builtin) {
       items.push({
@@ -587,7 +600,7 @@ export default function App() {
           setToast(`Deleted “${p.name}”`, () => restorePlaylist(p, index))
         },
       })
-    setMenu({ x, y, items })
+    return items
   }
   const pickSong = (id: string, mods: SelectMods) => {
     if (mods.toggle || mods.range) {
@@ -752,7 +765,12 @@ export default function App() {
           <RenameInput
             name={currentList.pl.name}
             onDone={(name) => {
-              if (name !== null) renamePlaylist(currentList.pl!.id, name)
+              const id = currentList.pl!.id
+              if (name !== null) {
+                renamePlaylist(id, name)
+                const now = playlistName(id)
+                if (now && now !== name.trim()) setToast(`Renamed to “${now}”: “${name.trim().slice(0, 40)}” is taken`)
+              }
               setRenaming(null)
             }}
           />
@@ -773,6 +791,7 @@ export default function App() {
             </>
           )}
         </small>
+        {currentList.pl.note && <small className="pl-note">{currentList.pl.note}</small>}
       </div>
       {userPl ? (
         <button className="btn primary pl-add" onClick={() => setPicker(userPl.id)}>
@@ -794,18 +813,21 @@ export default function App() {
           Duplicate
         </button>
       )}
-      <button
-        className="btn-icon"
-        aria-label="Playlist menu"
-        title="Playlist menu"
-        onClick={(e) => {
-          e.stopPropagation()
-          const r = e.currentTarget.getBoundingClientRect()
-          playlistMenu(currentList.pl!, r.left, r.bottom + 4)
-        }}
-      >
-        <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
-      </button>
+      {/* phones: these items are in the top bar's menu */}
+      {wide && (
+        <button
+          className="btn-icon"
+          aria-label="Playlist menu"
+          title="Playlist menu"
+          onClick={(e) => {
+            e.stopPropagation()
+            const r = e.currentTarget.getBoundingClientRect()
+            playlistMenu(currentList.pl!, r.left, r.bottom + 4)
+          }}
+        >
+          <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+        </button>
+      )}
     </div>
   )
 
@@ -917,10 +939,10 @@ export default function App() {
                 aria-label="Menu"
                 onClick={(e) => {
                   e.stopPropagation()
-                  const items: Menu['items'] = [
-                    { label: 'Import songs', action: () => setDialog('import') },
-                    { label: 'New playlist', action: () => newPlaylist() },
-                  ]
+                  // on a playlist, its own items come first: phones have this one "⋯" button, not a second in the header
+                  const pl = currentList.pl
+                  const items: Menu['items'] = pl ? playlistItems(pl).map((it, i) => (i ? it : { ...it, group: pl.name })) : []
+                  items.push({ label: 'Import songs', action: () => setDialog('import'), group: pl ? 'Jazzbook' : undefined }, { label: 'New playlist', action: () => newPlaylist() })
                   if (!user.playlists.length) items.push({ label: `Start “${SUGGESTED_PLAYLIST}”`, action: () => newPlaylist(SUGGESTED_PLAYLIST, false) })
                   items.push({ label: 'Settings', action: () => setDialog('settings') })
                   setMenu({ x: e.clientX, y: e.clientY, items })
@@ -1140,17 +1162,20 @@ export default function App() {
       {installOpen && <InstallHint onClose={() => setInstallOpen(false)} />}
       {menu && (
         <div className="menu" style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - 230)), top: Math.max(8, Math.min(menu.y, window.innerHeight - menu.items.length * 36 - 12)) }} onClick={(e) => e.stopPropagation()}>
-          {menu.items.map((it) => (
-            <button
-              key={it.label}
-              className={it.danger ? 'danger' : ''}
-              onClick={() => {
-                setMenu(null)
-                it.action()
-              }}
-            >
-              {it.label}
-            </button>
+          {menu.items.map((it, i) => (
+            <Fragment key={it.label}>
+              {it.group && i > 0 && <hr />}
+              {it.group && <div className="menu-label">{it.group}</div>}
+              <button
+                className={it.danger ? 'danger' : ''}
+                onClick={() => {
+                  setMenu(null)
+                  it.action()
+                }}
+              >
+                {it.label}
+              </button>
+            </Fragment>
           ))}
         </div>
       )}

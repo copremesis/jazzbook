@@ -14,6 +14,7 @@ export interface LibraryPlaylist {
   songs: number[] // indexes into songs
   source?: string
   sourceLabel?: string
+  note?: string
 }
 
 export interface Library {
@@ -119,7 +120,7 @@ export function assembleLibrary(input: Row[]): { lib: Library; unmatched: { play
       if (i === null) unmatched.push({ playlist: pl.name, title: typeof entry === 'string' ? entry : entry[0] })
       else if (!list.includes(i)) list.push(i)
     }
-    playlists.push({ id: pl.id, name: pl.name, songs: list, source: pl.source, sourceLabel: pl.sourceLabel })
+    playlists.push({ id: pl.id, name: pl.name, songs: list, source: pl.source, sourceLabel: pl.sourceLabel, ...(pl.note && { note: pl.note }) })
   }
   return { lib: { v: 1, songs, playlists }, unmatched }
 }

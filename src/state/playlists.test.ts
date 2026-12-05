@@ -60,6 +60,34 @@ describe('playlists', () => {
     expect(u.playlists[0].name).toBe('Ballads')
   })
 
+  test('every way of naming a list keeps names unique, built-ins included, and at most 80 characters', () => {
+    const builtins: Playlist[] = [{ id: 'top-100', name: 'Top 100 Jazz Standards', songs: [], builtin: true }]
+    let u = pl.create(user(), 'p', 'Ballads')
+    u = pl.create(u, 'q', 'Blues')
+    // rename onto another list's name, or a built-in's
+    u = pl.rename(u, 'q', 'ballads', builtins)
+    expect(u.playlists[1].name).toBe('ballads 2')
+    u = pl.rename(u, 'q', 'top 100 jazz standards', builtins)
+    expect(u.playlists[1].name).toBe('top 100 jazz standards 2')
+    // a list keeps its own name, or changes only its case
+    u = pl.rename(u, 'p', 'BALLADS', builtins)
+    expect(u.playlists[0].name).toBe('BALLADS')
+    // create (import too goes through create)
+    u = pl.create(u, 'r', 'Top 100 Jazz Standards', [], builtins)
+    expect(u.playlists[2].name).toBe('Top 100 Jazz Standards 3')
+    // long names are cut to 80, and the number still fits
+    const long = 'x'.repeat(120)
+    u = pl.create(u, 's', long)
+    expect(u.playlists[3].name).toBe('x'.repeat(pl.NAME_MAX))
+    u = pl.create(u, 't', long)
+    expect(u.playlists[4].name).toBe(`${'x'.repeat(pl.NAME_MAX - 2)} 2`)
+    u = pl.rename(u, 't', long)
+    expect(u.playlists[4].name).toBe(`${'x'.repeat(pl.NAME_MAX - 2)} 2`)
+    expect(u.playlists.every((p) => p.name.length <= pl.NAME_MAX)).toBe(true)
+    const copy = pl.duplicate(u, { id: 'b', name: 'y'.repeat(80), songs: [], builtin: true }, 'c')
+    expect(copy.playlists.at(-1)!.name.length).toBe(pl.NAME_MAX)
+  })
+
   test('delete and undo puts the playlist back in place', () => {
     let u = user([
       { id: 'a', name: 'A', songs: [] },

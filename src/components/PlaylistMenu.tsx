@@ -1,6 +1,6 @@
 // Popover listing the user's playlists with checkmarks, for one song or a selection.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPlaylist, playlistName, togglePlaylistSongs, type Playlist } from '../state/store'
+import { createPlaylist, playlistName, restorePlaylistSongs, togglePlaylistSongs, type Playlist } from '../state/store'
 
 export const SUGGESTED_PLAYLIST = 'Tunes I Know'
 
@@ -10,7 +10,8 @@ interface Props {
   x: number
   y: number
   onClose: () => void
-  onToast: (text: string) => void
+  /** `undo`: shown as an Undo button on the toast */
+  onToast: (text: string, undo?: () => void) => void
 }
 
 const count = (n: number) => `${n} song${n === 1 ? '' : 's'}`
@@ -51,8 +52,11 @@ export function PlaylistMenu({ songIds, playlists, x, y, onClose, onToast }: Pro
   const toggle = (p: Playlist) => {
     if (empty) return onClose()
     const all = songIds.every((s) => p.songs.includes(s))
+    const before = p.songs
     togglePlaylistSongs(p.id, songIds)
-    onToast(all ? `Removed ${what}from “${p.name}”` : `Added ${what}to “${p.name}”`)
+    // taking songs out can be undone, like every other removal
+    if (all) onToast(`Removed ${what}from “${p.name}”`, () => restorePlaylistSongs(p.id, before, songIds))
+    else onToast(`Added ${what}to “${p.name}”`)
     onClose()
   }
   const create = (n: string) => {

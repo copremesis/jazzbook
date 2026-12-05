@@ -9,6 +9,8 @@ export interface CuratedPlaylist {
   name: string
   source: string // where the list comes from, linked in the playlist header
   sourceLabel: string
+  /** a line under the playlist header, e.g. a tune from the source that isn't in the library */
+  note?: string
   /** take at most this many matched songs (the list may hold spares to fill gaps) */
   take?: number
   songs: Entry[]
@@ -16,12 +18,14 @@ export interface CuratedPlaylist {
 
 export const CURATED: CuratedPlaylist[] = [
   {
-    // Peter Martin plays 57 standards back to back in about seven minutes (video order).
-    // "Cuba...New Orleans" (Peter Martin's own tune, 7:03 in the video) is not in the library.
+    // Peter Martin plays 57 standards back to back in about seven minutes (video order; his own
+    // closing tune, "Cuba...New Orleans", isn't one of them). "Crazeology" (Benny Harris) is not
+    // in the library, so the list has 56. The id keeps the old "57" so links and copies still work.
     id: 'open-studio-57',
-    name: 'Open Studio: 57 Essential Standards',
+    name: 'Open Studio: Essential Standards',
     source: 'https://www.youtube.com/watch?v=FFhVfj22LG4',
     sourceLabel: 'Watch the Open Studio video',
+    note: "56 of the video's 57 tunes: Crazeology isn't in the library",
     songs: [
       ['A Foggy Day', 'George Gershwin'],
       ['It Could Happen to You', 'Jimmy Van Heusen'],
@@ -124,7 +128,8 @@ export const CURATED: CuratedPlaylist[] = [
     // learnjazzstandards.com (read 2026-12-05): "20 Easy Jazz Standards You Need To Know To Start
     // Learning Jazz", then the tunes of "10 Jazz Standards That Will Make Learning Jazz Easier"
     // (https://www.learnjazzstandards.com/blog/learning-jazz/jazz-advice/10-jazz-standards-will-make-learning-jazz-easier/)
-    // that the first list doesn't have.
+    // that the first list doesn't have. "Lester Leaps In" (Lester Young) is not in the library, so
+    // the list has 27 of these 28.
     id: 'first-tunes',
     name: 'First Tunes for Beginners',
     source: 'https://www.learnjazzstandards.com/blog/20-easy-jazz-standards/',
