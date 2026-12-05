@@ -47,5 +47,6 @@ bun run build      # typecheck and production build
 
 - Piano: [Salamander Grand Piano](https://github.com/Tonejs/audio/tree/master/salamander) by Alexander Holm (CC BY 3.0).
 - Other instruments: MusyngKite soundfont (CC BY-SA 3.0), rendered by [gleitz/midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts). The derived samples in `public/samples` keep that license.
-- Drums and percussion: [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums) by Versilian Studios and Karoryfer Samples (CC0). Brushes and clicks are synthesized.
+- Drums and percussion: [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums) by Versilian Studios and Karoryfer Samples (CC0). Brushes and the Beep click are synthesized.
+- Count-in sticks: [Drumsticks small room](https://freesound.org/people/voxlab/sounds/653344/) takes 1, 2, 6, 7 and 8 by voxlab on Freesound (CC0).
 - Chord font: Open Sans (SIL Open Font License).

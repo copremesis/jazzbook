@@ -2,6 +2,7 @@
 //   piano:   Salamander Grand Piano by Alexander Holm (CC BY 3.0), via the Tone.js mirror
 //   others:  MusyngKite soundfont (CC BY-SA 3.0), rendered by gleitz/midi-js-soundfonts
 //   kit:     Virtuosity Drums by Versilian Studios and Karoryfer Samples (CC0)
+//   sticks:  "Drumsticks small room" by voxlab on Freesound (CC0), the HQ previews
 // Every 3rd semitone is kept; the player pitch-shifts the notes between.
 // Usage: bun scripts/build-samples.ts [--force]   (existing files are kept unless --force)
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -123,7 +124,8 @@ async function kit() {
       const inputs: [string, number][] = []
       for (const [mic, level] of p!.mics) {
         const path = sourcePath(p!, mic, name)
-        inputs.push([await download(RAW + encodeURI(path), `${CACHE}/vd-${path.replace(/[/ ]/g, '_')}`), level])
+        const url = path.startsWith('https://') ? path : RAW + encodeURI(path)
+        inputs.push([await download(url, `${CACHE}/vd-${path.replace(/^https:\/\/[^/]+\//, '').replace(/[/ ]/g, '_')}`), level])
       }
       const wav = `${CACHE}/hit-${drum}-${layer}-${rr}.wav`
       encode(inputs, wav, p!.len, { kbps: 0 })

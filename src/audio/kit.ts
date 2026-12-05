@@ -2,7 +2,9 @@
 // Karoryfer Samples (CC0), github.com/sfzinstruments/virtuosity_drums.
 // scripts/build-samples.ts mixes the microphones, trims and encodes each hit to
 // public/samples/kit/<drum>-<layer>-<rr>.mp3 with the layers level-matched; the player
-// picks a layer by velocity for its tone, alternates round robins and scales the level. Brushes and clicks stay synthesized (drums.ts).
+// picks a layer by velocity for its tone, alternates round robins and scales the level.
+// Drumsticks clicked together (the count-in): voxlab's "Drumsticks small room" takes on
+// Freesound (CC0). Brushes and the Beep click stay synthesized (drums.ts).
 import type { Drum } from './drums'
 
 export interface KitPiece {
@@ -10,7 +12,7 @@ export interface KitPiece {
   layers: string[][]
   /** microphones mixed for each hit, with their level */
   mics: [string, number][]
-  /** where the sample files live: {mic} and {name} are filled in */
+  /** where the sample files live, in the Virtuosity repo or a full URL: {mic} and {name} are filled in */
   path: string
   /** seconds kept (a fade ends the last third) */
   len: number
@@ -123,6 +125,14 @@ export const KIT: Partial<Record<Drum, KitPiece>> = {
   cowbell: perc('cowbell', [['Cowbell1_Normal_v3_rr1', 'Cowbell1_Normal_v3_rr2']], 0.6),
   guiro: perc('guiro', [['Guiro_Fast_rr1', 'Guiro_Fast_rr2']], 0.5),
   tambourine: perc('tambourine', [['Tamb1_Shake_rr1', 'Tamb1_Shake_rr2']], 0.6),
+  // freesound.org/people/voxlab/sounds/<id>: the cleanest five of the eight takes, within 1.5 dB
+  // of each other (653346/653347 are softer, 653348 has a second bounce)
+  sticks: {
+    layers: [['653344', '653345', '653349', '653350', '653351']],
+    mics: [['mono', 1]],
+    path: 'https://cdn.freesound.org/previews/653/{name}_11173586-hq.mp3',
+    len: 0.3,
+  },
 }
 
 export const kitFile = (drum: string, layer: number, rr: number) => `/samples/kit/${drum}-${layer}-${rr}.mp3`
