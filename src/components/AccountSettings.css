@@ -121,3 +121,35 @@
 .btn.danger {
   color: var(--danger);
 }
+.account-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 2px 0 0;
+  padding-left: 20px;
+  font-size: 12.5px;
+}
+.account-steps li > span {
+  display: block;
+}
+.account-steps li > .btn,
+.account-steps li > .account-check {
+  margin-top: 6px;
+}
+.account-steps li::marker {
+  font-weight: 600;
+}
+.account-steps b {
+  word-break: break-all;
+}
+.account-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.account-check input {
+  margin: 2px 0 0;
+  flex: none;
+}

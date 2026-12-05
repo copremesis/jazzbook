@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { getState, mergePrefs, setPrefs, setUser, useStore } from '../state/store'
 import { confirmSwitch, deleteSyncedData, openProfile, requestPersistentStorage, signIn, signOut, syncNow, uploadAgain, useAccount, type Account as AccountState } from '../sync/account'
 import type { Backup } from '../sync/backup'
+import { dataSummary } from '../sync/session'
 import './AccountSettings.css'
 
 function ago(t: number, now: number) {
@@ -17,10 +18,18 @@ function ago(t: number, now: number) {
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
+/** "3 songs, 1 playlist and 2 favorites": only what there is */
+function summary(u: Parameters<typeof dataSummary>[0]): string {
+  const s = dataSummary(u)
+  const parts = [s.songs && plural(s.songs, 'song'), s.playlists && plural(s.playlists, 'playlist'), s.favorites && plural(s.favorites, 'favorite'), s.other && plural(s.other, 'other change')].filter((x): x is string => !!x)
+  if (!parts.length) return 'settings and history'
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+}
+
 const backup = () => import('../sync/backup')
 
-/** Downloads a backup file of everything on this device. */
-async function downloadBackup() {
+/** Downloads a backup file of everything on this device; returns its file name. */
+async function downloadBackup(): Promise<string> {
   const { backupFileName, makeBackup } = await backup()
   const s = getState()
   const a = document.createElement('a')
@@ -28,6 +37,7 @@ async function downloadBackup() {
   a.download = backupFileName()
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+  return a.download
 }
 
 function Card({ acc }: { acc: AccountState }) {
@@ -45,37 +55,74 @@ function Card({ acc }: { acc: AccountState }) {
   )
 }
 
-/** Another account's data is on this device: switching replaces it, after a backup. */
-function SwitchBox({ acc, from }: { acc: AccountState; from: string }) {
+/**
+ * Another account's data is on this device: switching replaces it. Two steps,
+ * so it never happens without a backup the user has seen: download, then switch.
+ */
+function SwitchBox({ acc, from, unsynced }: { acc: AccountState; from: string; unsynced: number }) {
   const user = useStore((s) => s.user)
+  const [file, setFile] = useState('')
+  const [sure, setSure] = useState(false)
   const [busy, setBusy] = useState(false)
   const me = acc.email || acc.name || 'this account'
+  const ready = !!file && (!unsynced || sure)
   return (
     <div className="account-box" role="group" aria-label="Switch account">
       <p>
-        <b>This device has data from {from}</b>: {plural(Object.keys(user.songs).length, 'song')}, {plural(user.playlists.length, 'playlist')}, {plural(Object.keys(user.favorites).length, 'favorite')}.
+        <b>This device has data from {from}</b>: {summary(user)}.
       </p>
       <p className="muted small">
-        To use {me} here, Jazzbook replaces that data with {me}'s synced data. The two accounts are never mixed, and {from} keeps its own synced copy. Save a backup first to keep a file of what's here now.
+        To use {me} here, Jazzbook replaces that data with {me}'s synced data. The two accounts are never mixed, and {from} keeps its own synced copy.
       </p>
+      {!!unsynced && (
+        <p className="account-error">
+          {plural(unsynced, 'change')} here {unsynced === 1 ? "hasn't" : "haven't"} synced to {from}. Switching removes {unsynced === 1 ? 'it' : 'them'} from this device, so the backup file will be the only copy.
+        </p>
+      )}
+      <ol className="account-steps">
+        <li>
+          <span>Download a backup of what's here now.</span>
+          <button
+            className={`btn${file ? '' : ' primary'}`}
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                setFile(await downloadBackup())
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            {file ? 'Download again' : 'Download backup'}
+          </button>
+        </li>
+        <li>
+          <span>{file ? <>Check that <b>{file}</b> is in your downloads, then switch.</> : 'Then switch.'}</span>
+          {!!unsynced && file && (
+            <label className="account-check">
+              <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /> I have the backup. Remove the unsynced changes from this device.
+            </label>
+          )}
+          <button
+            className={`btn${file ? ' primary' : ''}`}
+            disabled={busy || !ready}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                await confirmSwitch()
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            Downloaded? Switch now
+          </button>
+        </li>
+      </ol>
       <div className="account-actions">
-        <button
-          className="btn primary"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true)
-            try {
-              await downloadBackup()
-              await confirmSwitch()
-            } finally {
-              setBusy(false)
-            }
-          }}
-        >
-          Save backup and switch
-        </button>
         <button className="btn" disabled={busy} onClick={() => void signOut('keep')}>
-          Cancel
+          Cancel and sign out
         </button>
       </div>
     </div>
@@ -165,7 +212,12 @@ function Account() {
     return (
       <>
         {acc.notice && <p className="account-notice">{acc.notice}</p>}
-        <p className="muted">Optional. Sign in to keep your favorites, playlists, songs and edits in sync on all your devices. Everything works without an account. <a href="/privacy" target="_blank" rel="noreferrer">Privacy</a></p>
+        <p className="muted">
+          Optional. Sign in to sync your songs and edits, favorites, playlists, per-song tempo, key, style and choruses, Last Viewed history, trash and deleted songs, and chart and player settings across your devices, with the time of each change. Recordings, theme and sort order stay on this device. Everything works without an account.{' '}
+          <a href="/privacy" target="_blank" rel="noreferrer">
+            Privacy
+          </a>
+        </p>
         <button className="btn wide" disabled={acc.status === 'loading'} onClick={() => void signIn()}>
           {acc.status === 'loading' ? 'Loading…' : 'Sign in to sync'}
         </button>
@@ -176,7 +228,7 @@ function Account() {
   if (acc.switching) return (
     <>
       <Card acc={acc} />
-      <SwitchBox acc={acc} from={acc.switching.from} />
+      <SwitchBox acc={acc} from={acc.switching.from} unsynced={acc.switching.unsynced ?? 0} />
     </>
   )
 
@@ -205,8 +257,9 @@ function Account() {
       {acc.reset && (
         <div className="account-box" role="group" aria-label="Sync paused">
           <p>
-            <b>The synced data for this account was deleted</b>, probably from another device. Sync is paused here, and everything on this device is still here.
+            <b>The synced data for this account was deleted</b> on another device, and may have been uploaded again since. Sync is paused here so the two don't mix, and everything on this device is still here.
           </p>
+          <p className="muted small">Uploading adds this device's data to the account, merged with anything it has now. Or sign out to keep this device's data without syncing.</p>
           <div className="account-actions">
             <button className="btn primary" onClick={() => void uploadAgain()}>
               Upload this device's data
