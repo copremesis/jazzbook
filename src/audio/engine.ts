@@ -191,7 +191,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
   // a first bar that only moves the bass ("W/Bb") plays over the harmony written before it
   if (slots[0]) {
     const mi0 = slots[0].measure
-    const tp = s.transpose + s.practiceTranspose * slots[0].chorus
+    const tp = s.transpose + practiceShift(s.practiceTranspose, slots[0].chorus)
     for (let j = 1; j <= measures.length; j++) {
       const real = resolvedChords(measures, (mi0 - j + measures.length) % measures.length).filter((c) => c.chord && c.chord.root !== 'W')
       if (real.length) {
@@ -236,7 +236,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     const m = measures[mi]
     const tempo = practiceTempoAt(baseTempo, s.practiceTempo, chorus)
     const spb = 60 / tempo
-    const transpose = s.transpose + s.practiceTranspose * chorus
+    const transpose = s.transpose + practiceShift(s.practiceTranspose, chorus)
     const sharps = useSharps(keyAt(transpose))
     const tr = (c: Chord | null) => (c ? transposeChord(c, transpose, sharps) : null)
     const chords = resolvedChords(measures, mi).map((c) => ({ chord: tr(c.chord), beat: c.beat, beats: c.beats, cell: c.cell }))
@@ -262,7 +262,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     if (nextIdx) {
       const nc = resolvedChords(measures, nextIdx.measure)
       // in the next chorus's key; a bar that starts by holding this chord leads into this chord
-      const ntp = s.transpose + s.practiceTranspose * nextIdx.chorus
+      const ntp = s.transpose + practiceShift(s.practiceTranspose, nextIdx.chorus)
       if (nc.length && nc[0].beat === 0) next = nc[0].chord ? transposeChord(nc[0].chord, ntp, useSharps(keyAt(ntp))) : null
       else next = effective.length ? effective[effective.length - 1].chord : null
     } else if (final) {
@@ -363,6 +363,54 @@ export const MAX_PRACTICE_TEMPO = 360
 function practiceTempoAt(base: number, step: number, chorus: number): number {
   const t = base + step * chorus
   return step > 0 ? Math.min(t, Math.max(base, MAX_PRACTICE_TEMPO)) : t
+}
+
+/** `practiceTranspose` value that moves to a random key each chorus */
+export const RANDOM_KEY = 12
+let keySeed = 1
+/** a new random order of keys (each play from the top); the blocks of the same performance share it */
+export function newKeySeed(seed = Math.floor(Math.random() * 2 ** 31)) {
+  keySeed = seed
+}
+function mulberry(seed: number) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+const decks = new Map<string, number[]>()
+/**
+ * Semitones practice transposition adds in chorus `chorus`. Random keys come as shuffled
+ * rounds of all twelve: the written key first, then the other eleven, then new rounds that
+ * never repeat the key just played.
+ */
+export function practiceShift(step: number, chorus: number, seed = keySeed): number {
+  if (step !== RANDOM_KEY) return step * chorus
+  if (chorus <= 0) return 0
+  const round = Math.floor(chorus / 12)
+  const id = `${seed}:${round}`
+  let deck = decks.get(id)
+  if (!deck) {
+    const rand = mulberry(seed * 31 + round * 7919)
+    deck = round === 0 ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1))
+      ;[deck[i], deck[j]] = [deck[j], deck[i]]
+    }
+    if (round === 0) deck.unshift(0)
+    else {
+      const before = (((practiceShift(step, round * 12 - 1, seed) % 12) + 12) % 12)
+      if (deck[0] === before) [deck[0], deck[1]] = [deck[1], deck[0]]
+    }
+    if (decks.size > 64) decks.clear()
+    decks.set(id, deck)
+  }
+  const pc = deck[chorus % 12]
+  return pc > 6 ? pc - 12 : pc
 }
 
 /** One block of a loop: the selected measures as written, about two minutes of passes (each pass is a chorus). */
@@ -662,6 +710,7 @@ export class Player {
     silent.start()
     this.song = song
     this.settings = s
+    if (startAt === 0 && firstPass === 0) newKeySeed()
     const perf = buildPerformance(song, s, startAt, firstPass)
     this.loading = true
     this.playing = true

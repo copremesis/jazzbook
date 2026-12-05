@@ -403,6 +403,8 @@ function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
   if (Math.round(B) !== 4) {
     hits = written.map((c) => [c.beat, Math.min(0.9, c.beats - 0.1), 0.58])
     if (written.length === 1 && B >= 3) hits.push([S(1), 0.4, 0.55])
+    // a long bar (5/4 as 3+2, 7/4 as 4+3) also marks where its second group starts
+    if (written.length === 1 && B >= 5) hits.push([Math.ceil(B / 2), 0.9, 0.55])
   } else {
     const fast = tempo >= 200
     const slow = tempo < 100

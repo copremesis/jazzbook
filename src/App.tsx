@@ -178,7 +178,7 @@ export default function App() {
     return { all, live, byTime, counts }
   }, [user])
 
-  const currentList: { songs: Song[]; sorted: boolean; title: string; playlist?: string; builtinPl?: boolean } = useMemo(() => {
+  const currentList: { songs: Song[]; sorted: boolean; title: string; playlist?: string; builtinPl?: boolean; source?: string; sourceLabel?: string } = useMemo(() => {
     const { live, all, byTime } = lists
     const l = route.list
     if (l === 'viewed') return { songs: byTime(viewedSnapshot ?? user.viewed).slice(0, 100), sorted: false, title: 'Last Viewed' }
@@ -192,7 +192,8 @@ export default function App() {
       const pl = [...builtinPlaylists, ...user.playlists].find((p) => p.id === id)
       if (pl) {
         const map = new Map(live.map((s) => [s.id, s]))
-        return { songs: pl.songs.map((x) => map.get(x)).filter((s): s is Song => !!s), sorted: !!pl.builtin, title: pl.name, playlist: pl.id, builtinPl: pl.builtin }
+        // built-in lists keep their own order (video order, rank)
+        return { songs: pl.songs.map((x) => map.get(x)).filter((s): s is Song => !!s), sorted: false, title: pl.name, playlist: pl.id, builtinPl: pl.builtin, source: pl.source, sourceLabel: pl.sourceLabel }
       }
     }
     return { songs: live, sorted: true, title: 'All Songs' }
@@ -599,6 +600,11 @@ export default function App() {
               </button>
             )}
           </div>
+          {currentList.source && (
+            <a className="list-source" href={currentList.source} target="_blank" rel="noreferrer">
+              {currentList.sourceLabel ?? currentList.source}
+            </a>
+          )}
           {!wide && (
             <div className="search mobile">
               <input type="search" placeholder="Search songs, composers, styles" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search songs" />

@@ -1,62 +1,44 @@
-// Builds public/data/library.json from the free public chord chart playlists
-// (chord changes only: no melodies, no lyrics).
-// Usage: bun scripts/build-data.ts <saved main-playlists.html>
+// Builds public/data/library.json: chord charts decoded from the free public chord chart
+// playlists (chord changes only: no melodies, no lyrics), the exercises written in
+// src/data/exercises.ts and the built-in playlists listed in src/data/playlists.ts.
+// Usage:
+//   bun scripts/build-data.ts <saved main-playlists.html>   decode every chart again
+//   bun scripts/build-data.ts --playlists                    keep the charts, rebuild exercises and playlists
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { parseLink } from '../src/lib/ireal'
+import { assembleLibrary, builtinId, type Row } from '../src/lib/library'
 
-const file = process.argv[2]
-if (!file) {
-  console.log('usage: bun scripts/build-data.ts <main-playlists.html>')
+const OUT = 'public/data/library.json'
+const arg = process.argv[2]
+if (!arg) {
+  console.log('usage: bun scripts/build-data.ts <main-playlists.html>\n       bun scripts/build-data.ts --playlists')
   process.exit(1)
 }
-const html = readFileSync(file, 'utf8')
-const links = [...html.matchAll(/href="(irealb(?:ook)?:\/\/[^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, '&'))
 
-const NAMES: Record<string, string> = {
-  'Jazz 1460': 'Jazz Standards',
-  'Brazilian 220': 'Brazilian',
-  'Latin 50': 'Latin',
-  'Blues 50': 'Blues',
-  'Pop 400': 'Pop',
-  'Country 50': 'Country',
-}
-
-type Row = [string, string, string, string, number, string, string, number, number, string]
-
-// stable id from title + composer, so saved favorites/edits survive library rebuilds
-function fnv(s: string): string {
-  let h = 0x811c9dc5
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i)
-    h = Math.imul(h, 0x01000193) >>> 0
-  }
-  return h.toString(36)
-}
-const usedIds = new Set<string>()
-const songs: Row[] = []
-const seen = new Map<string, number>()
-const playlists: { name: string; songs: number[] }[] = []
-
-for (const link of links) {
-  const { name, songs: list } = parseLink(link)
-  const pl = { name: NAMES[name] ?? name, songs: [] as number[] }
-  for (const s of list) {
-    const key = `${s.title}|${s.composer}|${s.music}`
-    let idx = seen.get(key)
-    if (idx === undefined) {
-      idx = songs.length
-      seen.set(key, idx)
-      let id = 'b' + fnv(`${s.title.toLowerCase()}|${s.composer.toLowerCase()}`)
-      for (let n = 2; usedIds.has(id); n++) id = 'b' + fnv(`${s.title.toLowerCase()}|${s.composer.toLowerCase()}|${n}`)
-      usedIds.add(id)
-      songs.push([s.title, s.composer, s.style, s.key, s.transpose, s.music, s.groove, s.bpm, s.repeats, id])
+let rows: Row[]
+if (arg === '--playlists') {
+  rows = (JSON.parse(readFileSync(OUT, 'utf8')) as { songs: Row[] }).songs
+} else {
+  const html = readFileSync(arg, 'utf8')
+  const links = [...html.matchAll(/href="(irealb(?:ook)?:\/\/[^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, '&'))
+  const usedIds = new Set<string>()
+  const seen = new Set<string>()
+  rows = []
+  for (const link of links) {
+    const { name, songs: list } = parseLink(link)
+    for (const s of list) {
+      const key = `${s.title}|${s.composer}|${s.music}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      rows.push([s.title, s.composer, s.style, s.key, s.transpose, s.music, s.groove, s.bpm, s.repeats, builtinId(s.title, s.composer, usedIds)])
     }
-    pl.songs.push(idx)
+    console.log(name, list.length)
   }
-  playlists.push(pl)
-  console.log(pl.name, list.length)
 }
 
+const { lib, unmatched } = assembleLibrary(rows)
 mkdirSync('public/data', { recursive: true })
-writeFileSync('public/data/library.json', JSON.stringify({ v: 1, songs, playlists }))
-console.log('songs', songs.length)
+writeFileSync(OUT, JSON.stringify(lib))
+console.log('songs', lib.songs.length)
+for (const p of lib.playlists) console.log(`${p.name}: ${p.songs.length}`)
+for (const u of unmatched) console.log(`not in the library (${u.playlist}): ${u.title}`)

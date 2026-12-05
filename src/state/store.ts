@@ -10,6 +10,8 @@ export interface Playlist {
   name: string
   songs: string[]
   builtin?: boolean
+  source?: string // where a built-in list comes from
+  sourceLabel?: string
 }
 
 export interface SongPrefs {
@@ -200,7 +202,7 @@ async function load() {
   if (!res.ok) throw new Error(`library ${res.status}`)
   const lib = (await res.json()) as {
     songs: [string, string, string, string, number, string, string, number, number, string][]
-    playlists: { name: string; songs: number[] }[]
+    playlists: { id?: string; name: string; songs: number[]; source?: string; sourceLabel?: string }[]
   }
   // read saved data after the download so a save from another tab meanwhile isn't lost
   const [user, prefs] = await Promise.all([get<UserData>('user'), get<AppPrefs>('prefs')])
@@ -216,7 +218,14 @@ async function load() {
     bpm: r[7],
     repeats: r[8],
   }))
-  const builtinPlaylists: Playlist[] = lib.playlists.map((p, i) => ({ id: `bp${i}`, name: p.name, songs: p.songs.map((n) => lib.songs[n][9]), builtin: true }))
+  const builtinPlaylists: Playlist[] = lib.playlists.map((p, i) => ({
+    id: p.id ?? `bp${i}`,
+    name: p.name,
+    songs: p.songs.map((n) => lib.songs[n][9]),
+    builtin: true,
+    source: p.source,
+    sourceLabel: p.sourceLabel,
+  }))
   state = {
     ready: true,
     builtin,

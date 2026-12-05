@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { CLICK_SOUNDS, type ClickSound } from '../audio/drums'
-import { effectiveTempo, INSTRUMENTS, player, renderMidi, renderWav, resolveStyle, type PlaySettings, type Visual } from '../audio/engine'
+import { effectiveTempo, INSTRUMENTS, player, RANDOM_KEY, renderMidi, renderWav, resolveStyle, type PlaySettings, type Visual } from '../audio/engine'
 import { STYLES, styleFor, type Track } from '../audio/styles'
 import { MAJOR_KEYS, MINOR_KEYS, keyRoot, transposeKey } from '../lib/chords'
 import type { Song } from '../lib/ireal'
@@ -89,6 +89,7 @@ const PRACTICE_TRANSPOSE = [
   { v: 5, n: 'Up 4th (cycle)' },
   { v: -5, n: 'Down 4th (up 5th)' },
   { v: 6, n: 'Tritone' },
+  { v: RANDOM_KEY, n: 'Random key' },
 ]
 
 function download(blob: Blob, name: string) {
