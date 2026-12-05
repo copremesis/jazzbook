@@ -778,7 +778,7 @@ svg {
   width: 30px;
   height: 28px;
 }
-.pl-add {
+.pl-act {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -787,7 +787,7 @@ svg {
   padding: 5px 11px 5px 9px;
   flex: none;
 }
-.pl-add svg {
+.pl-act svg {
   width: 14px;
   height: 14px;
 }
@@ -842,7 +842,7 @@ svg {
     margin: 0 0 4px;
     padding: 4px 8px;
   }
-  .pl-add {
+  .pl-act {
     padding: 7px 14px 7px 11px;
     font-size: 15px;
   }
@@ -2763,7 +2763,21 @@ input.range::-moz-range-thumb {
   background: transparent;
   transition: background 0.12s 0.1s;
 }
-.pane-resizer:hover::after,
+@media (hover: hover) {
+  .pane-resizer:hover::after {
+    background: var(--accent);
+  }
+}
+/* a finger needs a wider grip */
+@media (pointer: coarse) {
+  .pane-resizer {
+    width: 21px;
+    margin: 0 -11px 0 -10px;
+  }
+  .pane-resizer::after {
+    left: 9px;
+  }
+}
 .pane-resizer:focus-visible::after,
 .pane-resizer.dragging::after {
   background: var(--accent);
@@ -2776,5 +2790,5 @@ body.col-resizing * {
   cursor: col-resize !important;
 }
 .app.wide .chart-pane {
-  min-width: 420px;
+  min-width: 360px;
 }

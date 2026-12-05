@@ -788,7 +788,7 @@ export default function App() {
             {currentList.pl.name}
           </h2>
         )}
-        <small className="pl-meta">
+        <small>
           {currentList.pl.builtin ? 'Curated · ' : ''}
           {plCount} song{plCount === 1 ? '' : 's'}
           {currentList.source && (
@@ -804,7 +804,7 @@ export default function App() {
       </div>
       <div className="pl-actions">
         {userPl ? (
-          <button className="btn primary pl-add" onClick={() => setPicker(userPl.id)}>
+          <button className="btn primary pl-act" onClick={() => setPicker(userPl.id)}>
             <svg viewBox="0 0 24 24" aria-hidden>
               <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
             </svg>
@@ -812,7 +812,7 @@ export default function App() {
           </button>
         ) : (
           <button
-            className="btn pl-add"
+            className="btn pl-act"
             title="Make your own copy you can reorder and change"
             onClick={() => {
               const id = duplicatePlaylist(currentList.pl!)
@@ -827,7 +827,7 @@ export default function App() {
             Copy to My Playlists
           </button>
         )}
-        <button className="btn pl-add" title="Copy a link to this playlist" onClick={() => copyShare(playlistSongs(currentList.pl!), currentList.pl!.name)}>
+        <button className="btn pl-act" title="Copy a link to this playlist" onClick={() => copyShare(playlistSongs(currentList.pl!), currentList.pl!.name)}>
           <svg viewBox="0 0 24 24" aria-hidden>
             <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           </svg>

@@ -91,8 +91,12 @@ export function useLayout() {
 export function usePaneWidth(key: string, min: number, max: number) {
   const storeKey = `jazzbook.width.${key}`
   const [width, setWidth] = useState<number | null>(() => {
-    const n = Number(localStorage.getItem(storeKey))
-    return n ? Math.min(max, Math.max(min, n)) : null
+    try {
+      const n = Number(localStorage.getItem(storeKey))
+      return n ? Math.min(max, Math.max(min, n)) : null
+    } catch {
+      return null // storage blocked
+    }
   })
   const save = useCallback(
     (w: number | null) => {
@@ -106,7 +110,17 @@ export function usePaneWidth(key: string, min: number, max: number) {
     },
     [storeKey],
   )
-  const clamp = (w: number) => Math.min(max, Math.max(min, w))
+  // as wide as the panes after the divider can give up (down to their own min-width), never past `max`
+  const limit = (handle: HTMLElement, now: number) => {
+    let room = 0
+    for (let el = handle.nextElementSibling; el; el = el.nextElementSibling) {
+      const cs = getComputedStyle(el)
+      if (cs.flexShrink === '0' && cs.flexGrow === '0') continue
+      room += Math.max(0, el.getBoundingClientRect().width - (parseFloat(cs.minWidth) || 0))
+    }
+    return Math.max(min, Math.min(max, now + room))
+  }
+  const clamp = (w: number, hi = max) => Math.min(hi, Math.max(min, w))
   const handle = {
     role: 'separator',
     'aria-orientation': 'vertical' as const,
@@ -122,12 +136,13 @@ export function usePaneWidth(key: string, min: number, max: number) {
       const x0 = e.clientX
       const w0 = pane.getBoundingClientRect().width
       const el = e.currentTarget
+      const hi = limit(el, w0)
       el.setPointerCapture(e.pointerId)
       el.classList.add('dragging')
       document.body.classList.add('col-resizing')
       let w = w0
       const move = (ev: PointerEvent) => {
-        w = clamp(w0 + ev.clientX - x0)
+        w = clamp(w0 + ev.clientX - x0, hi)
         setWidth(w)
       }
       const up = () => {
@@ -147,8 +162,10 @@ export function usePaneWidth(key: string, min: number, max: number) {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
       e.preventDefault()
       const pane = e.currentTarget.previousElementSibling as HTMLElement | null
-      const now = width ?? pane?.getBoundingClientRect().width ?? min
-      save(clamp(now + (e.key === 'ArrowRight' ? 16 : -16)))
+      if (!pane) return
+      // step from what shows, not from a saved width the window can't fit
+      const now = pane.getBoundingClientRect().width
+      save(clamp(now + (e.key === 'ArrowRight' ? 16 : -16), limit(e.currentTarget, now)))
     },
   }
   return { width, handle }
