@@ -1,5 +1,7 @@
 // Vite dev-server plugin: serves the Vercel functions in api/ locally, so
 // `bun run dev` has a working /api (server env vars come from .env.local).
+// The dev server is never production: synced data goes under the dev prefix
+// (see src/sync/server.ts namespace), and JB_MEMORY_STORE=1 keeps it in memory.
 import type { IncomingMessage } from 'node:http'
 import { loadEnv, type Plugin } from 'vite'
 
@@ -25,6 +27,7 @@ export function devApi(): Plugin {
     configureServer(server) {
       const env = loadEnv(server.config.mode, server.config.root, '')
       for (const [k, v] of Object.entries(env)) if (!k.startsWith('VITE_') && process.env[k] === undefined) process.env[k] = v
+      if (process.env.VERCEL_ENV === 'production' || !process.env.VERCEL_ENV) process.env.VERCEL_ENV = 'development'
       server.middlewares.use(async (req, res, next) => {
         const m = /^\/api\/([a-z-]+)(?:\?|$)/.exec(req.url ?? '')
         if (!m) return next()

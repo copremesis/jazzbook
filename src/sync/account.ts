@@ -3,19 +3,37 @@
 // or was already signed in on this device.
 import { useSyncExternalStore } from 'react'
 import { getState, subscribe, type UserData } from '../state/store'
+import { parseFlag, retryDelay, type Owner, type SignOutMode } from './session'
 
-export interface Account {
-  status: 'off' | 'loading' | 'on'
+export interface Profile {
   name?: string
   email?: string
   image?: string
+}
+
+export interface Account extends Profile {
+  status: 'off' | 'loading' | 'on'
   syncing?: boolean
   lastSync?: number
   error?: string
+  /** signed in, but the sign-in or sync service can't be reached right now; retrying */
+  offline?: boolean
+  /** local changes not synced yet */
+  unsynced?: number
+  /** the data on this device belongs to another account: waiting for the user before switching */
+  switching?: { from: string }
+  /** the synced data of this account was deleted (from another device): sync is paused */
+  reset?: boolean
+  /** one-off message after an account action */
+  notice?: string
 }
 
-/** localStorage: Clerk user id while signed in, "pending" while a sign-in is in progress. */
+/** localStorage: Clerk user id while signed in, "pending:<time>" while a sign-in is in progress. */
 export const ACCOUNT_FLAG = 'jazzbook.account'
+/** localStorage: the account the data on this device belongs to ({ id, label }). */
+export const OWNER = 'jazzbook.owner'
+/** localStorage: name, email and picture of the signed-in account, shown while offline. */
+const PROFILE = 'jazzbook.profile'
 const LAST_SYNC = 'jazzbook.lastSync'
 
 const ls = {
@@ -35,14 +53,45 @@ const ls = {
     }
   },
 }
+const jsonLs = <T>(key: string) => ({
+  get(): T | null {
+    try {
+      return JSON.parse(ls.get(key) ?? 'null') as T | null
+    } catch {
+      return null
+    }
+  },
+  set: (v: T | null) => ls.set(key, v === null ? null : JSON.stringify(v)),
+})
+
 export const flag = {
   get: () => ls.get(ACCOUNT_FLAG),
   set: (v: string | null) => ls.set(ACCOUNT_FLAG, v),
+  /** the account signed in on this device, if any */
+  uid: () => {
+    const f = parseFlag(ls.get(ACCOUNT_FLAG), Date.now())
+    return f && f !== 'pending' ? f.uid : null
+  },
+  pending: () => parseFlag(ls.get(ACCOUNT_FLAG), Date.now()) === 'pending',
 }
+export const owner = jsonLs<Owner>(OWNER)
+export const profile = jsonLs<Profile>(PROFILE)
 
-let account: Account = { status: flag.get() ? 'loading' : 'off', lastSync: Number(ls.get(LAST_SYNC)) || undefined }
+// devices signed in before the owner was recorded: the signed-in account owns the data
+if (!owner.get() && flag.uid()) owner.set({ id: flag.uid()! })
+
+const initial = (): Account => {
+  const lastSync = Number(ls.get(LAST_SYNC)) || undefined
+  if (!flag.uid()) return { status: 'off', lastSync }
+  const p = profile.get()
+  return p ? { status: 'on', ...p, lastSync } : { status: 'loading', lastSync }
+}
+let account: Account = initial()
 const listeners = new Set<() => void>()
 
+export function getAccount() {
+  return account
+}
 export function setAccount(patch: Partial<Account>, replace = false) {
   account = replace ? { status: 'off', ...patch } : { ...account, ...patch }
   if (patch.lastSync) ls.set(LAST_SYNC, String(patch.lastSync))
@@ -66,32 +115,68 @@ if (typeof window !== 'undefined')
 const client = () => import('./client')
 
 export async function signIn() {
-  setAccount({ status: 'loading', error: undefined })
+  setAccount({ status: 'loading', error: undefined, notice: undefined })
   try {
     await (await client()).signIn()
   } catch (e) {
     setAccount({ status: 'off', error: (e as Error).message || 'Could not load sign-in. Check your connection.' })
   }
 }
-export async function signOut() {
-  await (await client()).signOut()
+export async function signOut(mode: SignOutMode = 'keep') {
+  await (await client()).signOut(mode)
 }
 export async function openProfile() {
   await (await client()).openProfile()
 }
 export async function syncNow() {
-  await (await client()).syncNow()
+  const c = await client()
+  if (c.connected()) return c.syncNow()
+  attempts = 0
+  tryResume()
+}
+export async function confirmSwitch() {
+  await (await client()).confirmSwitch()
+}
+export async function deleteSyncedData() {
+  await (await client()).deleteSyncedData()
+}
+export async function uploadAgain() {
+  await (await client()).uploadAgain()
+}
+// ---- reconnect on start ----
+
+let attempts = 0
+let retryTimer: ReturnType<typeof setTimeout> | undefined
+
+/** One reconnect attempt; network problems keep the device signed in and retry with backoff. */
+function tryResume() {
+  clearTimeout(retryTimer)
+  if (!flag.uid()) return
+  const again = () => {
+    setAccount({ offline: true, status: account.status === 'loading' ? 'on' : account.status })
+    retryTimer = setTimeout(tryResume, retryDelay(attempts++))
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    setAccount({ offline: true, status: account.status === 'loading' ? 'on' : account.status })
+    return // the "online" listener tries again
+  }
+  void client()
+    .then(async (c) => {
+      const r = await c.resume()
+      if (r === 'offline') again()
+      else attempts = 0
+    })
+    .catch(again)
 }
 
 /** On start: reconnect if this device was signed in, after the app has loaded and the browser is idle. */
 export function resumeSync() {
-  if (!flag.get()) return
-  const go = () =>
-    void client()
-      .then((c) => c.resume())
-      .catch(() => setAccount({ status: 'off', error: 'Could not reach the sync service.' }))
+  if (!flag.uid()) {
+    if (flag.get() && !flag.pending()) flag.set(null) // a sign-in that never finished
+    return
+  }
   const whenReady = () => {
-    if (getState().ready) return (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500)))(go)
+    if (getState().ready) return (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500)))(tryResume)
     const un = subscribe(() => {
       if (!getState().ready) return
       un()
@@ -99,6 +184,14 @@ export function resumeSync() {
     })
   }
   whenReady()
+  const retryNow = () => {
+    if (account.offline && flag.uid()) {
+      attempts = 0
+      tryResume()
+    }
+  }
+  window.addEventListener('online', retryNow)
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && retryNow())
 }
 
 // ---- keep local data safe ----

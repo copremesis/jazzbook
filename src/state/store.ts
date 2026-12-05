@@ -125,16 +125,32 @@ let pendingUser: ((u: UserData) => UserData)[] = []
 let pendingPrefs: ((p: AppPrefs) => AppPrefs)[] = []
 
 let saveTimer: number | undefined
+let saving: Promise<void> = Promise.resolve()
+function save() {
+  saveTimer = undefined
+  pendingUser = []
+  pendingPrefs = []
+  saving = Promise.all([set('user', state.user), set('prefs', state.prefs)]).then(() => {
+    channel?.postMessage('saved')
+  })
+  return saving
+}
 function persist() {
   // never write before the stored data has been loaded, or the defaults would overwrite it
   if (!state.ready) return
   clearTimeout(saveTimer)
-  saveTimer = window.setTimeout(async () => {
-    pendingUser = []
-    pendingPrefs = []
-    await Promise.all([set('user', state.user), set('prefs', state.prefs)])
-    channel?.postMessage('saved')
-  }, 300)
+  saveTimer = window.setTimeout(() => void save(), 300)
+}
+/** Writes pending changes now instead of after the short delay (sync saves its bookkeeping after this). */
+export function flushPersist(): Promise<void> {
+  if (saveTimer === undefined) return saving
+  clearTimeout(saveTimer)
+  return save()
+}
+// a closing or hidden page may never run the delayed save
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  window.addEventListener('pagehide', () => void flushPersist())
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && void flushPersist())
 }
 
 type SavedPrefs = Partial<Omit<AppPrefs, 'play'>> & {

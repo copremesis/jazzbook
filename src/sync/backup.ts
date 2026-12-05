@@ -110,3 +110,12 @@ export function mergeBackup(local: UserData, b: UserData): UserData {
 export function replaceWithBackup(local: UserData, b: UserData): UserData {
   return { ...local, ...b }
 }
+
+/**
+ * Settings to restore from a backup (pass the result through mergePrefs). They
+ * keep the backup's own settings version, so an old backup gets the same
+ * upgrades as old saved settings (old default clicks become the new ones).
+ */
+export function restorePrefs(current: AppPrefs, saved: Partial<AppPrefs>): Partial<AppPrefs> {
+  return { ...current, ...saved, version: 'play' in saved ? (saved.version ?? 1) : current.version }
+}

@@ -70,7 +70,8 @@
   opacity: 0.5;
   cursor: default;
 }
-.restore-box {
+.restore-box,
+.account-box {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -79,8 +80,38 @@
   border-radius: 8px;
   background: var(--bg2);
 }
-.restore-box p {
+.restore-box p,
+.account-box p {
   margin: 0;
+}
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.account-actions .btn {
+  flex: 1 1 auto;
+}
+.account-notice {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg2);
+  font-size: 12.5px;
+}
+.account-status.offline span {
+  color: var(--text);
+}
+.link.account-delete {
+  align-self: center;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  color: var(--danger);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
 }
 .restore-actions {
   display: grid;

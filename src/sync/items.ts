@@ -1,7 +1,7 @@
 // Converts between the app's UserData/AppPrefs and flat sync items.
 import type { AppPrefs, Playlist, SongPrefs, UserData } from '../state/store'
 import type { Song } from '../lib/ireal'
-import { isKey, isValidValue, prefix, SYNCED_PREFS } from './schema'
+import { isKey, isPos, isValidValue, prefix, SYNCED_PREFS } from './schema'
 
 /** Timestamp maps in UserData and their item prefix. */
 const STAMPS = [
@@ -16,18 +16,46 @@ const STAMPS = [
 type StampField = (typeof STAMPS)[number][0]
 const FIELD_OF: Record<string, StampField> = Object.fromEntries(STAMPS.map(([f, p]) => [p, f]))
 
+/**
+ * Position keys of the user's playlists: `pos[listId][songId]` is a song's
+ * place in a playlist, `pos[LISTS][listId]` a playlist's place among them.
+ */
+export type Positions = Record<string, Record<string, string>>
+export const LISTS = '*'
+
+const isPlain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
+const NAME_RE = /^[A-Za-z][A-Za-z0-9_]{0,40}$/
+
+/** One item per setting: nested objects (play, play.volumes) become dotted paths. */
+export function flattenPrefs(prefs: AppPrefs, out = new Map<string, unknown>()): Map<string, unknown> {
+  const walk = (path: string, v: unknown, depth: number) => {
+    if (v === undefined) return
+    if (isPlain(v) && depth < 4) {
+      for (const [k, x] of Object.entries(v)) if (NAME_RE.test(k)) walk(`${path}.${k}`, x, depth + 1)
+      return
+    }
+    if (isKey(path)) out.set(path, v)
+  }
+  for (const name of SYNCED_PREFS) walk(`pr:${name}`, prefs[name], 1)
+  return out
+}
+
 /** Every synced item of the local data, keyed by item key. */
-export function flatten(user: UserData, prefs: AppPrefs): Map<string, unknown> {
+export function flatten(user: UserData, prefs: AppPrefs, pos: Positions = positionsOf(user)): Map<string, unknown> {
   const out = new Map<string, unknown>()
   const add = (k: string, v: unknown) => {
-    if (isKey(k)) out.set(k, v)
+    if (v !== undefined && isKey(k)) out.set(k, v)
   }
   for (const s of Object.values(user.songs)) add(`s:${s.id}`, s)
   for (const [field, p] of STAMPS) for (const [id, t] of Object.entries(user[field])) add(`${p}:${id}`, t)
-  for (const [id, sp] of Object.entries(user.songPrefs)) add(`sp:${id}`, sp)
-  for (const pl of user.playlists) add(`p:${pl.id}`, { name: pl.name, songs: pl.songs })
-  add('po', user.playlists.map((p) => p.id))
-  for (const name of SYNCED_PREFS) add(`pr:${name}`, prefs[name])
+  for (const [id, sp] of Object.entries(user.songPrefs)) for (const [f, v] of Object.entries(sp ?? {})) add(`sp:${id}:${f}`, v)
+  for (const pl of user.playlists) {
+    add(`p:${pl.id}`, { name: pl.name })
+    add(`po:${pl.id}`, pos[LISTS]?.[pl.id])
+    const at = pos[pl.id] ?? {}
+    for (const s of pl.songs) add(`pm:${pl.id}:${s}`, at[s])
+  }
+  flattenPrefs(prefs, out)
   return out
 }
 
@@ -46,13 +74,134 @@ export function intrinsicTime(k: string, v: unknown, user: UserData): number {
   return 1
 }
 
+// ---- positions ----
+
+const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+const MAX_POS = 80
+
+/** A key sorting strictly between `a` and `b` ("" = the start, null = the end). */
+export function between(a: string, b: string | null): string {
+  if (b !== null && a >= b) throw new Error(`no key between ${a} and ${b}`)
+  if (b !== null) {
+    let n = 0
+    while ((a[n] ?? '0') === b[n]) n++
+    if (n > 0) return b.slice(0, n) + between(a.slice(n), b.slice(n))
+  }
+  const da = a ? DIGITS.indexOf(a[0]) : 0
+  const db = b !== null ? DIGITS.indexOf(b[0]) : DIGITS.length
+  if (db - da > 1) return DIGITS[Math.round((da + db) / 2)]
+  if (b !== null && b.length > 1) return b.slice(0, 1)
+  return DIGITS[da] + between(a.slice(1), null)
+}
+
+/** `n` keys between `a` and `b`, spread out so later inserts stay short. */
+function spread(a: string, b: string | null, n: number): string[] {
+  if (n <= 0) return []
+  const m = n >> 1
+  const mid = between(a, b)
+  return [...spread(a, mid, m), mid, ...spread(mid, b, n - m - 1)]
+}
+
+/** Sort order of playlist entries: position, then id (two devices can pick the same position). */
+const before = (pa: string, ia: string, pb: string, ib: string) => pa < pb || (pa === pb && ia < ib)
+
+export function sortByPos(ids: string[], pos: Record<string, string>): string[] {
+  return [...ids].sort((a, b) => (before(pos[a] ?? '', a, pos[b] ?? '', b) ? -1 : before(pos[b] ?? '', b, pos[a] ?? '', a) ? 1 : 0))
+}
+
+/**
+ * Position keys for `ids` in this order, reusing the known keys of as many
+ * entries as possible (the longest run already in order) so a move or insert
+ * only gives new keys to the entries that moved.
+ */
+export function assignPositions(ids: string[], prev: Record<string, string> = {}): Record<string, string> {
+  const n = ids.length
+  // longest increasing subsequence of known positions (patience sorting)
+  const tails: number[] = []
+  const back: number[] = Array.from({ length: n }, () => -1)
+  const lt = (i: number, j: number) => before(prev[ids[i]], ids[i], prev[ids[j]], ids[j])
+  for (let i = 0; i < n; i++) {
+    if (!isPos(prev[ids[i]])) continue
+    let lo = 0
+    let hi = tails.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (lt(tails[mid], i)) lo = mid + 1
+      else hi = mid
+    }
+    back[i] = lo > 0 ? tails[lo - 1] : -1
+    tails[lo] = i
+  }
+  const keep: boolean[] = Array.from({ length: n }, () => false)
+  for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = back[i]) keep[i] = true
+  // new entries need room: drop a kept entry whose position equals the previous kept one's
+  let last = -1
+  for (let i = 0; i < n; i++) {
+    if (!keep[i]) continue
+    if (last >= 0 && i - last > 1 && !(prev[ids[last]] < prev[ids[i]])) keep[i] = false
+    else last = i
+  }
+  const out: Record<string, string> = {}
+  try {
+    let left = ''
+    let run: string[] = []
+    const flush = (right: string | null) => {
+      spread(left, right, run.length).forEach((p, j) => (out[run[j]] = p))
+      run = []
+    }
+    for (let i = 0; i < n; i++) {
+      if (!keep[i]) {
+        run.push(ids[i])
+        continue
+      }
+      flush(prev[ids[i]])
+      out[ids[i]] = left = prev[ids[i]]
+    }
+    flush(null)
+    if (ids.every((id) => out[id].length <= MAX_POS)) return out
+  } catch {
+    // fall through: start over with fresh keys
+  }
+  const fresh: Record<string, string> = {}
+  spread('', null, n).forEach((p, j) => (fresh[ids[j]] = p))
+  return fresh
+}
+
+/** Positions for every user playlist, keeping the ones in `prev` where the order still matches. */
+export function positionsOf(user: UserData, prev: Positions = {}): Positions {
+  const out: Positions = {
+    [LISTS]: assignPositions(
+      user.playlists.map((p) => p.id),
+      prev[LISTS],
+    ),
+  }
+  for (const pl of user.playlists) out[pl.id] = assignPositions([...new Set(pl.songs)], prev[pl.id])
+  return out
+}
+
+// ---- applying remote changes ----
+
 export interface Change {
   k: string
   v: unknown // null = deleted
 }
 
-/** Applies remote item changes to local data. Unknown or malformed items are skipped. */
-export function applyChanges(user: UserData, prefs: AppPrefs, changes: Change[]): { user: UserData; prefs: AppPrefs } {
+function setPath(obj: Record<string, unknown>, path: string[], v: unknown): Record<string, unknown> {
+  const out = { ...obj }
+  const [head, ...rest] = path
+  if (!rest.length) {
+    if (v === null) delete out[head]
+    else out[head] = v
+  } else out[head] = setPath(isPlain(out[head]) ? (out[head] as Record<string, unknown>) : {}, rest, v)
+  return out
+}
+
+/**
+ * Applies remote item changes to local data. `pos` holds the playlist
+ * positions (the sync engine's, already including these changes); without it
+ * they are derived from the current order. Unknown or malformed items are skipped.
+ */
+export function applyChanges(user: UserData, prefs: AppPrefs, changes: Change[], pos?: Positions): { user: UserData; prefs: AppPrefs } {
   if (!changes.length) return { user, prefs }
   const u: UserData = { ...user }
   let pr = prefs
@@ -64,46 +213,85 @@ export function applyChanges(user: UserData, prefs: AppPrefs, changes: Change[])
     }
     return u[f]
   }
-  let order: string[] | null = null
+  const P: Positions = { ...(pos ?? positionsOf(user)) }
+  const posCopied = new Set<string>()
+  const posOf = (list: string) => {
+    if (!posCopied.has(list)) {
+      posCopied.add(list)
+      P[list] = { ...P[list] }
+    }
+    return P[list]
+  }
+  const touched = new Set<string>()
+  let reorder = false
   for (const { k, v } of changes) {
     if (!isKey(k) || !isValidValue(k, v)) continue
     const p = prefix(k)
-    const id = k.slice(p.length + 1)
+    const rest = k.slice(p.length + 1)
     if (FIELD_OF[p]) {
       const m = field(FIELD_OF[p]) as Record<string, number>
-      if (v === null) delete m[id]
-      else m[id] = v as number
+      if (v === null) delete m[rest]
+      else m[rest] = v as number
     } else if (p === 's') {
       const m = field('songs')
-      if (v === null) delete m[id]
-      else m[id] = v as Song
+      if (v === null) delete m[rest]
+      else m[rest] = v as Song
     } else if (p === 'sp') {
+      const [id, f] = rest.split(':')
       const m = field('songPrefs')
-      if (v === null) delete m[id]
-      else m[id] = v as SongPrefs
+      const next = { ...m[id] } as Record<string, unknown>
+      if (v === null) delete next[f]
+      else next[f] = v
+      if (Object.keys(next).length) m[id] = next as SongPrefs
+      else delete m[id]
     } else if (p === 'p') {
       const list = field('playlists')
-      const at = list.findIndex((x) => x.id === id)
+      const at = list.findIndex((x) => x.id === rest)
       if (v === null) {
         if (at >= 0) list.splice(at, 1)
       } else {
-        const pv = v as { name: string; songs: string[] }
-        const next: Playlist = { ...(at >= 0 ? list[at] : {}), id, name: pv.name, songs: [...pv.songs] }
-        if (at >= 0) list[at] = next
-        else list.push(next)
+        const name = (v as { name: string }).name
+        if (at >= 0) list[at] = { ...list[at], name }
+        else {
+          list.push({ id: rest, name, songs: [] })
+          touched.add(rest)
+          reorder = true
+        }
       }
+    } else if (p === 'pm') {
+      const [list, song] = rest.split(':')
+      const m = posOf(list)
+      if (v === null) delete m[song]
+      else m[song] = v as string
+      touched.add(list)
     } else if (p === 'po') {
-      if (v !== null) order = v as string[]
+      const m = posOf(LISTS)
+      if (v === null) delete m[rest]
+      else m[rest] = v as string
+      reorder = true
     } else if (p === 'pr') {
-      if (v !== null) pr = { ...pr, [id]: v }
+      const path = rest.split('.')
+      // settings this version keeps per device (or doesn't know) are left alone
+      if ((SYNCED_PREFS as readonly string[]).includes(path[0])) pr = setPath(pr as unknown as Record<string, unknown>, path, v) as unknown as AppPrefs
     }
   }
-  if (order) {
-    // listed playlists first in that order, then any the order doesn't know about yet
-    const rank = new Map(order.map((id, i) => [id, i]))
+  if (touched.size) {
     const list = field('playlists')
-    const known = list.filter((p) => rank.has(p.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!)
-    u.playlists = [...known, ...list.filter((p) => !rank.has(p.id))]
+    for (let i = 0; i < list.length; i++) {
+      const id = list[i].id
+      if (touched.has(id)) list[i] = { ...list[i], songs: sortByPos(Object.keys(P[id] ?? {}), P[id] ?? {}) }
+    }
+  }
+  if (reorder) {
+    // playlists with a position in that order, then any without one (kept as they were)
+    const at = P[LISTS] ?? {}
+    const list = field('playlists')
+    const known = sortByPos(
+      list.filter((p) => at[p.id]).map((p) => p.id),
+      at,
+    )
+    const byId = new Map(list.map((p) => [p.id, p]))
+    u.playlists = [...known.map((id) => byId.get(id)!), ...list.filter((p) => !at[p.id])] as Playlist[]
   }
   return { user: u, prefs: pr }
 }
