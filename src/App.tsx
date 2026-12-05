@@ -137,7 +137,8 @@ export default function App() {
   const { wide, tier, overlay, closeOverlay } = layout
   // the docked sidebar and the song list are as wide as the user drags them
   const sidebarW = usePaneWidth('sidebar', 180, 380)
-  const libraryW = usePaneWidth('library', 340, 1000)
+  // at most half of the room it shares with the chart, so a width saved on a big screen leaves the chart room on a laptop
+  const libraryW = usePaneWidth('library', 340, 1000, 0.5)
   // playlist being renamed in its header; the add-songs picker; the add-to-playlist popover
   const [renaming, setRenaming] = useState<string | null>(null)
   const [picker, setPicker] = useState<string | null>(null) // playlist id
@@ -570,7 +571,7 @@ export default function App() {
     return id
   }
   const playlistSongs = (p: Playlist) => p.songs.map((id) => songById(id)).filter((x): x is Song => !!x)
-  const playlistMenu = (p: Playlist, x: number, y: number) => setMenu({ x, y, items: playlistItems(p) })
+  const playlistMenu = (p: Playlist, x: number, y: number, skip: string[] = []) => setMenu({ x, y, items: playlistItems(p).filter((it) => !skip.includes(it.label)) })
   const playlistItems = (p: Playlist) => {
     const items: Menu['items'] = []
     if (!p.builtin) {
@@ -837,12 +838,13 @@ export default function App() {
         {wide && userPl && (
           <button
             className="btn-icon"
-            aria-label="Playlist menu"
-            title="More"
+            aria-label="More playlist actions"
+            title="More playlist actions"
             onClick={(e) => {
               e.stopPropagation()
               const r = e.currentTarget.getBoundingClientRect()
-              playlistMenu(userPl, r.left, r.bottom + 4)
+              // Add Songs and Share are the buttons beside it
+              playlistMenu(userPl, r.left, r.bottom + 4, ['Add Songs…', 'Copy share link'])
             }}
           >
             <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
@@ -904,7 +906,7 @@ export default function App() {
         </>
       )}
       {showList && (
-        <section className="library" style={wide && libraryW.width ? { flex: '0 1 auto', width: libraryW.width, maxWidth: 'none' } : undefined}>
+        <section className="library" style={wide && libraryW.width ? { flex: '0 1 auto', width: libraryW.width, maxWidth: `calc((100% - ${(layout.sidebarDocked ? (sidebarW.width ?? 220) : 0) + (song && layout.playerDocked ? 300 : 0)}px) / 2)` } : undefined}>
           {!wide && <Brand />}
           <div className="topbar">
             {wide ? (

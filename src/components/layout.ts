@@ -5,6 +5,7 @@
 //   sm  <   900px  phones and iPad portrait: the list or the chart, one at a time
 // Docked panes the user hides or shows are remembered per size on this device; panes that
 // open over the others close when the window changes size.
+import { flushSync } from 'react-dom'
 import { useCallback, useEffect, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 
 export type Tier = 'sm' | 'md' | 'lg' | 'xl'
@@ -88,7 +89,7 @@ export function useLayout() {
  * A pane the user can widen or narrow by dragging the divider after it (Arrow keys on the focused
  * divider, double-click for the default). The width is remembered on this device; null = default.
  */
-export function usePaneWidth(key: string, min: number, max: number) {
+export function usePaneWidth(key: string, min: number, max: number, share = 1) {
   const storeKey = `jazzbook.width.${key}`
   const [width, setWidth] = useState<number | null>(() => {
     try {
@@ -119,7 +120,14 @@ export function usePaneWidth(key: string, min: number, max: number) {
       if ((cs.flexShrink === '0' && cs.flexGrow === '0') || cs.position === 'fixed' || cs.position === 'absolute') continue
       room += Math.max(0, el.getBoundingClientRect().width - (parseFloat(cs.minWidth) || 0))
     }
-    return Math.max(min, Math.min(max, now + room))
+    // `share` of the row left after the fixed-width panes (the docked sidebar, the player)
+    let free = handle.parentElement?.getBoundingClientRect().width ?? Infinity
+    for (const el of handle.parentElement?.children ?? []) {
+      if (el === handle.previousElementSibling || el.classList.contains('pane-resizer')) continue
+      const cs = getComputedStyle(el)
+      if (cs.flexShrink === '0' && cs.flexGrow === '0' && cs.position !== 'fixed' && cs.position !== 'absolute') free -= el.getBoundingClientRect().width
+    }
+    return Math.max(min, Math.min(max, now + room, free * share))
   }
   const clamp = (w: number, hi = max) => Math.min(hi, Math.max(min, w))
   const handle = {
@@ -152,15 +160,18 @@ export function usePaneWidth(key: string, min: number, max: number) {
         el.removeEventListener('pointermove', move)
         el.removeEventListener('pointerup', up)
         el.removeEventListener('pointercancel', up)
+        el.removeEventListener('lostpointercapture', up)
         el.classList.remove('dragging')
         document.body.classList.remove('col-resizing')
-        // React's style for the saved width replaces the drag's; a click with no move puts it back as it was
-        if (w !== w0) save(w)
-        else pane.style.cssText = css
+        // back to React's own style, then React's style for the new width in the same frame
+        pane.style.cssText = css
+        if (w !== w0) flushSync(() => save(w))
       }
       el.addEventListener('pointermove', move)
       el.addEventListener('pointerup', up)
       el.addEventListener('pointercancel', up)
+      // the divider went away mid-drag (the window got too narrow to dock the pane)
+      el.addEventListener('lostpointercapture', up)
     },
     onDoubleClick: () => save(null),
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
