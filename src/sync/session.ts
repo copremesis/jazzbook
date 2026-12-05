@@ -49,7 +49,7 @@ export interface SessionDeps {
   newSid?: () => string
 }
 
-export type SignOutMode = 'keep' | 'remove' | 'detach'
+export type SignOutMode = 'keep' | 'remove' | 'detach' | 'local'
 
 /**
  * What the user made on this device: songs (their own and edited built-ins),
@@ -123,10 +123,11 @@ export class SyncSession {
    * keep: the data stays here, still the owner's.
    * remove: the owner's data is deleted from this device (the account keeps its synced copy).
    * detach: the data stays here, still the owner's, with its bookkeeping started over (its synced copy was deleted).
+   * local: the data stays here and belongs to nobody (the account was deleted).
    */
   async signOut(mode: SignOutMode) {
     const o = this.deps.owner.get()
-    if (o && mode !== 'keep') await this.setOwner(mode === 'remove' ? null : o, mode === 'remove')
+    if (o && mode !== 'keep') await this.setOwner(mode === 'detach' ? o : null, mode === 'remove')
     this.uid = null
     this.waiting = null
   }
@@ -274,6 +275,17 @@ export function resumeOutcome(r: { loaded: boolean; status?: string; hasUser: bo
   if (r.loaded && r.hasUser) return 'signed-in'
   if (r.loaded && r.online && r.status === 'ready') return 'signed-out'
   return 'offline'
+}
+
+/**
+ * Deleting the account: its synced data on the server first, and only once that
+ * worked the sign-in account (afterwards nobody could sign in to delete the
+ * data), then this device signs out keeping its data, owned by nobody.
+ */
+export async function deleteAccount(steps: { deleteData(): Promise<unknown>; deleteUser(): Promise<unknown>; signOut(): Promise<unknown> }) {
+  await steps.deleteData()
+  await steps.deleteUser()
+  await steps.signOut()
 }
 
 /** Delay before retry `n` (0-based): 5 s, 10 s, 20 s... up to 5 min. */

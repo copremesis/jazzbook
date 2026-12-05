@@ -303,3 +303,8 @@
   color: var(--danger);
   font-size: 12px;
 }
+.rec-gone {
+  margin: 14px 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+}

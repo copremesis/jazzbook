@@ -34,7 +34,8 @@ export const ACCOUNT_FLAG = 'jazzbook.account'
 export const OWNER = 'jazzbook.owner'
 /** localStorage: name, email and picture of the signed-in account, shown while offline. */
 const PROFILE = 'jazzbook.profile'
-export const LAST_SYNC = 'jazzbook.lastSync'
+/** localStorage, per account (`jazzbook.lastSync:<id>`): when this device last synced with it. */
+const LAST_SYNC = 'jazzbook.lastSync'
 
 export const ls = {
   get: (k: string) => {
@@ -77,18 +78,12 @@ export const flag = {
 export const owner = jsonLs<Owner>(OWNER)
 export const profile = jsonLs<Profile>(PROFILE)
 
-// devices signed in before the owner was recorded: the signed-in account owns the data.
-// An owner whose synced data was deleted (older versions marked it "detached") starts its bookkeeping over.
-{
-  const o = owner.get() as (Owner & { detached?: boolean }) | null
-  if (!o && flag.uid()) owner.set({ id: flag.uid()! })
-  else if (o?.detached) owner.set({ id: o.id, label: o.label, sid: 'detached' })
-}
+export const lastSyncOf = (uid: string | null) => (uid && Number(ls.get(`${LAST_SYNC}:${uid}`))) || undefined
 
 const initial = (): Account => {
-  const lastSync = Number(ls.get(LAST_SYNC)) || undefined
-  if (!flag.uid()) return { status: 'off', lastSync }
-  return { status: 'on', email: owner.get()?.label, ...profile.get(), lastSync }
+  const uid = flag.uid()
+  if (!uid) return { status: 'off' }
+  return { status: 'on', email: owner.get()?.label, ...profile.get(), lastSync: lastSyncOf(uid) }
 }
 let account: Account = initial()
 const listeners = new Set<() => void>()
@@ -98,7 +93,8 @@ export function getAccount() {
 }
 export function setAccount(patch: Partial<Account>, replace = false) {
   account = replace ? { status: 'off', ...patch } : { ...account, ...patch }
-  if (patch.lastSync) ls.set(LAST_SYNC, String(patch.lastSync))
+  const uid = flag.uid()
+  if (patch.lastSync && uid) ls.set(`${LAST_SYNC}:${uid}`, String(patch.lastSync))
   listeners.forEach((l) => l())
 }
 export function useAccount(): Account {
@@ -125,6 +121,7 @@ export const signOut = async (mode: SignOutMode = 'keep') => (await client()).si
 export const openProfile = async () => (await client()).openProfile()
 export const confirmSwitch = async () => (await client()).confirmSwitch()
 export const deleteSyncedData = async () => (await client()).deleteSyncedData()
+export const deleteAccount = async () => (await client()).deleteAccount()
 export const syncNow = async () => void (await client()).command('sync')
 export const uploadAgain = async () => void (await client()).command('upload')
 

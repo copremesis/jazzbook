@@ -312,12 +312,6 @@ export function applyChanges(user: UserData, prefs: AppPrefs, changes: Change[],
   return { user: u, prefs: pr }
 }
 
-/** Songs that applied `changes` took off this device for good, so their recordings go too. `builtin`: a built-in song has that id. */
-export function songsGone(changes: Change[], user: UserData, builtin: (id: string) => boolean): string[] {
-  const ids = changes.filter((c) => (prefix(c.k) === 's' && c.v === null) || (prefix(c.k) === 'd' && c.v !== null)).map((c) => c.k.slice(2))
-  return ids.filter((id) => !user.songs[id] && (!builtin(id) || !!user.deleted[id]))
-}
-
 // ---- stable hashing ----
 
 export function stableJson(v: unknown): string {

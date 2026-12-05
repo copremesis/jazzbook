@@ -4,11 +4,13 @@ import type { Song } from '../lib/ireal'
 import { mergePrefs, type AppPrefs, type UserData } from '../state/store'
 import { backupSummary, makeBackup, mergeBackup, parseBackup, replaceWithBackup, restorePrefs } from './backup'
 import { RedisStore } from '../../api/_store'
+import { memoryKV, TakeStore } from '../record/storage'
+import { deletedSongTakes, type TakeMeta } from '../record/takes'
 import { SyncCancelled, SyncReset, type Shadow, type Transport } from './engine'
-import { applyChanges, assignPositions, between, flatten, songsGone, sortByPos, type Positions } from './items'
+import { applyChanges, assignPositions, between, flatten, sortByPos, type Positions } from './items'
 import { clampName, FORMAT, FORMAT_HEADER, LIMITS, USER_HEADER, type SyncItem } from './schema'
 import { handle, MemoryStore, namespace, originAllowed, type Deps, type ServerEnv } from './server'
-import { dataSummary, finishOutcome, hasData, isSignInReturn, parseFlag, resumeOutcome, retryDelay, startAction, SyncSession, type Owner } from './session'
+import { dataSummary, deleteAccount, finishOutcome, hasData, isSignInReturn, parseFlag, resumeOutcome, retryDelay, startAction, SyncSession, type Owner } from './session'
 
 // ---- fakes ----
 
@@ -112,8 +114,6 @@ class Device {
   log: string[] = []
   /** saving the data fails (storage full, or broken) */
   failFlush = false
-  /** songs whose recordings the app deletes (see client.ts) */
-  takesGone: string[] = []
   /** runs while a request is on the wire (before its reply is used) */
   gate?: () => Promise<void> | void
   session: SyncSession
@@ -149,7 +149,6 @@ class Device {
           const prefs = changes.filter((c) => c.k.startsWith('pr:'))
           if (user.length) this.user = applyChanges(this.user, this.prefs, user, pos).user
           if (prefs.length) this.prefs = mergePrefs(applyChanges(this.user, this.prefs, prefs).prefs)
-          this.takesGone.push(...songsGone(user, this.user, (id) => id.startsWith('b')))
         },
         set: ({ user, prefs }) => {
           this.user = user
@@ -197,7 +196,7 @@ class Device {
     await this.session.confirmSwitch()
     await this.session.start()
   }
-  async signOut(mode: 'keep' | 'remove' | 'detach' = 'keep') {
+  async signOut(mode: 'keep' | 'remove' | 'detach' | 'local' = 'keep') {
     await this.session.signOut(mode)
     this.clerkUser = null
     await this.session.start()
@@ -721,18 +720,6 @@ describe('3: independent edits to one playlist or one setting merge', () => {
     const tie = { x: 'V', y: 'V' }
     const withNew = assignPositions(['x', 'n', 'y'], tie)
     expect(sortByPos(['y', 'n', 'x'], withNew)).toEqual(['x', 'n', 'y'])
-  })
-
-  test('an old sync bookkeeping format starts over cleanly (merge, nothing deleted)', async () => {
-    const { world, server } = setup()
-    const d = new Device(world, server, { ...emptyUser(), favorites: { b1: 1 } })
-    d.ownerRec = { id: 'A' }
-    d.shadows.set('A', { rev: 99, items: { po: [1, 5], 'f:b1': [123, 5], 'f:b9': [77, 5] }, dirty: {}, first: false } as unknown as Shadow)
-    await d.signIn('A')
-    await d.sync()
-    expect(server.data('A')).toMatchObject({ 'f:b1': 1 })
-    expect(Object.values(server.data('A')).includes(null)).toBe(false)
-    expect(d.user.favorites).toEqual({ b1: 1 })
   })
 })
 
@@ -1361,19 +1348,8 @@ describe('R6: small things', () => {
     expect(dataSummary({ ...emptyUser(), trash: { b1: 1 }, songPrefs: { b2: { tempo: 100 } }, playlists: [{ id: 'p', name: 'P', songs: [] }] })).toEqual({ songs: 0, playlists: 1, favorites: 0, other: 2 })
   })
 
-  test("deleting an account's data removes its keys in every storage format, and nobody else's", async () => {
-    const keys = new Set([
-      'jb:v2:u:user_1:items',
-      'jb:v2:u:user_1:log',
-      'jb:v2:u:user_1:meta',
-      'jb:v3:u:user_1:items',
-      'jb:u:user_1:items',
-      'jb:u:user_1:meta',
-      'jb:v2:u:user_12:items',
-      'jb:u:user_12:items',
-      'jbdev:v2:u:user_1:items',
-      'jb:rl:user_1',
-    ])
+  test("deleting an account's data removes its keys in this environment, and nobody else's", async () => {
+    const keys = new Set(['jb:v2:u:user_1:items', 'jb:v2:u:user_1:log', 'jb:v2:u:user_1:meta', 'jb:v3:u:user_1:items', 'jb:v2:u:user_12:items', 'jbdev:v2:u:user_1:items', 'jb:rl:user_1'])
     const glob = (p: string) => new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`)
     const redis = {
       async scan(cursor: string, o: { match: string; count: number }) {
@@ -1390,7 +1366,7 @@ describe('R6: small things', () => {
       },
     }
     await new RedisStore(redis as never, 'jb').remove('user_1')
-    expect([...keys].sort()).toEqual(['jb:rl:user_1', 'jb:u:user_12:items', 'jb:v2:u:user_12:items', 'jbdev:v2:u:user_1:items'])
+    expect([...keys].sort()).toEqual(['jb:rl:user_1', 'jb:v2:u:user_12:items', 'jbdev:v2:u:user_1:items'])
     await expect(new RedisStore(redis as never, 'jb').remove('*')).rejects.toThrow('bad user id')
   })
 })
@@ -1568,17 +1544,98 @@ describe('T3: data is owned by exactly one account or by nobody, and the owner c
   })
 })
 
-describe('T4: recordings of songs that leave the device', () => {
-  test('a song deleted for good on another device (or a built-in deleted there) takes its recordings here; a reverted edit does not', async () => {
+describe('T4: sync never deletes recordings', () => {
+  const take = (id: string, songId: string): TakeMeta => ({ id, songId, songTitle: songId, createdAt: 1, duration: 1, tempo: 120, key: 'C', video: false, mime: 'audio/webm', stemsMime: 'audio/webm', size: 10, latency: 0, offset: 0, balance: 0.5 })
+
+  test('a Replace restore on another device deletes songs here, never their recordings: they are listed under deleted songs', async () => {
     const { world, server } = setup()
-    const a = await signedIn(world, server, 'A', { ...emptyUser(), songs: { u1: song('u1', 'Mine'), b5: song('b5', 'Edited') }, edited: { u1: 1, b5: 2 } })
+    const a = await signedIn(world, server, 'A', { ...emptyUser(), songs: { u1: song('u1', 'Mine'), u2: song('u2', 'Kept'), b5: song('b5', 'Edited') }, edited: { u1: 1, u2: 1, b5: 2 } })
     await a.sync()
     const b = await signedIn(world, server, 'A')
     await b.sync()
-    a.edit((u) => ({ ...u, songs: {}, edited: {}, deleted: { b7: world.t } }))
+    const takes = new TakeStore(memoryKV())
+    for (const [id, songId] of [['t1', 'u1'], ['t2', 'u2'], ['t5', 'b5'], ['t7', 'b7']]) await takes.save(take(id, songId), new Blob(['x']), new Blob(['y']))
+    // A restores a backup with Replace: the file has only u2, and b7 deleted for good
+    const file = parseBackup(makeBackup({ ...emptyUser(), songs: { u2: song('u2', 'Kept') }, edited: { u2: 1 }, deleted: { b7: 5 } }, PREFS))
+    a.edit((u) => replaceWithBackup(u, file.user))
     await a.sync()
     await b.sync()
-    expect(b.takesGone.sort()).toEqual(['b7', 'u1'])
+    expect(Object.keys(b.user.songs)).toEqual(['u2'])
+    expect(b.user.deleted).toEqual({ b7: 5 })
+    expect((await takes.list()).map((t) => t.id).sort()).toEqual(['t1', 't2', 't5', 't7'])
+    const exists = (id: string) => (!!b.user.songs[id] || id.startsWith('b')) && !b.user.deleted[id]
+    expect(deletedSongTakes(await takes.list(), exists).map((t) => t.id).sort()).toEqual(['t1', 't7'])
+  })
+})
+
+describe('first sign-in never lets the account delete or revert what this device has', () => {
+  test('an edit and a favorite made here while signed out survive a later revert and unfavorite on the account', async () => {
+    const { world, server } = setup()
+    const a = await signedIn(world, server, 'A')
+    a.edit((u) => ({ ...u, songs: { b1: song('b1', 'A edit') }, edited: { b1: world.t } }))
+    a.edit(fav('b2', world.t))
+    a.edit((u) => ({ ...u, songPrefs: { b3: { tempo: 200 } } }))
+    await a.sync()
+    // B, never signed in, edits b1, favorites b2 and sets a tempo on b3
+    world.t += 1000
+    const before: UserData = { ...emptyUser(), songs: { b1: song('b1', 'B edit') }, edited: { b1: world.t }, favorites: { b2: world.t }, songPrefs: { b3: { tempo: 90 } } }
+    // later, A reverts b1, unfavorites b2 and clears b3's tempo
+    world.t += 1000
+    a.edit((u) => ({ ...u, songs: {}, edited: {}, favorites: {}, songPrefs: {} }))
+    await a.sync()
+    const b = await signedIn(world, server, 'A', before)
+    await b.sync()
+    expect(b.user.songs.b1.title).toBe('B edit')
+    expect(b.user.edited.b1).toBe(before.edited.b1)
+    expect(b.user.favorites.b2).toBe(before.favorites.b2)
+    expect(b.user.songPrefs.b3).toEqual({ tempo: 90 })
+    await a.sync()
+    sameData(a, b)
+    // after the first merge, a delete wins as usual
+    a.edit(unfav('b2'))
+    await a.sync()
+    await b.sync()
+    expect(b.user.favorites.b2).toBeUndefined()
+  })
+
+  test("the account's own newer value (not a delete) still wins on first sign-in", async () => {
+    const { world, server } = setup()
+    const before: UserData = { ...emptyUser(), songs: { b1: song('b1', 'B edit') }, edited: { b1: world.t } }
+    world.t += 1000
+    const a = await signedIn(world, server, 'A', { ...emptyUser(), songs: { b1: song('b1', 'A newer') }, edited: { b1: world.t } })
+    await a.sync()
+    const b = await signedIn(world, server, 'A', before)
+    await b.sync()
+    expect(b.user.songs.b1.title).toBe('A newer')
+  })
+})
+
+describe('deleting the account', () => {
+  test('synced data first; the sign-in account only once that worked; then this device keeps its data, owned by nobody', async () => {
+    const log: string[] = []
+    const steps = (fail: boolean) => ({
+      deleteData: async () => {
+        log.push('data')
+        if (fail) throw new Error('Sync is unavailable right now.')
+      },
+      deleteUser: async () => void log.push('user'),
+      signOut: async () => void log.push('signOut'),
+    })
+    await expect(deleteAccount(steps(true))).rejects.toThrow('unavailable')
+    expect(log).toEqual(['data'])
+    log.length = 0
+    await deleteAccount(steps(false))
+    expect(log).toEqual(['data', 'user', 'signOut'])
+
+    const { world, server } = setup()
+    const d = await signedIn(world, server, 'A')
+    d.edit(fav('b1', 1))
+    await d.sync()
+    await server.call('A', 'DELETE', '/api/sync')
+    await d.signOut('local')
+    expect(d.ownerRec).toBeNull()
+    expect(d.user.favorites).toEqual({ b1: 1 })
+    expect(d.session.engine).toBeNull()
   })
 })
 
@@ -1667,6 +1724,25 @@ describe('T5, T9, T10: small things', () => {
       expect(asked).toHaveLength(1)
     } finally {
       if (realNav) Object.defineProperty(globalThis, 'navigator', realNav)
+      if (realLs) Object.defineProperty(globalThis, 'localStorage', realLs)
+      else delete g.localStorage
+    }
+  })
+
+  test('"Synced X ago" is per account: another account signing in here starts without one', async () => {
+    const { ACCOUNT_FLAG, lastSyncOf, setAccount } = await import('./account')
+    const g = globalThis as unknown as Record<string, unknown>
+    const realLs = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    const kept = new Map<string, string>()
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) } })
+    try {
+      kept.set(ACCOUNT_FLAG, 'A')
+      setAccount({ lastSync: 111 })
+      kept.set(ACCOUNT_FLAG, 'B')
+      expect(lastSyncOf('B')).toBeUndefined()
+      setAccount({ lastSync: 222 })
+      expect([lastSyncOf('A'), lastSyncOf('B')]).toEqual([111, 222])
+    } finally {
       if (realLs) Object.defineProperty(globalThis, 'localStorage', realLs)
       else delete g.localStorage
     }

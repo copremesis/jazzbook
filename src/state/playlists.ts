@@ -1,4 +1,5 @@
 // Pure playlist operations on the saved user data. The store wraps each one in setUser.
+import { LIMITS } from '../sync/schema'
 import type { Playlist, UserData } from './store'
 
 type Fn = (p: Playlist) => Playlist
@@ -8,7 +9,7 @@ function edit(u: UserData, id: string, fn: Fn): UserData {
 }
 
 /** the longest playlist name, everywhere a name is set */
-export const NAME_MAX = 80
+export const NAME_MAX = LIMITS.nameChars
 
 /**
  * `name` (trimmed, at most NAME_MAX characters), or `name 2`, `name 3`… when one of `playlists`

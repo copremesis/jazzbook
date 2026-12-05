@@ -8,10 +8,7 @@ import type { AppPrefs, UserData } from '../state/store'
 import { flatten, flattenPrefs, hashValue, intrinsicTime, LISTS, positionsOf, type Change, type Positions } from './items'
 import { checkItem, isKey, isValidValue, LIMITS, prefix, type SyncItem } from './schema'
 
-export const SHADOW_VERSION = 2
-
 export interface Shadow {
-  v: typeof SHADOW_VERSION
   /** server revision this device has pulled up to */
   rev: number
   /** item key -> [value hash (0 = deleted), last write time] */
@@ -50,14 +47,10 @@ export interface Shadow {
   saved?: number
 }
 
-export const newShadow = (): Shadow => ({ v: SHADOW_VERSION, rev: 0, items: {}, dirty: {}, first: true, pos: {}, raw: {}, held: {}, skew: 0, paused: false, pend: {}, seen: {} })
+export const newShadow = (): Shadow => ({ rev: 0, items: {}, dirty: {}, first: true, pos: {}, raw: {}, held: {}, skew: 0, paused: false, pend: {}, seen: {} })
 
-/** A saved shadow, or a fresh one if it is missing or from an older format. */
-export function loadShadow(saved: unknown): Shadow {
-  const s = saved as Partial<Shadow> | undefined
-  if (!s || s.v !== SHADOW_VERSION) return newShadow()
-  return { ...newShadow(), ...s }
-}
+/** A saved shadow, or a fresh one if it is missing. */
+export const loadShadow = (saved: unknown): Shadow => ({ ...newShadow(), ...(saved as Partial<Shadow> | undefined) })
 
 export interface PullResult {
   rev: number
@@ -256,8 +249,8 @@ export class SyncEngine {
       if (del ? r.t > (sh.seen[r.k] ?? 0) : !prev || r.t > prev[1] || (r.t === prev[1] && h !== prev[0])) {
         flat ??= flatten(user, prefs, sh.pos)
         const mine = flat.get(r.k)
-        if (sh.first && prev && prev[1] <= 1 && mine !== undefined && this.isDefault(r.k, r.v) && !this.isDefault(r.k, mine)) {
-          // first sign-in: a setting chosen on this device beats the account's untouched default
+        if (sh.first && sh.dirty[r.k] && mine !== undefined && (r.v === null || (this.isDefault(r.k, r.v) && !this.isDefault(r.k, mine)))) {
+          // first sign-in: what this device has (a song edit, a favorite, a setting) beats the account's delete, revert or untouched default
           sh.items[r.k] = [prev[0], Math.max(this.time(), r.t + 1)]
           sh.dirty[r.k] = 1
           continue

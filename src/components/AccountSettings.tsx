@@ -1,7 +1,7 @@
 // Settings sections: optional account (sign in to sync) and backup/restore file.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getState, mergePrefs, setPrefs, setUser, useStore } from '../state/store'
-import { confirmSwitch, deleteSyncedData, openProfile, requestPersistentStorage, signIn, signOut, syncNow, uploadAgain, useAccount, type Account as AccountState } from '../sync/account'
+import { confirmSwitch, deleteAccount, deleteSyncedData, openProfile, requestPersistentStorage, signIn, signOut, syncNow, uploadAgain, useAccount, type Account as AccountState } from '../sync/account'
 import type { Backup } from '../sync/backup'
 import { dataSummary } from '../sync/session'
 import './AccountSettings.css'
@@ -67,8 +67,10 @@ function SwitchBox({ acc, from, unsynced }: { acc: AccountState; from: string; u
   const [error, setError] = useState('')
   const me = acc.email || acc.name || 'this account'
   const ready = !!file && (!unsynced || sure)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => box.current?.scrollIntoView({ block: 'nearest' }), []) // Settings opens on its own for this
   return (
-    <div className="account-box" role="group" aria-label="Switch account">
+    <div className="account-box" role="group" aria-label="Switch account" ref={box}>
       <p>
         <b>This device has data from {from}</b>: {summary(user)}.
       </p>
@@ -171,15 +173,18 @@ function SignOutBox({ acc, onCancel }: { acc: AccountState; onCancel: () => void
   )
 }
 
-function DeleteBox({ acc, onCancel }: { acc: AccountState; onCancel: () => void }) {
+function DeleteBox({ acc, account, onCancel }: { acc: AccountState; account: boolean; onCancel: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const me = acc.email || acc.name || 'this account'
   return (
-    <div className="account-box" role="group" aria-label="Delete synced data">
+    <div className="account-box" role="group" aria-label={account ? 'Delete account' : 'Delete synced data'}>
       <p>
-        <b>Delete everything synced to {acc.email || acc.name || 'this account'}?</b>
+        <b>{account ? `Delete the account ${me}?` : `Delete everything synced to ${me}?`}</b>
       </p>
-      <p className="muted small">This removes your songs, playlists, favorites and settings from Jazzbook's server for good. This device keeps its copy and is signed out. Other devices keep theirs and stop syncing.</p>
+      <p className="muted small">
+        This removes your songs, playlists, favorites and settings from Jazzbook's server for good{account ? ', then the account itself' : ''}. This device keeps its copy and is signed out. Other devices keep theirs and stop syncing.
+      </p>
       {error && <p className="account-error">{error}</p>}
       <div className="account-actions">
         <button
@@ -189,14 +194,14 @@ function DeleteBox({ acc, onCancel }: { acc: AccountState; onCancel: () => void 
             setBusy(true)
             setError('')
             try {
-              await deleteSyncedData()
+              await (account ? deleteAccount() : deleteSyncedData())
             } catch (e) {
               setError((e as Error).message || 'Could not delete. Try again.')
               setBusy(false)
             }
           }}
         >
-          {busy ? 'Deleting…' : 'Delete synced data'}
+          {busy ? 'Deleting…' : account ? 'Delete account' : 'Delete synced data'}
         </button>
         <button className="btn" disabled={busy} onClick={onCancel}>
           Cancel
@@ -209,7 +214,7 @@ function DeleteBox({ acc, onCancel }: { acc: AccountState; onCancel: () => void 
 function Account() {
   const acc = useAccount()
   const [now, setNow] = useState(Date.now)
-  const [box, setBox] = useState<'signout' | 'delete' | null>(null)
+  const [box, setBox] = useState<'signout' | 'delete' | 'account' | null>(null)
   useEffect(() => {
     const iv = setInterval(() => setNow(Date.now()), 20_000)
     return () => clearInterval(iv)
@@ -279,8 +284,8 @@ function Account() {
       )}
       {box === 'signout' ? (
         <SignOutBox acc={acc} onCancel={() => setBox(null)} />
-      ) : box === 'delete' ? (
-        <DeleteBox acc={acc} onCancel={() => setBox(null)} />
+      ) : box ? (
+        <DeleteBox acc={acc} account={box === 'account'} onCancel={() => setBox(null)} />
       ) : (
         <>
           <button className="btn wide" onClick={() => setBox('signout')}>
@@ -289,6 +294,9 @@ function Account() {
           <button className="link account-delete" onClick={() => setBox('delete')}>
             Delete my synced data…
           </button>
+          <button className="link account-delete" onClick={() => setBox('account')}>
+            Delete my account…
+          </button>
         </>
       )}
     </>
@@ -296,6 +304,7 @@ function Account() {
 }
 
 function BackupSection({ onToast }: { onToast: (s: string) => void }) {
+  const signedIn = useAccount().status === 'on'
   const [picked, setPicked] = useState<{ b: Backup; songs: number; playlists: number; favorites: number } | null>(null)
   const restore = async (mode: 'merge' | 'replace') => {
     const { mergeBackup, replaceWithBackup, restorePrefs } = await backup()
@@ -338,7 +347,8 @@ function BackupSection({ onToast }: { onToast: (s: string) => void }) {
           <p>
             Backup{picked.b.exportedAt ? ` from ${new Date(picked.b.exportedAt).toLocaleDateString()}` : ''}: {plural(picked.songs, 'song')}, {plural(picked.playlists, 'playlist')}, {plural(picked.favorites, 'favorite')}.
           </p>
-          <p className="muted small">Merge adds what's in the file and keeps everything already here. Replace makes this device match the file (and your account, if you're signed in).</p>
+          <p className="muted small">Merge adds what's in the file and keeps everything already here. Replace makes this device match the file.</p>
+          {signedIn && <p className="account-error">You're signed in: Replace also replaces the data on every device signed in to your account. Songs not in the file are deleted there too (their recordings stay on each device).</p>}
           <div className="restore-actions">
             <button className="btn primary" onClick={() => void restore('merge')}>
               Merge

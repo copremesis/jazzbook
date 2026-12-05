@@ -6,7 +6,8 @@ import type { Song } from '../lib/ireal'
 import { takes } from '../record/db'
 import { maxAdjustSeconds, maxDecodeSeconds, renderTakeWav, takePlayback } from '../record/playback'
 import { canRecord, downloadBlob, recorder } from '../record/recorder'
-import { formatBytes, formatDuration, keyLabel, MAX_OFFSET_MS, MIN_OFFSET_MS, storageWarning, takeDate, takeFileName, type TakeMeta } from '../record/takes'
+import { deletedSongTakes, formatBytes, formatDuration, keyLabel, MAX_OFFSET_MS, MIN_OFFSET_MS, storageWarning, takeDate, takeFileName, type TakeMeta } from '../record/takes'
+import { songById, useStore } from '../state/store'
 import './record.css'
 
 // ---- small shared UI state (which panel is open), outside React so every button sees it ----
@@ -53,17 +54,16 @@ function usePlayback() {
   return useSyncExternalStore(takePlayback.subscribe, takePlayback.getState)
 }
 
-/** takes of one song (or all), refreshed when they change */
-function useTakes(songId?: string) {
-  const [list, setList] = useState<TakeMeta[]>([])
-  const [total, setTotal] = useState(0)
+/** takes of one song, and of songs no longer on this device, refreshed when they change */
+function useTakes(songId: string) {
+  const [all, setAll] = useState<TakeMeta[]>([])
+  const deleted = useStore((s) => s.user.deleted)
+  useStore((s) => s.user.songs)
   useEffect(() => {
     let live = true
     const load = async () => {
-      const all = await takes.list().catch(() => [] as TakeMeta[])
-      if (!live) return
-      setList(songId ? all.filter((t) => t.songId === songId) : all)
-      setTotal(all.reduce((n, t) => n + t.size, 0))
+      const list = await takes.list().catch(() => [] as TakeMeta[])
+      if (live) setAll(list)
     }
     void load()
     const off = takes.subscribe(() => void load())
@@ -71,8 +71,12 @@ function useTakes(songId?: string) {
       live = false
       off()
     }
-  }, [songId])
-  return { list, total }
+  }, [])
+  return {
+    list: all.filter((t) => t.songId === songId),
+    orphans: deletedSongTakes(all, (id) => id === songId || (!!songById(id) && !deleted[id])),
+    total: all.reduce((n, t) => n + t.size, 0),
+  }
 }
 
 function Range({ value, min, max, step, onChange, label, disabled }: { value: number; min: number; max: number; step: number; onChange: (v: number) => void; label: string; disabled?: boolean }) {
@@ -116,7 +120,7 @@ export async function deleteTakes(songIds: string[] | null) {
 
 export function RecordControls({ song, settings, onPlay }: { song: Song; settings: PlaySettings; onPlay: () => void }) {
   const rec = useRecorder()
-  const { list } = useTakes(song.id)
+  const { list, orphans } = useTakes(song.id)
   const busy = rec.status !== 'idle'
   const mine = rec.songId === song.id
   const recording = busy && mine
@@ -167,13 +171,13 @@ export function RecordControls({ song, settings, onPlay }: { song: Song; setting
       {recording && rec.status === 'recording' && <span className="rec-time">{formatDuration((now - rec.startedAt) / 1000)}</span>}
       {recording && (rec.status === 'starting' || rec.status === 'waiting') && <span className="rec-time muted">{rec.status === 'starting' ? 'Mic…' : 'Ready'}</span>}
       {recording && rec.status === 'saving' && <span className="rec-time muted">Saving</span>}
-      {!recording && list.length > 0 && (
+      {!recording && list.length + orphans.length > 0 && (
         <button className="rec-takes" onClick={() => setUi({ panel: { songId: song.id, title: song.title } })} aria-label={`Takes (${list.length})`} title="Your takes">
           <svg viewBox="0 0 24 24" aria-hidden>
             <path d="M4 7h11M4 12h11M4 17h7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
             <path d="M17 13.5v6l4.5-3z" fill="currentColor" />
           </svg>
-          <b>{list.length}</b>
+          {list.length > 0 && <b>{list.length}</b>}
         </button>
       )}
     </span>
@@ -322,7 +326,7 @@ async function exportFile(t: TakeMeta): Promise<File> {
 }
 
 function TakesPanel({ songId, title, onClose }: { songId: string; title: string; onClose: () => void }) {
-  const { list, total } = useTakes(songId)
+  const { list, orphans, total } = useTakes(songId)
   const pb = usePlayback()
   useEscape(onClose)
   const [selected, setSelected] = useState<string | null>(null)
@@ -332,7 +336,7 @@ function TakesPanel({ songId, title, onClose }: { songId: string; title: string;
   const [blob, setBlob] = useState<Blob | null>(null)
   const media = useRef<HTMLVideoElement>(null)
   const share = canShareFiles()
-  const stored = list.find((t) => t.id === selected) ?? list[0]
+  const stored = [...list, ...orphans].find((t) => t.id === selected) ?? list[0]
   // slider moves show (and play) at once and save a moment later, so quick key presses all count
   const [local, setLocal] = useState<{ id: string; offset: number; balance: number } | null>(null)
   const current = stored && local?.id === stored.id ? { ...stored, offset: local.offset, balance: local.balance } : stored
@@ -442,6 +446,49 @@ function TakesPanel({ songId, title, onClose }: { songId: string; title: string;
     }
   }
   const warn = storageWarning(total, quota)
+  const row = (t: TakeMeta, gone = false) => (
+    <li key={t.id} className={t.id === current?.id ? 'on' : ''}>
+      <button
+        className="rec-row"
+        onClick={() => {
+          if (t.id !== current?.id) {
+            takePlayback.close()
+            setSelected(t.id)
+          }
+        }}
+      >
+        <b>{gone ? t.songTitle : takeDate(t.createdAt)}</b>
+        <small>
+          {gone ? `${takeDate(t.createdAt)} · ` : ''}
+          {keyLabel(t.key)} · {t.tempo} bpm · {formatDuration(t.duration)}
+          {t.video ? ' · Video' : ''} · {formatBytes(t.size)}
+        </small>
+      </button>
+      <button className="btn-icon" aria-label="Download take" title="Download" disabled={!!busy} onClick={() => void download(t.id === current?.id ? current : t)}>
+        {busy === t.id ? (
+          <span className="spinner small" />
+        ) : (
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M12 3v12M7.5 10.5 12 15l4.5-4.5M5 20h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
+      </button>
+      <button
+        className="btn-icon danger"
+        aria-label="Delete take"
+        title="Delete"
+        onClick={() => {
+          if (!confirm('Delete this take?')) return
+          if (takePlayback.state.id === t.id) takePlayback.close()
+          void takes.remove(t.id)
+        }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden>
+          <path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+        </svg>
+      </button>
+    </li>
+  )
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
@@ -531,51 +578,12 @@ function TakesPanel({ songId, title, onClose }: { songId: string; title: string;
           ) : (
             <p className="muted">No takes for this song yet. Press the red button next to play to record one.</p>
           )}
-          {list.length > 0 && (
-            <ul className="rec-list">
-              {list.map((t) => (
-                <li key={t.id} className={t.id === current?.id ? 'on' : ''}>
-                  <button
-                    className="rec-row"
-                    onClick={() => {
-                      if (t.id !== current?.id) {
-                        takePlayback.close()
-                        setSelected(t.id)
-                      }
-                    }}
-                  >
-                    <b>{takeDate(t.createdAt)}</b>
-                    <small>
-                      {keyLabel(t.key)} · {t.tempo} bpm · {formatDuration(t.duration)}
-                      {t.video ? ' · Video' : ''} · {formatBytes(t.size)}
-                    </small>
-                  </button>
-                  <button className="btn-icon" aria-label="Download take" title="Download" disabled={!!busy} onClick={() => void download(t.id === current?.id ? current : t)}>
-                    {busy === t.id ? (
-                      <span className="spinner small" />
-                    ) : (
-                      <svg viewBox="0 0 24 24" aria-hidden>
-                        <path d="M12 3v12M7.5 10.5 12 15l4.5-4.5M5 20h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    )}
-                  </button>
-                  <button
-                    className="btn-icon danger"
-                    aria-label="Delete take"
-                    title="Delete"
-                    onClick={() => {
-                      if (!confirm('Delete this take?')) return
-                      if (takePlayback.state.id === t.id) takePlayback.close()
-                      void takes.remove(t.id)
-                    }}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden>
-                      <path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
-                    </svg>
-                  </button>
-                </li>
-              ))}
-            </ul>
+          {list.length > 0 && <ul className="rec-list">{list.map((t) => row(t))}</ul>}
+          {orphans.length > 0 && (
+            <>
+              <h4 className="rec-gone">Recordings of deleted songs</h4>
+              <ul className="rec-list">{orphans.map((t) => row(t, true))}</ul>
+            </>
           )}
           <hr />
           <VideoToggle />

@@ -3,7 +3,6 @@
 //   <ns>:v<format>:u:<id>:items  hash   item key -> "<time>|<json value>" ("null" = deleted)
 //   <ns>:v<format>:u:<id>:log    zset   item key scored by the revision of its last write
 //   <ns>:v<format>:u:<id>:meta   hash   rev (write counter), bytes (stored size), epoch (data epoch, see server.ts)
-// The first format had no version: jb:u:<id>:items|log|meta (removed with the rest when an account is deleted).
 // Writes are last-writer-wins per item, decided atomically in a Lua script.
 // JB_MEMORY_STORE=1 (never in production) keeps everything in memory instead, for local UI checks.
 import { Ratelimit } from '@upstash/ratelimit'
@@ -120,19 +119,16 @@ export class RedisStore implements SyncStore {
     if (res[0] === 'reset') return { reset: true, epoch: res[1] ?? '' }
     return { rev: Number(res[0]), ff: res[1] === '1', epoch: res[2] ?? '', rejected: pairs(res, 3) }
   }
-  /** Every key of the account, in this format and older ones (found by name, so a format nobody remembers is removed too). */
+  /** Every key of the account in this environment, in any format (found by name). */
   async remove(uid: string) {
     if (!/^[A-Za-z0-9_]{1,100}$/.test(uid)) throw new Error('bad user id') // never a glob pattern
     const found = new Set(this.keys(uid))
-    const patterns = new Set([`${this.ns}:v*:u:${uid}:*`, `${this.ns}:u:${uid}:*`, `jb:u:${uid}:*`])
-    for (const match of patterns) {
-      let cursor = '0'
-      do {
-        const [next, keys] = await this.redis.scan(cursor, { match, count: 1000 })
-        for (const k of keys) found.add(k)
-        cursor = String(next)
-      } while (cursor !== '0')
-    }
+    let cursor = '0'
+    do {
+      const [next, keys] = await this.redis.scan(cursor, { match: `${this.ns}:v*:u:${uid}:*`, count: 1000 })
+      for (const k of keys) found.add(k)
+      cursor = String(next)
+    } while (cursor !== '0')
     const all = [...found]
     for (let i = 0; i < all.length; i += 500) await this.redis.del(...all.slice(i, i + 500))
   }

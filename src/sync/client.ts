@@ -7,11 +7,11 @@ import type { Clerk } from '@clerk/clerk-js'
 import { del, get, set } from 'idb-keyval'
 import { deleteTakes } from '../components/Record'
 import { flushPersist, getState, mergePrefs, setPrefs, setUser, songById, subscribe } from '../state/store'
-import { ACCOUNT_FLAG, flag, getAccount, ls, OWNER, owner, profile, requestPersistentStorage, setAccount, type Account, type Profile } from './account'
+import { ACCOUNT_FLAG, flag, getAccount, lastSyncOf, ls, OWNER, owner, profile, requestPersistentStorage, setAccount, type Account, type Profile } from './account'
 import { SyncCancelled, SyncReset, type PullResult, type PushResult } from './engine'
-import { applyChanges, songsGone, type Change } from './items'
+import { applyChanges, type Change } from './items'
 import { FORMAT, FORMAT_HEADER, USER_HEADER } from './schema'
-import { finishOutcome, resumeOutcome, retryDelay, SyncSession, type SignOutMode } from './session'
+import { deleteAccount as deleteAccountSteps, finishOutcome, resumeOutcome, retryDelay, SyncSession, type SignOutMode } from './session'
 
 declare global {
   interface Window {
@@ -201,7 +201,8 @@ async function finishSignIn(returning: boolean) {
 export async function openProfile() {
   const clerk = await loadClerk()
   await loadUI()
-  clerk.openUserProfile({ appearance: appearance() } as never)
+  // the account is deleted from Settings (see deleteAccount), which deletes its synced data first
+  clerk.openUserProfile({ appearance: { ...appearance(), elements: { profileSection__danger: { display: 'none' } } } } as never)
 }
 
 // ---- the account on this device ----
@@ -213,10 +214,7 @@ const session = new SyncSession({
   shadows: {
     get: (key) => get(`sync2:${key}`),
     set: (key, s) => set(`sync2:${key}`, s),
-    del: async (key) => {
-      await del(`sync2:${key}`)
-      await del(`sync:${key}`) // the format before items were per setting and per playlist song
-    },
+    del: (key) => del(`sync2:${key}`),
   },
   data: {
     get: () => ({ user: getState().user, prefs: getState().prefs }),
@@ -225,9 +223,7 @@ const session = new SyncSession({
       const prefs = changes.filter((c) => c.k.startsWith('pr:'))
       if (user.length) setUser((u) => applyChanges(u, getState().prefs, user, pos).user)
       if (prefs.length) setPrefs((p) => mergePrefs(applyChanges(getState().user, p, prefs).prefs))
-      // a song deleted for good on another device takes its recordings along, as it did there
-      const gone = songsGone(user, getState().user, (id) => getState().builtin.some((s) => s.id === id))
-      if (gone.length) void deleteTakes(gone).catch(() => {})
+      // (recordings of songs deleted elsewhere stay: the takes panel lists them under deleted songs)
     },
     set({ user, prefs }) {
       setUser(() => user)
@@ -257,14 +253,14 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 const label = (p: Profile | null) => p?.email || p?.name
 function showSignedOut() {
   profile.set(null)
-  setAccount({ status: 'off', lastSync: getAccount().lastSync }, true)
+  setAccount({ status: 'off' }, true)
 }
 
 /** On start (see account.ts resumeSync), and when another tab signs in, out or switches: follow what this device saved, without waiting for Clerk. */
 export async function start(returning: boolean | null = null) {
   if (returning !== null) void finishSignIn(returning)
   const uid = flag.uid()
-  if (uid) setAccount({ status: 'on', ...profile.get() })
+  if (uid) setAccount({ status: 'on', ...profile.get(), lastSync: lastSyncOf(uid) })
   await (uid ? begin(uid, label(profile.get())) : serial(() => session.signOut('keep')).then(follow))
 }
 window.addEventListener('storage', (e) => {
@@ -306,7 +302,7 @@ function onUser(user: ClerkUser | null) {
     image: user.hasImage ? user.imageUrl : undefined,
   }
   profile.set(p)
-  setAccount({ status: 'on', ...p, notice: undefined })
+  setAccount({ status: 'on', ...p, notice: undefined, lastSync: lastSyncOf(user.id) })
   // Clerk calls this on every session refresh: only act when the account changes
   if (session.uid !== user.id) void begin(user.id, label(p))
 }
@@ -351,6 +347,24 @@ export async function deleteSyncedData() {
   await call('DELETE', '/api/sync', uid, () => flag.uid() === uid)
   await signOut('detach')
   setAccount({ notice: 'Your synced data was deleted from the server and this device is signed out. Everything on this device is still here.' })
+}
+
+/** Deletes the synced data, then the account itself; this device keeps its data, owned by nobody. */
+export async function deleteAccount() {
+  const uid = flag.uid()
+  if (!uid || owner.get()?.id !== uid) throw new Error('Sign in first.')
+  const clerk = await loadClerk()
+  await deleteAccountSteps({
+    deleteData: () => call('DELETE', '/api/sync', uid, () => flag.uid() === uid),
+    deleteUser: async () => {
+      if (clerk.user?.id !== uid) throw new Error('Signed in as another account.')
+      await clerk.user.delete().catch((e: Error) => {
+        throw new Error(`Your synced data was deleted, but the account could not be (${e.message}). Try again.`)
+      })
+    },
+    signOut: () => signOut('local'),
+  })
+  setAccount({ notice: 'Your account and its synced data were deleted. Everything on this device is still here.' })
 }
 
 /** "Sync now", or "Upload this device's data" after the synced copy was deleted: done by the tab that runs sync. */

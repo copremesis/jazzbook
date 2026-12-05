@@ -129,6 +129,9 @@ export function takeFileName(t: Pick<TakeMeta, 'songTitle' | 'key' | 'tempo' | '
   return `${title} - ${keyLabel(t.key)} ${Math.round(t.tempo)} bpm - ${stamp}.${ext}`
 }
 
+/** Takes whose song is gone from this device (deleted here, or on a synced device): sync never deletes them, the takes panel lists them apart. */
+export const deletedSongTakes = (all: TakeMeta[], exists: (songId: string) => boolean) => all.filter((t) => !exists(t.songId))
+
 /** Short label for the takes list: "Dec 5, 14:32" */
 export function takeDate(createdAt: number, now = Date.now()): string {
   const d = new Date(createdAt)

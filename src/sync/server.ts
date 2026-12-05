@@ -32,7 +32,7 @@ export interface SyncStore {
    * when the account has none yet. `quota` when the account would grow past its limits.
    */
   push(uid: string, base: number, expect: string, fresh: string, items: { k: string; t: number; json: string }[], maxBytes: number, maxItems: number): Promise<PushOutcome>
-  /** Deletes everything stored for the account (every storage format). */
+  /** Deletes everything stored for the account in this environment. */
   remove(uid: string): Promise<void>
 }
 

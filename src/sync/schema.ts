@@ -40,7 +40,7 @@ export const LIMITS = {
   userBytes: 10_000_000, // everything stored for one account
   userItems: 100_000,
   futureMs: 24 * 3600_000, // reject times this far ahead of the server clock
-  nameChars: 200, // a playlist name
+  nameChars: 80, // a playlist name (the app's limit too)
 }
 
 /** A playlist name the server accepts: cut to LIMITS.nameChars (never in the middle of a character). */

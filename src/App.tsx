@@ -16,7 +16,7 @@ import { deleteSongTakes, RecordLayer, songTakeCount } from './components/Record
 import { buildMeasures, parseMusic, resolvedChords } from './lib/chart'
 import { chordLabel, displayChord, prettyNote, transposeKey, voiceChord, type Chord } from './lib/chords'
 import { encodeLink, newId, parseLink, type Song } from './lib/ireal'
-import { getAccount } from './sync/account'
+import { useAccount } from './sync/account'
 import {
   addToPlaylist,
   allSongs,
@@ -124,6 +124,11 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState<Menu | null>(null)
   const [dialog, setDialog] = useState<null | 'import' | 'settings' | 'share' | 'about'>(null)
+  // signed in on a device holding another account's data: nothing syncs until the user decides, in Settings
+  const switching = !!useAccount().switching
+  useEffect(() => {
+    if (switching) setDialog('settings')
+  }, [switching])
   const [libraryHidden, setLibraryHidden] = useState(false)
   const [toast, setToastState] = useState<Toast | null>(null)
   const setToast = useCallback((text: string, undo?: () => void) => setToastState(text ? { text, undo } : null), [])
@@ -539,8 +544,7 @@ export default function App() {
           // nothing brings it back, and its takes go with it
           const n = await songTakeCount(s.id)
           const takesToo = n ? ` Its ${n === 1 ? 'take' : `${n} takes`} will be deleted too.` : ''
-          const elsewhere = getAccount().status === 'on' ? ' So are its recordings on your other synced devices.' : ''
-          if (!confirm(`Delete “${s.title}” forever?${takesToo}${elsewhere} This can't be undone.`)) return
+          if (!confirm(`Delete “${s.title}” forever?${takesToo} This can't be undone.`)) return
           deleteForever(s.id)
           if (n) await deleteSongTakes(s.id).catch(() => setToast('Could not delete the takes'))
         },
