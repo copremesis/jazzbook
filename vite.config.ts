@@ -1,10 +1,12 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { devApi } from './scripts/vite-api.ts'
 
 export default defineConfig({
   plugins: [
     react(),
+    devApi(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icon-180.png'],
@@ -27,7 +29,7 @@ export default defineConfig({
         // app, library and every instrument and drum sample (~7 MB) so any song plays offline
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}', 'data/library.json', 'samples/**/*.mp3'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/samples\//, /^\/data\//],
+        navigateFallbackDenylist: [/^\/samples\//, /^\/data\//, /^\/api\//],
         runtimeCaching: [
           {
             urlPattern: /\/samples\/.*\.mp3$/,

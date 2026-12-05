@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_SETTINGS, formOrder, player, type PlaySettings } from './audio/engine'
 import { resolveStyle } from './audio/engine'
+import { AccountSettings } from './components/AccountSettings'
 import { ChartView } from './components/ChartView'
 import { ChordDiagram } from './components/ChordDiagram'
 import { Editor } from './components/Editor'
@@ -22,10 +23,8 @@ import {
   deleteForever,
   deletePlaylist,
   duplicatePlaylist,
-  exportBackup,
   getState,
   init,
-  importBackup,
   importSongs,
   markViewed,
   movePlaylistSong,
@@ -1284,39 +1283,7 @@ function SettingsDialog({ prefs, onClose, onToast, onInstall }: { prefs: AppPref
         <small>Chord diagrams</small>
       </label>
       <hr />
-      <h4>Backup</h4>
-      <p className="muted">Your songs, edits and playlists live in this browser. Save a backup to move them to another device.</p>
-      <div className="two">
-        <button
-          className="btn"
-          onClick={() => {
-            const blob = new Blob([exportBackup()], { type: 'application/json' })
-            const a = document.createElement('a')
-            a.href = URL.createObjectURL(blob)
-            a.download = `changes-backup-${new Date().toISOString().slice(0, 10)}.json`
-            a.click()
-          }}
-        >
-          Save backup
-        </button>
-        <label className="btn file">
-          Restore backup…
-          <input
-            type="file"
-            accept=".json,application/json"
-            onChange={async (e) => {
-              const f = e.target.files?.[0]
-              if (!f) return
-              try {
-                importBackup(await f.text())
-                onToast('Backup restored')
-              } catch {
-                onToast('That file is not a backup')
-              }
-            }}
-          />
-        </label>
-      </div>
+      <AccountSettings onToast={onToast} />
       <button
         className="btn wide"
         onClick={async () => {
