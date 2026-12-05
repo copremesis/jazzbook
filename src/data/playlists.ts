@@ -121,11 +121,14 @@ export const CURATED: CuratedPlaylist[] = [
     ],
   },
   {
-    // "20 Easy Jazz Standards You Need To Know To Start Learning Jazz", learnjazzstandards.com (read 2026-12-05)
+    // learnjazzstandards.com (read 2026-12-05): "20 Easy Jazz Standards You Need To Know To Start
+    // Learning Jazz", then the tunes of "10 Jazz Standards That Will Make Learning Jazz Easier"
+    // (https://www.learnjazzstandards.com/blog/learning-jazz/jazz-advice/10-jazz-standards-will-make-learning-jazz-easier/)
+    // that the first list doesn't have.
     id: 'first-tunes',
     name: 'First Tunes for Beginners',
     source: 'https://www.learnjazzstandards.com/blog/20-easy-jazz-standards/',
-    sourceLabel: 'List from learnjazzstandards.com',
+    sourceLabel: 'Lists from learnjazzstandards.com',
     songs: [
       ['All Blues', 'Miles Davis'],
       ['Autumn Leaves', 'Joseph Kosma'],
@@ -147,6 +150,14 @@ export const CURATED: CuratedPlaylist[] = [
       ['Watermelon Man', 'Herbie Hancock'],
       ['Work Song', 'Nat Adderley'],
       ['What Is This Thing Called Love', 'Cole Porter'],
+      ['All the Things You Are', 'Jerome Kern'],
+      ['So What', 'Miles Davis'],
+      ['It Could Happen to You', 'Jimmy Van Heusen'],
+      ['Sweet Georgia Brown', 'Ben Bernie'],
+      ['All of Me', 'Gerald Marks'],
+      ['On Green Dolphin Street', 'Bronisław Kaper'],
+      ['Stella by Starlight', 'Victor Young'],
+      ['Have You Met Miss Jones?', 'Richard Rodgers'],
     ],
   },
 ]
