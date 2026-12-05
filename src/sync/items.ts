@@ -1,6 +1,9 @@
 // Converts between the app's UserData/AppPrefs and flat sync items.
+// Playlists merged from two devices: the same name twice gets a number (see
+// applyChanges); deleted on one and renamed on the other, the delete wins (engine.ts).
 import type { AppPrefs, Playlist, SongPrefs, UserData } from '../state/store'
 import type { Song } from '../lib/ireal'
+import { uniqueName } from '../state/playlists'
 import { clampName, isKey, isPos, isValidValue, prefix, SYNCED_PREFS } from './schema'
 
 /** Timestamp maps in UserData and their item prefix. */
@@ -224,6 +227,7 @@ export function applyChanges(user: UserData, prefs: AppPrefs, changes: Change[],
   }
   const touched = new Set<string>()
   let reorder = false
+  let named = false
   for (const { k, v } of changes) {
     if (!isKey(k) || !isValidValue(k, v)) continue
     const p = prefix(k)
@@ -250,6 +254,7 @@ export function applyChanges(user: UserData, prefs: AppPrefs, changes: Change[],
       if (v === null) {
         if (at >= 0) list.splice(at, 1)
       } else {
+        named = true
         const name = clampName((v as { name: string }).name)
         if (at >= 0) list[at] = { ...list[at], name }
         else {
@@ -282,6 +287,17 @@ export function applyChanges(user: UserData, prefs: AppPrefs, changes: Change[],
       if (touched.has(id)) list[i] = { ...list[i], songs: sortByPos(Object.keys(P[id] ?? {}), P[id] ?? {}) }
     }
   }
+  if (named) {
+    // two devices that each made a playlist with the same name: going by id, a later one gets
+    // a number ("Gig 2"), so every device that has both picks the same names
+    const list = field('playlists')
+    const taken = new Set<string>()
+    for (const p of [...list].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      const name = taken.has(p.name.toLowerCase()) ? uniqueName(p.name, list) : p.name
+      if (name !== p.name) list[list.indexOf(p)] = { ...p, name }
+      taken.add(name.toLowerCase())
+    }
+  }
   if (reorder) {
     // playlists with a position in that order, then any without one (kept as they were)
     const at = P[LISTS] ?? {}
@@ -294,6 +310,12 @@ export function applyChanges(user: UserData, prefs: AppPrefs, changes: Change[],
     u.playlists = [...known.map((id) => byId.get(id)!), ...list.filter((p) => !at[p.id])] as Playlist[]
   }
   return { user: u, prefs: pr }
+}
+
+/** Songs that applied `changes` took off this device for good, so their recordings go too. `builtin`: a built-in song has that id. */
+export function songsGone(changes: Change[], user: UserData, builtin: (id: string) => boolean): string[] {
+  const ids = changes.filter((c) => (prefix(c.k) === 's' && c.v === null) || (prefix(c.k) === 'd' && c.v !== null)).map((c) => c.k.slice(2))
+  return ids.filter((id) => !user.songs[id] && (!builtin(id) || !!user.deleted[id]))
 }
 
 // ---- stable hashing ----

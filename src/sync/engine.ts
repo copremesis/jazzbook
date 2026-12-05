@@ -1,9 +1,9 @@
 // Sync engine: tracks what changed locally since the last sync (by comparing
 // item hashes with a saved "shadow" of the last known state), pulls remote
 // changes, and pushes local ones. Last writer wins per item; deletes are
-// tombstones. Times come from the server's clock (the device clock corrected
-// by the offset seen in server replies). Pure logic: storage, network and
-// clock are injected.
+// tombstones. An edit is stamped with the time it was made (see touch), on the
+// server's clock (the device clock corrected by the offset seen in server
+// replies). Pure logic: storage, network and clock are injected.
 import type { AppPrefs, UserData } from '../state/store'
 import { flatten, flattenPrefs, hashValue, intrinsicTime, LISTS, positionsOf, type Change, type Positions } from './items'
 import { checkItem, isKey, isValidValue, LIMITS, prefix, type SyncItem } from './schema'
@@ -44,9 +44,13 @@ export interface Shadow {
    * the playlist arrives and are never taken for local deletes.
    */
   pend: Record<string, unknown>
+  /** playlist names changed here and not synced yet: key -> time of the version this device had before (see applyRemote) */
+  seen: Record<string, number>
+  /** when this was last saved: edits found after loading it were made after that, and are stamped with it */
+  saved?: number
 }
 
-export const newShadow = (): Shadow => ({ v: SHADOW_VERSION, rev: 0, items: {}, dirty: {}, first: true, pos: {}, raw: {}, held: {}, skew: 0, paused: false, pend: {} })
+export const newShadow = (): Shadow => ({ v: SHADOW_VERSION, rev: 0, items: {}, dirty: {}, first: true, pos: {}, raw: {}, held: {}, skew: 0, paused: false, pend: {}, seen: {} })
 
 /** A saved shadow, or a fresh one if it is missing or from an older format. */
 export function loadShadow(saved: unknown): Shadow {
@@ -119,12 +123,20 @@ export class SyncEngine {
   private now: () => number
   private cancelled = false
   private defaults: Map<string, number> | null = null
+  /** time of the first change to the data not recorded by diff() yet */
+  private touched: number | undefined
 
   constructor(shadow: Shadow, local: Local, transport: Transport, now: () => number = Date.now) {
     this.shadow = shadow
     this.local = local
     this.transport = transport
     this.now = now
+    this.touched = shadow.saved
+  }
+
+  /** The data just changed: diff() stamps what changed with this time, however late it runs. */
+  touch() {
+    this.touched ??= this.time()
   }
 
   /** Stops this engine: results of requests still in flight are dropped. */
@@ -182,7 +194,9 @@ export class SyncEngine {
     sh.pos = positionsOf(user, sh.pos)
     const flat = flatten(user, prefs, sh.pos)
     let changed = false
-    const stamp = (prev: [number, number] | undefined) => Math.max(this.time(), (prev?.[1] ?? 0) + 1)
+    const at = this.touched ?? this.time()
+    this.touched = undefined
+    const stamp = (prev: [number, number] | undefined) => Math.max(at, (prev?.[1] ?? 0) + 1)
     for (const [k, v] of flat) {
       if (k in sh.pend) delete sh.pend[k] // here now (the playlist came back)
       const h = hashValue(v)
@@ -202,6 +216,7 @@ export class SyncEngine {
         }
         t = intrinsicTime(k, v, user)
       } else t = stamp(prev)
+      if (prefix(k) === 'p' && !sh.dirty[k]) sh.seen[k] = prev?.[1] ?? 0
       sh.items[k] = [h, t]
       sh.dirty[k] = 1
       changed = true
@@ -231,7 +246,14 @@ export class SyncEngine {
       if (!isKey(r.k) || !isValidValue(r.k, r.v) || !Number.isFinite(r.t)) continue
       const h = hashValue(r.v)
       const prev = sh.items[r.k]
-      if (!prev || r.t > prev[1] || (r.t === prev[1] && h !== prev[0])) {
+      // a playlist deleted on one device and renamed on another: the delete wins, whatever the times
+      const del = !!prev && !!sh.dirty[r.k] && prefix(r.k) === 'p' && (r.v === null) !== (prev[0] === 0)
+      if (del && prev[0] === 0) {
+        prev[1] = Math.max(prev[1], r.t + 1) // deleted here: stays deleted, and goes out newer than their rename
+        continue
+      }
+      // (their delete wins only if this device renamed without having seen it: not its own delete, undone since)
+      if (del ? r.t > (sh.seen[r.k] ?? 0) : !prev || r.t > prev[1] || (r.t === prev[1] && h !== prev[0])) {
         flat ??= flatten(user, prefs, sh.pos)
         const mine = flat.get(r.k)
         if (sh.first && prev && prev[1] <= 1 && mine !== undefined && this.isDefault(r.k, r.v) && !this.isDefault(r.k, mine)) {
@@ -417,6 +439,7 @@ export class SyncEngine {
           sh.held[it.k] = [hashValue(it.v), why] // kept here and reported; retried when it changes
         } else if (cur?.[1] === it.t) {
           delete sh.dirty[it.k] // (left dirty if it changed again while the request was in flight)
+          delete sh.seen[it.k]
         }
       }
       if (future) restamps++

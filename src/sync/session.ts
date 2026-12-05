@@ -1,46 +1,52 @@
-// Which account the data on this device belongs to, and the sync engine of the
-// signed-in account. No DOM or Clerk here (see ./client), so it can be tested.
+// Which account the data on this device belongs to, and the sync engine that
+// records its edits. No DOM or Clerk here (see ./client), so it can be tested.
 //
 // Rules (sign-in is optional; local data is never lost or mixed between people):
-// - Data made without an account belongs to nobody; the first account that
-//   signs in gets it merged in and becomes its owner.
-// - Signing out keeps the data (still owned by that account, so a different
-//   account signing in later doesn't absorb it) or removes it from the device.
-// - Deleting an account's synced data keeps the data here, still that
-//   account's ("detached": no sync bookkeeping), so the next different account
-//   asks before replacing it, and the same account merges it back in.
-// - Signing in with a different account than the owner never merges: it waits
-//   until the user agrees (after saving a backup), then replaces the data here
-//   with that account's.
-// - Every account change bumps a generation; requests and saves of an older
-//   generation are dropped, so one account's data never lands in another's.
+// - The device saves which account owns its data (the owner), so everything
+//   here works from the start, offline or not, without the sign-in service.
+//   Data made without an account belongs to nobody; the first account that
+//   signs in gets it merged in and owns it.
+// - While there is an owner, the engine records every edit as it is made
+//   (signed in or not); it talks to the server only while the owner is signed in.
+// - Signing out keeps the data (still the owner's) or removes it from the device.
+// - Signing in as another account than the owner never merges: it waits until
+//   the user agrees (after saving a backup), then replaces the data here with
+//   that account's.
+// - The owner changes only after the data change is saved. Each owner record
+//   has its own id (`sid`): bookkeeping saved under another one is never used,
+//   and an engine (in any tab) whose record was replaced stops touching data.
 import type { AppPrefs, UserData } from '../state/store'
-import { loadShadow, newShadow, SyncCancelled, SyncEngine, type Shadow, type Transport } from './engine'
+import { loadShadow, SyncCancelled, SyncEngine, type Shadow, type Transport } from './engine'
 import type { Change, Positions } from './items'
+import { SYNCED_PREFS } from './schema'
 
 export interface Owner {
   id: string
   /** email or name, to tell the user whose data is here */
   label?: string
-  /** the account's synced data was deleted: the data here is still its, but nothing syncs until it signs in again */
-  detached?: boolean
+  /** this ownership's id: new whenever the owner or its bookkeeping starts over */
+  sid?: string
 }
+
+type Data = { user: UserData; prefs: AppPrefs }
 
 export interface SessionDeps {
   owner: { get(): Owner | null; set(o: Owner | null): void }
-  shadows: { get(uid: string): Promise<unknown>; set(uid: string, s: Shadow): Promise<void>; del(uid: string): Promise<void> }
+  /** bookkeeping, by shadowKey() */
+  shadows: { get(key: string): Promise<unknown>; set(key: string, s: Shadow): Promise<void>; del(key: string): Promise<void> }
   data: {
-    get(): { user: UserData; prefs: AppPrefs }
+    get(): Data
     apply(changes: Change[], pos: Positions): void
-    /** empties the user data and resets the synced settings (device settings like the theme stay) */
-    clear(): void
-    /** writes pending data to storage now, so bookkeeping is never saved before the data it describes */
+    /** replaces the user data and settings in memory */
+    set(d: Data): void
+    /** writes the data to storage now; throws when it can't */
     flush(): Promise<void>
     defaults(): AppPrefs
   }
-  /** requests for `uid`; `live()` turns false once the session moved on */
+  /** requests for `uid`; `live()` turns false once they may no longer touch data */
   transport(uid: string, live: () => boolean): Transport
   now?: () => number
+  newSid?: () => string
 }
 
 export type SignOutMode = 'keep' | 'remove' | 'detach'
@@ -65,18 +71,24 @@ export function hasData(u: UserData): boolean {
   return s.songs + s.playlists + s.favorites + s.other > 0
 }
 
+export const shadowKey = (o: Owner) => (o.sid ? `${o.id}:${o.sid}` : o.id)
+const same = (a: Owner | null, b: Owner | null) => !!a && !!b && a.id === b.id && a.sid === b.sid
+const randomSid = () => Math.random().toString(36).slice(2, 10)
 const noNetwork: Transport = {
-  pull: () => Promise.reject(new Error('offline')),
-  push: () => Promise.reject(new Error('offline')),
+  pull: () => Promise.reject(new SyncCancelled()),
+  push: () => Promise.reject(new SyncCancelled()),
 }
 
 export class SyncSession {
-  /** the signed-in account (null when signed out) */
+  /** the account signed in here (null: signed out) */
   uid: string | null = null
   label?: string
+  /** records the owner's edits; null in tabs where another tab runs it */
   engine: SyncEngine | null = null
-  /** the account that owns the data here, while signing in as another one waits for the user */
+  /** the owner, while the signed-in account (another one) waits for the user to switch */
   waiting: Owner | null = null
+  /** the owner record the engine belongs to */
+  private of: Owner | null = null
   private gen = 0
   private deps: SessionDeps
 
@@ -84,159 +96,131 @@ export class SyncSession {
     this.deps = deps
   }
 
-  /** True when the data here is `uid`'s and syncs with it. */
-  private owns(uid: string) {
-    const o = this.deps.owner.get()
-    return o?.id === uid && !o.detached
-  }
-
-  /** Whether results for `uid` from generation `gen` may still touch data. */
-  private live(uid: string, gen: number) {
-    return this.gen === gen && this.uid === uid && this.owns(uid)
-  }
-
-  /**
-   * Signed in as `uid`. Returns "switch" when the data here belongs to another
-   * account: nothing changes until confirmSwitch() (or signOut()).
-   */
+  /** `uid` is signed in here. "switch": the data here is another account's, and nothing changes until confirmSwitch() or signOut(). */
   async signIn(uid: string, label?: string): Promise<'sync' | 'switch'> {
-    if (this.uid === uid) {
-      this.label = label ?? this.label
-      if (this.owns(uid)) {
-        this.waiting = null // (another tab may have done the switch)
-        return 'sync'
-      }
-      if (this.waiting) return 'switch'
-    }
-    await this.stop(true)
+    if (this.uid !== uid) this.label = undefined
     this.uid = uid
-    this.label = label
+    this.label = label ?? this.label
     this.waiting = null
-    const owner = this.deps.owner.get()
-    if (owner?.id === uid) {
-      if (owner.detached) await this.adopt(null) // its own data: merged back into its account
-      return 'sync'
-    }
-    if (owner && hasData(this.deps.data.get().user)) {
-      this.waiting = owner
+    const o = this.deps.owner.get()
+    if (o?.id === uid) return 'sync'
+    if (o && hasData(this.deps.data.get().user)) {
+      this.waiting = o
       return 'switch'
     }
-    await this.adopt(owner)
+    await this.setOwner({ id: uid, label: this.label }, !!o) // nobody's data is merged in; another account's settings and history leave
     return 'sync'
-  }
-
-  /**
-   * Changes on this device that the account owning the data here (`waiting`)
-   * doesn't have in its synced copy: lost from everywhere but a backup if the
-   * user switches now.
-   */
-  async unsynced(): Promise<number> {
-    const o = this.waiting
-    if (!o) return 0
-    const shadow = o.detached ? newShadow() : loadShadow(await this.deps.shadows.get(o.id))
-    const data = this.deps.data
-    const e = new SyncEngine(shadow, { get: () => data.get(), apply: () => {}, defaults: () => data.defaults() }, noNetwork, this.deps.now)
-    e.diff()
-    return e.pending()
   }
 
   /** The user agreed (after saving a backup): replace the other account's data here with this account's. */
   async confirmSwitch() {
     if (!this.uid || !this.waiting) return
+    await this.setOwner({ id: this.uid, label: this.label }, true)
     this.waiting = null
-    const owner = this.deps.owner.get()
-    if (owner?.id !== this.uid) await this.adopt(owner)
   }
 
-  /** Makes the signed-in account the owner of the data here. */
-  private async adopt(prev: Owner | null) {
-    const uid = this.uid!
-    this.gen++
-    if (prev) {
-      // another account's data: it leaves this device (its own copy stays in that account)
-      this.deps.owner.set(null)
-      this.deps.data.clear()
-      await this.deps.data.flush()
-      await this.deps.shadows.del(prev.id)
+  /**
+   * keep: the data stays here, still the owner's.
+   * remove: the owner's data is deleted from this device (the account keeps its synced copy).
+   * detach: the data stays here, still the owner's, with its bookkeeping started over (its synced copy was deleted).
+   */
+  async signOut(mode: SignOutMode) {
+    const o = this.deps.owner.get()
+    if (o && mode !== 'keep') await this.setOwner(mode === 'remove' ? null : o, mode === 'remove')
+    this.uid = null
+    this.waiting = null
+  }
+
+  /**
+   * Makes `next` the owner (null: nobody), emptying the data first if `clear`.
+   * Throws when the emptied data can't be saved: then nothing changed.
+   */
+  private async setOwner(next: Owner | null, clear: boolean) {
+    const prev = this.deps.owner.get()
+    await this.save().catch(() => {})
+    const sid = this.deps.newSid ?? randomSid
+    // first a new record: the engine in every tab pauses before the data changes (still prev's until it is saved)
+    if (prev) this.deps.owner.set({ ...prev, sid: sid() })
+    if (clear) {
+      const before = this.deps.data.get()
+      const d = this.deps.data.defaults()
+      const prefs = { ...before.prefs, ...Object.fromEntries(SYNCED_PREFS.map((k) => [k, d[k]])) }
+      this.deps.data.set({ user: { songs: {}, trash: {}, playlists: [], viewed: {}, edited: {}, imported: {}, songPrefs: {}, favorites: {}, deleted: {} }, prefs })
+      try {
+        await this.deps.data.flush()
+      } catch (e) {
+        this.deps.data.set(before)
+        this.deps.owner.set(prev) // nothing changed: its engines carry on, bookkeeping and all
+        throw e
+      }
     }
-    // bookkeeping is only valid while its account owned the data the whole time
-    await this.deps.shadows.del(uid)
-    this.deps.owner.set({ id: uid, label: this.label })
+    this.halt()
+    this.deps.owner.set(next && { id: next.id, label: next.label, sid: sid() })
+    if (prev) await this.deps.shadows.del(shadowKey(prev)).catch(() => {})
   }
 
-  /** Loads the bookkeeping and creates the engine (call once signIn() returned "sync"). */
+  /** Starts recording edits for the owner of the data here (from what this device saved: no network needed). */
   async start(): Promise<SyncEngine | null> {
-    const uid = this.uid
-    if (!uid || this.waiting || !this.owns(uid)) return null
-    if (this.engine) return this.engine
+    const o = this.deps.owner.get()
+    if (this.engine && same(o, this.of)) return this.engine
+    this.halt()
+    if (!o) return null
     const gen = this.gen
-    const shadow = loadShadow(await this.deps.shadows.get(uid))
-    if (!this.live(uid, gen) || this.engine) return this.engine
-    const live = () => this.live(uid, gen)
+    const shadow = loadShadow(await this.deps.shadows.get(shadowKey(o)))
+    if (gen !== this.gen) return this.engine
+    const live = () => this.gen === gen && same(this.deps.owner.get(), o)
     const data = this.deps.data
+    const guard = <T,>(f: () => T) => {
+      if (!live()) throw new SyncCancelled()
+      return f()
+    }
+    this.of = o
     this.engine = new SyncEngine(
       shadow,
-      {
-        get: () => {
-          if (!live()) throw new SyncCancelled()
-          return data.get()
-        },
-        apply: (changes, pos) => {
-          if (!live()) throw new SyncCancelled()
-          data.apply(changes, pos)
-        },
-        defaults: () => data.defaults(),
-      },
-      this.deps.transport(uid, live),
+      { get: () => guard(() => data.get()), apply: (c, p) => guard(() => data.apply(c, p)), defaults: () => data.defaults() },
+      // the server only while the owner is signed in
+      this.deps.transport(o.id, () => live() && this.uid === o.id),
       this.deps.now,
     )
     return this.engine
   }
 
+  /** Changes here that the owner (`waiting`) doesn't have in its synced copy: lost from everywhere but a backup if the user switches now. */
+  async unsynced(): Promise<number> {
+    const o = this.waiting
+    if (!o) return 0
+    let e = this.engine
+    if (!e || !same(o, this.of)) {
+      const data = this.deps.data
+      e = new SyncEngine(loadShadow(await this.deps.shadows.get(shadowKey(o))), { get: () => data.get(), apply: () => {}, defaults: () => data.defaults() }, noNetwork, this.deps.now)
+    }
+    e.diff()
+    return e.pending()
+  }
+
   /** Saves the bookkeeping, after the data it describes. */
   async save() {
     const e = this.engine
-    const uid = this.uid
-    if (!e || !uid) return
+    const o = this.of
+    if (!e || !o || !same(this.deps.owner.get(), o)) return
+    e.diff()
     await this.deps.data.flush()
-    if (this.engine === e && this.owns(uid)) await this.deps.shadows.set(uid, e.shadow)
+    e.shadow.saved = e.time()
+    if (this.engine === e && same(this.deps.owner.get(), o)) await this.deps.shadows.set(shadowKey(o), e.shadow)
   }
 
-  /** Stops the engine: requests in flight are dropped. */
-  async stop(save: boolean) {
-    const e = this.engine
-    const uid = this.uid
+  /** Saves and stops the engine (another tab takes over, or the owner changes). */
+  async stop() {
+    await this.save().catch(() => {})
+    this.halt()
+  }
+
+  /** Drops the engine: requests in flight are dropped too. */
+  private halt() {
     this.gen++
+    this.engine?.cancel()
     this.engine = null
-    if (!e) return
-    e.cancel()
-    if (save && uid && this.owns(uid)) {
-      await this.deps.data.flush()
-      await this.deps.shadows.set(uid, e.shadow)
-    }
-  }
-
-  /**
-   * keep: the data stays here, still owned by this account.
-   * remove: the data is deleted from this device (the account keeps its copy).
-   * detach: the data stays here, still the account's, without its sync bookkeeping (its synced copy was deleted).
-   */
-  async signOut(mode: SignOutMode) {
-    const uid = this.uid
-    await this.stop(mode === 'keep')
-    this.uid = null
-    this.waiting = null
-    if (!uid || mode === 'keep') return
-    const o = this.deps.owner.get()
-    if (o?.id === uid) {
-      // first, so sync in other tabs stops before anything changes
-      if (mode === 'remove') {
-        this.deps.owner.set(null)
-        this.deps.data.clear()
-        await this.deps.data.flush()
-      } else this.deps.owner.set({ ...o, detached: true })
-    }
-    await this.deps.shadows.del(uid)
+    this.of = null
   }
 }
 
@@ -282,9 +266,9 @@ export function finishOutcome(r: { loaded: boolean; status?: string; hasUser: bo
 export const isSignInReturn = (url: string) => /[?&#]__clerk_|sso-callback/.test(url)
 
 /**
- * What a reconnect attempt found. Only a sign-in service that loaded and
- * answered says "signed out"; anything else (offline, blocked, half-loaded) is
- * a network problem, and the device stays signed in and retries.
+ * What the sign-in service says about this device. Only a service that loaded
+ * and answered says "signed out"; anything else (offline, blocked, half-loaded)
+ * is a network problem, and the device stays signed in and retries.
  */
 export function resumeOutcome(r: { loaded: boolean; status?: string; hasUser: boolean; online: boolean }): 'signed-in' | 'signed-out' | 'offline' {
   if (r.loaded && r.hasUser) return 'signed-in'
@@ -292,5 +276,5 @@ export function resumeOutcome(r: { loaded: boolean; status?: string; hasUser: bo
   return 'offline'
 }
 
-/** Delay before reconnect attempt `n` (0-based): 5 s, 10 s, 20 s... up to 5 min. */
+/** Delay before retry `n` (0-based): 5 s, 10 s, 20 s... up to 5 min. */
 export const retryDelay = (n: number) => Math.min(5000 * 2 ** n, 300_000)

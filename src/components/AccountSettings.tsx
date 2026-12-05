@@ -64,6 +64,7 @@ function SwitchBox({ acc, from, unsynced }: { acc: AccountState; from: string; u
   const [file, setFile] = useState('')
   const [sure, setSure] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const me = acc.email || acc.name || 'this account'
   const ready = !!file && (!unsynced || sure)
   return (
@@ -72,7 +73,7 @@ function SwitchBox({ acc, from, unsynced }: { acc: AccountState; from: string; u
         <b>This device has data from {from}</b>: {summary(user)}.
       </p>
       <p className="muted small">
-        To use {me} here, Jazzbook replaces that data with {me}'s synced data. The two accounts are never mixed, and {from} keeps its own synced copy.
+        To use {me} here, Jazzbook replaces that data with {me}'s synced data. The two accounts are never mixed, and {from} keeps its own synced copy. Recordings of {from}'s own songs are deleted from this device (recordings never sync).
       </p>
       {!!unsynced && (
         <p className="account-error">
@@ -109,8 +110,11 @@ function SwitchBox({ acc, from, unsynced }: { acc: AccountState; from: string; u
             disabled={busy || !ready}
             onClick={async () => {
               setBusy(true)
+              setError('')
               try {
                 await confirmSwitch()
+              } catch (e) {
+                setError(`Could not switch: ${(e as Error).message}. Nothing changed.`)
               } finally {
                 setBusy(false)
               }
@@ -120,6 +124,7 @@ function SwitchBox({ acc, from, unsynced }: { acc: AccountState; from: string; u
           </button>
         </li>
       </ol>
+      {error && <p className="account-error">{error}</p>}
       <div className="account-actions">
         <button className="btn" disabled={busy} onClick={() => void signOut('keep')}>
           Cancel and sign out
@@ -131,10 +136,14 @@ function SwitchBox({ acc, from, unsynced }: { acc: AccountState; from: string; u
 
 function SignOutBox({ acc, onCancel }: { acc: AccountState; onCancel: () => void }) {
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const go = async (mode: 'keep' | 'remove') => {
     setBusy(true)
+    setError('')
     try {
       await signOut(mode)
+    } catch (e) {
+      setError((e as Error).message)
     } finally {
       setBusy(false)
     }
@@ -144,8 +153,9 @@ function SignOutBox({ acc, onCancel }: { acc: AccountState; onCancel: () => void
       <p>
         <b>Sign out of {acc.email || acc.name || 'this account'}</b>
       </p>
-      <p className="muted small">Keep your songs, playlists and favorites on this device, or remove them. What already synced stays in your account either way.</p>
+      <p className="muted small">Keep your songs, playlists and favorites on this device, or remove them along with every recording here (recordings are never synced, so they're gone for good). What already synced stays in your account either way.</p>
       {!!acc.unsynced && <p className="account-error">{plural(acc.unsynced, 'change')} on this device {acc.unsynced === 1 ? "hasn't" : "haven't"} synced yet. Removing deletes {acc.unsynced === 1 ? 'it' : 'them'}.</p>}
+      {error && <p className="account-error">{error}</p>}
       <div className="account-actions">
         <button className="btn primary" disabled={busy} onClick={() => void go('keep')}>
           Keep data on this device
@@ -214,7 +224,7 @@ function Account() {
         {acc.notice && <p className="account-notice">{acc.notice}</p>}
         <p className="muted">
           Optional. Sign in to sync your songs and edits, favorites, playlists, per-song tempo, key, style and choruses, Last Viewed history, trash and deleted songs, and chart and player settings across your devices, with the time of each change. Recordings, theme and sort order stay on this device. Everything works without an account.{' '}
-          <a href="/privacy" target="_blank" rel="noreferrer">
+          <a href="/privacy/" target="_blank" rel="noreferrer">
             Privacy
           </a>
         </p>

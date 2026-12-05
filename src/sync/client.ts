@@ -1,13 +1,16 @@
 // Sign-in and sync, loaded on demand (see ./account). Clerk's script and UI come
-// from Clerk's CDN, so none of it is in the app bundle or the offline cache.
-// Which account owns the data here, and switching between accounts, is in ./session.
+// from Clerk's CDN, so none of it is in the app bundle or the offline cache. It
+// is fetched only to sign in or out, for the account screens, and for the
+// session token of a sync request: everything else runs from what this device
+// saved (see ./session), the same with or without a connection.
 import type { Clerk } from '@clerk/clerk-js'
 import { del, get, set } from 'idb-keyval'
-import { flushPersist, getState, mergePrefs, setPrefs, setUser, subscribe, type UserData } from '../state/store'
-import { flag, getAccount, OWNER, owner, profile, requestPersistentStorage, setAccount, type Profile } from './account'
+import { deleteTakes } from '../components/Record'
+import { flushPersist, getState, mergePrefs, setPrefs, setUser, songById, subscribe } from '../state/store'
+import { ACCOUNT_FLAG, flag, getAccount, ls, OWNER, owner, profile, requestPersistentStorage, setAccount, type Account, type Profile } from './account'
 import { SyncCancelled, SyncReset, type PullResult, type PushResult } from './engine'
-import { applyChanges } from './items'
-import { FORMAT, FORMAT_HEADER, SYNCED_PREFS, USER_HEADER } from './schema'
+import { applyChanges, songsGone, type Change } from './items'
+import { FORMAT, FORMAT_HEADER, USER_HEADER } from './schema'
 import { finishOutcome, resumeOutcome, retryDelay, SyncSession, type SignOutMode } from './session'
 
 declare global {
@@ -59,6 +62,14 @@ let uiP: Promise<void> | null = null
 /** Clerk answered and said nobody is signed in (as opposed to: it couldn't be reached). */
 const saysSignedOut = (clerk: Clerk) => resumeOutcome({ loaded: clerk.loaded, status: clerk.status, hasUser: !!clerk.user, online: navigator.onLine }) === 'signed-out'
 
+/** localStorage: this device signed out while Clerk couldn't be reached; its session ends the next time Clerk loads. */
+const SIGN_OUT = 'jazzbook.signOut'
+async function endClerkSession(clerk: Clerk) {
+  if (!ls.get(SIGN_OUT)) return
+  await clerk.signOut()
+  ls.set(SIGN_OUT, null)
+}
+
 function loadClerk(): Promise<Clerk> {
   clerkP ??= (async () => {
     if (!window.Clerk) await loadScript(`https://${frontendApi()}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`, { 'data-clerk-publishable-key': PK! })
@@ -67,11 +78,14 @@ function loadClerk(): Promise<Clerk> {
     // the sign-in screens are a second script, fetched only when they're opened
     const ui = new Promise<unknown>((r) => (resolveUI = r))
     await clerk.load({ ui: { ClerkUI: ui as never }, routerPush: spaNavigate, routerReplace: spaNavigate })
-    clerk.addListener(({ user }) => {
-      if (user) onUser(user)
+    await endClerkSession(clerk).catch(() => {})
+    const follow = () => {
+      if (ls.get(SIGN_OUT)) return // signed out here: never signed back in by a stale session
+      if (clerk.user) onUser(clerk.user)
       else if (saysSignedOut(clerk)) onUser(null)
-      else if (flag.uid()) setAccount({ offline: true }) // couldn't check: stay signed in
-    })
+    }
+    clerk.addListener(follow)
+    follow()
     return clerk
   })()
   clerkP.catch(() => (clerkP = null))
@@ -136,6 +150,7 @@ export async function signIn() {
   if (!flag.uid()) flag.set(`pending:${Date.now()}`) // so a Google sign-in that leaves the page finishes on return
   try {
     const clerk = await loadClerk()
+    await endClerkSession(clerk)
     if (clerk.user) return onUser(clerk.user)
     await loadUI()
     setAccount({ status: 'off' })
@@ -153,7 +168,7 @@ export async function signIn() {
  * "pending" flag by the account (see onUser). `returning`: the page address
  * carried the sign-in provider's answer.
  */
-export async function finishSignIn(returning: boolean) {
+async function finishSignIn(returning: boolean) {
   let clerk: Clerk
   try {
     clerk = await loadClerk()
@@ -189,127 +204,48 @@ export async function openProfile() {
   clerk.openUserProfile({ appearance: appearance() } as never)
 }
 
-/** True when this tab talks to the sign-in service (otherwise a reconnect is needed first). */
-export const connected = () => wanted !== null
-
-/**
- * keep: data stays on this device (still this account's).
- * remove: data is deleted from this device (the account keeps its copy).
- */
-export async function signOut(mode: SignOutMode = 'keep') {
-  wanted = null
-  flag.set(null) // first: other tabs stop syncing before anything changes
-  await serial(async () => {
-    await stopRunner()
-    await session.signOut(mode)
-  })
-  profile.set(null)
-  setAccount({ status: 'off', lastSync: getAccount().lastSync }, true)
-  try {
-    const clerk = await loadClerk()
-    await clerk.signOut()
-  } catch {
-    // offline: this device is signed out anyway (it won't reconnect on start)
-  }
-}
-
-/** Page load on a device that was signed in. Network problems keep it signed in (see account.ts tryResume). */
-export async function resume(): Promise<'signed-in' | 'signed-out' | 'offline'> {
-  let clerk: Clerk
-  try {
-    clerk = await loadClerk()
-  } catch {
-    setAccount({ offline: true })
-    return 'offline'
-  }
-  const out = resumeOutcome({ loaded: clerk.loaded, status: clerk.status, hasUser: !!clerk.user, online: navigator.onLine })
-  if (out === 'signed-in') onUser(clerk.user!)
-  else if (out === 'signed-out') {
-    flag.set(null)
-    onUser(null)
-  } else setAccount({ offline: true })
-  return out
-}
-
-export async function syncNow() {
-  if (runner) return kick(true)
-  channel?.postMessage('sync') // another tab is running sync
-}
-
-/** The user saved a backup and agreed: replace the other account's data here with this account's. */
-export async function confirmSwitch() {
-  const uid = wanted
-  if (!uid) return
-  await serial(() => session.confirmSwitch())
-  if (wanted !== uid) return
-  setAccount({ switching: undefined })
-  startRunner(uid)
-}
-
-/** Deletes everything synced for this account from the server, then signs this device out (its data stays). */
-export async function deleteSyncedData() {
-  const uid = wanted
-  if (!uid) throw new Error('Sign in first.')
-  await serial(async () => {
-    await stopRunner()
-    await session.stop(true)
-  })
-  try {
-    await call('DELETE', '/api/sync', uid, () => wanted === uid)
-  } catch (e) {
-    if (wanted === uid) void serial(() => begin(uid, getAccount().email || getAccount().name))
-    throw e
-  }
-  await signOut('detach')
-  setAccount({ notice: 'Your synced data was deleted from the server and this device is signed out. Everything on this device is still here.' })
-}
-
-/** After the account's synced data was deleted elsewhere: upload this device's data to it again. */
-export async function uploadAgain() {
-  session.engine?.restart()
-  setAccount({ reset: false })
-  await kick(true)
-}
-
-// ---- account changes ----
+// ---- the account on this device ----
 
 type ClerkUser = NonNullable<Clerk['user']>
 
 const session = new SyncSession({
   owner,
   shadows: {
-    get: (uid) => get(`sync2:${uid}`),
-    set: (uid, s) => set(`sync2:${uid}`, s),
-    del: async (uid) => {
-      await del(`sync2:${uid}`)
-      await del(`sync:${uid}`) // the format before items were per setting and per playlist song
+    get: (key) => get(`sync2:${key}`),
+    set: (key, s) => set(`sync2:${key}`, s),
+    del: async (key) => {
+      await del(`sync2:${key}`)
+      await del(`sync:${key}`) // the format before items were per setting and per playlist song
     },
   },
   data: {
     get: () => ({ user: getState().user, prefs: getState().prefs }),
-    apply(changes, pos) {
+    apply(changes: Change[], pos) {
       const user = changes.filter((c) => !c.k.startsWith('pr:'))
       const prefs = changes.filter((c) => c.k.startsWith('pr:'))
       if (user.length) setUser((u) => applyChanges(u, getState().prefs, user, pos).user)
       if (prefs.length) setPrefs((p) => mergePrefs(applyChanges(getState().user, p, prefs).prefs))
+      // a song deleted for good on another device takes its recordings along, as it did there
+      const gone = songsGone(user, getState().user, (id) => getState().builtin.some((s) => s.id === id))
+      if (gone.length) void deleteTakes(gone).catch(() => {})
     },
-    clear() {
-      const empty: UserData = { songs: {}, trash: {}, playlists: [], viewed: {}, edited: {}, imported: {}, songPrefs: {}, favorites: {}, deleted: {} }
-      setUser(() => empty)
-      const d = mergePrefs(undefined)
-      setPrefs((p) => ({ ...p, ...Object.fromEntries(SYNCED_PREFS.map((k) => [k, d[k]])) }))
+    set({ user, prefs }) {
+      setUser(() => user)
+      setPrefs(() => prefs)
     },
     flush: flushPersist,
     defaults: () => mergePrefs(undefined),
   },
-  transport: (uid, live) => ({
-    pull: (since) => call<PullResult>('GET', `/api/sync?since=${since}`, uid, live),
-    push: (base, items, epoch) => call<PushResult>('POST', '/api/sync', uid, live, { base, epoch, items }),
-  }),
+  transport: (uid, live) => {
+    // only while this account is still the one signed in here (another tab may have signed out)
+    const ok = () => live() && flag.uid() === uid
+    return {
+      pull: (since) => call<PullResult>('GET', `/api/sync?since=${since}`, uid, ok),
+      push: (base, items, epoch) => call<PushResult>('POST', '/api/sync', uid, ok, { base, epoch, items }),
+    }
+  },
 })
 
-/** the account this tab wants to sync (null = signed out) */
-let wanted: string | null = null
 let queue: Promise<unknown> = Promise.resolve()
 /** account changes run one at a time */
 function serial<T>(fn: () => Promise<T>): Promise<T> {
@@ -318,30 +254,49 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return p
 }
 
-const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('jazzbook-account') : null
-channel?.addEventListener('message', (e) => {
-  if (e.data === 'sync' && runner) void kick(true)
-})
-// another tab switched accounts (or signed out): follow it
+const label = (p: Profile | null) => p?.email || p?.name
+function showSignedOut() {
+  profile.set(null)
+  setAccount({ status: 'off', lastSync: getAccount().lastSync }, true)
+}
+
+/** On start (see account.ts resumeSync), and when another tab signs in, out or switches: follow what this device saved, without waiting for Clerk. */
+export async function start(returning: boolean | null = null) {
+  if (returning !== null) void finishSignIn(returning)
+  const uid = flag.uid()
+  if (uid) setAccount({ status: 'on', ...profile.get() })
+  await (uid ? begin(uid, label(profile.get())) : serial(() => session.signOut('keep')).then(follow))
+}
 window.addEventListener('storage', (e) => {
-  if (e.key !== OWNER || !wanted) return
-  const uid = wanted
-  // signing out there: stop here and let Clerk's sign-out event do the rest
-  if (flag.uid() !== uid) return void serial(stopRunner)
-  void serial(() => begin(uid, getAccount().email || getAccount().name))
+  if (e.key !== OWNER && e.key !== ACCOUNT_FLAG) return
+  if (!flag.uid() && getAccount().status === 'on') showSignedOut()
+  void start()
 })
+
+/** `uid` is signed in here: sync with it, or ask before replacing another account's data. */
+async function begin(uid: string, label?: string) {
+  try {
+    const r = await serial(() => session.signIn(uid, label))
+    if (flag.uid() !== uid) return
+    if (r === 'switch') {
+      const from = session.waiting?.label || 'another account'
+      setAccount({ switching: { from } })
+      const unsynced = await session.unsynced().catch(() => 0)
+      if (session.waiting) setAccount({ switching: { from, unsynced } })
+    } else setAccount({ switching: undefined })
+  } catch (e) {
+    setAccount({ error: `Could not save the data on this device (${(e as Error).message}). Nothing changed, and sync is off.` })
+  }
+  await follow()
+}
 
 function onUser(user: ClerkUser | null) {
   if (!user) {
-    // keep "pending" while the sign-in window is open (or a Google sign-in left the page)
-    if (!flag.pending()) flag.set(null)
-    profile.set(null)
-    setAccount({ status: 'off', lastSync: getAccount().lastSync }, true)
-    wanted = null
-    void serial(async () => {
-      await stopRunner()
-      await session.signOut('keep')
-    })
+    if (flag.pending() || !flag.uid()) return // (the sign-in window may be open, or a Google sign-in left the page)
+    // signed out elsewhere, or the session ended: the data stays here, still its owner's
+    flag.set(null)
+    showSignedOut()
+    void serial(() => session.signOut('keep'))
     return
   }
   flag.set(user.id)
@@ -351,65 +306,104 @@ function onUser(user: ClerkUser | null) {
     image: user.hasImage ? user.imageUrl : undefined,
   }
   profile.set(p)
-  setAccount({ status: 'on', ...p, offline: false, notice: undefined })
-  // Clerk calls this on every session refresh: only (re)start when the account changes
-  if (wanted === user.id) return
-  wanted = user.id
-  void serial(() => begin(user.id, p.email || p.name))
+  setAccount({ status: 'on', ...p, notice: undefined })
+  // Clerk calls this on every session refresh: only act when the account changes
+  if (session.uid !== user.id) void begin(user.id, label(p))
 }
 
-async function begin(uid: string, label?: string) {
-  if (wanted !== uid) return
-  await stopRunner()
-  const r = await session.signIn(uid, label)
-  if (wanted !== uid) return
-  if (r === 'switch') {
-    const from = session.waiting?.label || 'another account'
-    setAccount({ switching: { from } })
-    const unsynced = await session.unsynced().catch(() => 0)
-    if (wanted === uid && session.waiting) setAccount({ switching: { from, unsynced } })
-    return
+/**
+ * keep: the data stays on this device (still this account's).
+ * remove: the data and every recording are deleted from this device (the account keeps its synced copy).
+ * detach: keep, after the account's synced data was deleted.
+ * Works offline: the sign-in service hears of it when it can be reached.
+ */
+export async function signOut(mode: SignOutMode = 'keep') {
+  const uid = flag.uid()
+  flag.set(null) // first: no tab syncs while the data changes
+  try {
+    await serial(() => session.signOut(mode))
+  } catch (e) {
+    flag.set(uid)
+    throw new Error(`Could not remove the data from this device (${(e as Error).message}). Nothing was removed.`)
   }
-  setAccount({ switching: undefined })
-  startRunner(uid)
+  showSignedOut()
+  if (mode === 'remove') void deleteTakes(null).catch(() => {})
+  ls.set(SIGN_OUT, '1')
+  void loadClerk()
+    .then(endClerkSession)
+    .catch(() => {})
+  await follow()
 }
 
-// ---- sync runner ----
+/** The user saved a backup and agreed: replace the other account's data here with this account's. */
+export async function confirmSwitch() {
+  const songs = Object.keys(getState().user.songs)
+  await serial(() => session.confirmSwitch()) // throws when the emptied data can't be saved: then nothing changed
+  setAccount({ switching: undefined })
+  void deleteTakes(songs.filter((id) => !songById(id))).catch(() => {}) // the other account's own songs left
+  await follow()
+}
+
+/** Deletes everything synced for this account from the server, then signs this device out (its data stays). */
+export async function deleteSyncedData() {
+  const uid = flag.uid()
+  if (!uid || owner.get()?.id !== uid) throw new Error('Sign in first.')
+  await call('DELETE', '/api/sync', uid, () => flag.uid() === uid)
+  await signOut('detach')
+  setAccount({ notice: 'Your synced data was deleted from the server and this device is signed out. Everything on this device is still here.' })
+}
+
+/** "Sync now", or "Upload this device's data" after the synced copy was deleted: done by the tab that runs sync. */
+export function command(c: 'sync' | 'upload') {
+  if (!runner) return channel?.postMessage({ command: c })
+  if (c === 'upload') {
+    session.engine?.restart()
+    status({ reset: false })
+  }
+  failures = 0
+  void kick(true)
+}
+
+// ---- sync runner: one tab per browser records the edits and syncs; the others get its changes through the store ----
 
 interface Runner {
-  uid: string
   release: () => void
   cleanup: (() => void)[]
 }
 let runner: Runner | null = null
 let lockGen = 0
 
-function startRunner(uid: string) {
+/** Runs the engine for the owner of the data here (in the tab holding the lock), or stops it. */
+async function follow() {
+  if (!owner.get()) return stopRunner()
+  if (!runner) return startRunner()
+  const e = await serial(() => session.start())
+  if (e) status({ reset: e.shadow.paused })
+  await kick(true)
+}
+
+function startRunner() {
   const my = ++lockGen
-  // one tab per browser runs sync; the others pick up its changes through the store
   const run = async (release: () => void) => {
-    if (my !== lockGen || wanted !== uid) return release()
-    const engine = await session.start().catch(() => null)
-    if (!engine || my !== lockGen || wanted !== uid) return release()
-    const r: Runner = (runner = { uid, release, cleanup: [] })
+    if (my !== lockGen || !owner.get()) return release()
+    const r: Runner = (runner = { release, cleanup: [] })
     const on = (target: EventTarget, ev: string, fn: () => void) => {
       target.addEventListener(ev, fn)
       r.cleanup.push(() => target.removeEventListener(ev, fn))
     }
-    let seenUser = getState().user
-    let seenPrefs = getState().prefs
+    let seen = { user: getState().user, prefs: getState().prefs }
     r.cleanup.push(
       subscribe(() => {
-        const s = getState()
-        if (s.user === seenUser && s.prefs === seenPrefs) return
-        seenUser = s.user
-        seenPrefs = s.prefs
-        schedule(2000, false)
+        const { user, prefs } = getState()
+        if (user === seen.user && prefs === seen.prefs) return
+        seen = { user, prefs }
+        session.engine?.touch() // stamped now, recorded a moment later
+        schedule(1000, false)
       }),
     )
-    on(document, 'visibilitychange', () => (document.visibilityState === 'visible' ? void kick(true) : void session.save()))
-    on(window, 'pagehide', () => void session.save())
-    on(window, 'online', () => void kick(true))
+    on(document, 'visibilitychange', () => (document.visibilityState === 'visible' ? void kick(true) : void session.save().catch(() => {})))
+    on(window, 'pagehide', () => void session.save().catch(() => {}))
+    on(window, 'online', () => command('sync'))
     let ticks = 0
     const iv = window.setInterval(() => {
       ticks++
@@ -417,13 +411,13 @@ function startRunner(uid: string) {
     }, 60_000)
     r.cleanup.push(() => clearInterval(iv))
     requestPersistentStorage()
-    await kick(true)
+    await follow()
   }
   if (navigator.locks) void navigator.locks.request('jazzbook-sync', () => new Promise<void>((release) => void run(release)))
   else void run(() => {})
 }
 
-/** Stops this tab's sync runner (if it has one), saving its bookkeeping before another tab can take over. */
+/** Stops this tab's runner (if it has one), saving its bookkeeping before another tab can take over. */
 async function stopRunner() {
   lockGen++
   const r = runner
@@ -432,8 +426,23 @@ async function stopRunner() {
   clearTimeout(saveTimer)
   if (!r) return
   r.cleanup.forEach((f) => f())
-  await session.save().catch(() => {})
+  await session.stop()
   r.release()
+}
+
+// the runner's sync status, shown in every tab
+const STATUS = ['syncing', 'lastSync', 'offline', 'error', 'unsynced', 'reset'] as const
+const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('jazzbook-account') : null
+channel?.addEventListener('message', (e: MessageEvent<{ command?: 'sync' | 'upload'; status?: Partial<Account>; hello?: true }>) => {
+  if (e.data.command && runner) command(e.data.command)
+  if (e.data.status && !runner) setAccount(e.data.status)
+  if (e.data.hello && runner) status(Object.fromEntries(STATUS.map((k) => [k, getAccount()[k]])))
+})
+channel?.postMessage({ hello: true })
+
+function status(patch: Partial<Account>) {
+  setAccount(patch)
+  channel?.postMessage({ status: patch })
 }
 
 class HttpError extends Error {
@@ -445,9 +454,9 @@ class HttpError extends Error {
 }
 
 async function call<T>(method: 'GET' | 'POST' | 'DELETE', url: string, uid: string, live: () => boolean, body?: unknown): Promise<T> {
-  const clerk = await loadClerk()
-  // only ever with this account's session, and only while this account is still the one syncing
-  if (!live() || clerk.user?.id !== uid) throw new SyncCancelled()
+  const clerk = await loadClerk() // can't be reached: a network problem, retried
+  // only ever with this account's session; when Clerk says otherwise, onUser follows it
+  if (!live() || clerk.user?.id !== uid) throw clerk.user || saysSignedOut(clerk) || !live() ? new SyncCancelled() : new Error('Could not check the sign-in.')
   const token = await clerk.session?.getToken()
   if (!token) throw new HttpError(401, 'Signed out')
   if (!live()) throw new SyncCancelled()
@@ -481,56 +490,43 @@ function problems(n: number) {
   return n ? `${n === 1 ? '1 change' : `${n} changes`} can't be synced (too large or not valid). ${n === 1 ? 'It stays' : 'They stay'} on this device.` : undefined
 }
 
-/** Runs a sync round now. Without `pull`, only talks to the server if something changed here. */
+/** Records the edits made here, and syncs them while the owner is signed in. Without `pull`, only talks to the server if something changed. */
 async function kick(pull: boolean) {
-  const r = runner
-  const engine = session.engine
-  if (!r || !engine || getAccount().reset) return
+  const e = session.engine
+  if (!runner || !e) return
   if (busy) {
     again = true
     return
   }
-  if (!pull) {
-    try {
-      engine.diff()
-    } catch {
-      return // signed out or switched meanwhile
-    }
-    if (!engine.pending()) return saveSoon()
-  }
-  if (!navigator.onLine) {
-    setAccount({ offline: true, unsynced: engine.pending() })
-    return saveSoon()
-  }
-  busy = true
-  setAccount({ syncing: true })
   try {
-    await engine.sync()
+    e.diff()
+  } catch {
+    return // the owner changed meanwhile
+  }
+  saveSoon()
+  if (flag.uid() !== owner.get()?.id || session.waiting) return status({ unsynced: e.pending() }) // synced once the owner signs in
+  if (e.shadow.paused) return status({ reset: true, unsynced: e.pending() })
+  if (!pull && !e.pending()) return
+  if (!navigator.onLine) return status({ offline: true, unsynced: e.pending() })
+  busy = true
+  status({ syncing: true })
+  try {
+    await e.sync()
     failures = 0
-    if (runner === r) setAccount({ syncing: false, offline: false, lastSync: Date.now(), error: problems(engine.problems().length), unsynced: engine.pending() })
-  } catch (e) {
-    if (runner !== r || e instanceof SyncCancelled) return setAccount({ syncing: false })
-    if (e instanceof SyncReset) return setAccount({ syncing: false, reset: true, unsynced: engine.pending() })
-    const err = e as HttpError
-    const status = err.status ?? 0
+    status({ syncing: false, offline: false, lastSync: Date.now(), error: problems(e.problems().length), unsynced: e.pending() })
+  } catch (err) {
+    if (err instanceof SyncCancelled) return status({ syncing: false })
+    if (err instanceof SyncReset) return status({ syncing: false, reset: true, unsynced: e.pending() })
+    const code = (err as HttpError).status ?? 0
     // no reply at all: a network problem, not an error to show
-    setAccount({ syncing: false, offline: !status, error: status === 401 || !status ? undefined : err.message || 'Sync failed, will retry', unsynced: engine.pending() })
-    if (status === 401 || status === 409) {
-      const clerk = await loadClerk().catch(() => null)
-      if (clerk && runner === r) {
-        if (clerk.user && clerk.user.id !== r.uid) return onUser(clerk.user)
-        if (!clerk.user && saysSignedOut(clerk)) return onUser(null)
-      }
-    }
-    failures++
-    schedule(retryDelay(failures), true)
+    status({ syncing: false, offline: !code, error: code === 401 || !code ? undefined : (err as Error).message || 'Sync failed, will retry', unsynced: e.pending() })
+    schedule(retryDelay(failures++), true)
   } finally {
     busy = false
     saveSoon()
-    // asked again meanwhile (by this runner, or by a new one after an account change)
     if (again) {
       again = false
-      if (runner) void kick(true)
+      void kick(true)
     }
   }
 }

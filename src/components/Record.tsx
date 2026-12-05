@@ -106,6 +106,11 @@ export async function deleteSongTakes(songId: string) {
   if (pb && (await takes.forSong(songId)).some((t) => t.id === pb)) takePlayback.close()
   await takes.removeSong(songId)
 }
+/** takes of songs that left this device (null: every take, the data was removed from this device) */
+export async function deleteTakes(songIds: string[] | null) {
+  const all = await takes.list()
+  for (const id of new Set(all.map((t) => t.songId))) if (!songIds || songIds.includes(id)) await deleteSongTakes(id)
+}
 
 // ---- record button (in the transport, next to play) ----
 

@@ -1,9 +1,9 @@
 // Optional account: tiny always-loaded part. Sign-in (Clerk) and the sync
-// engine live in ./client and are only downloaded when someone opens sign-in
-// or was already signed in on this device.
+// engine live in ./client, which is loaded only on a device that holds an
+// account's data or while someone signs in; Clerk itself only when needed.
 import { useSyncExternalStore } from 'react'
 import { getState, subscribe, type UserData } from '../state/store'
-import { isSignInReturn, parseFlag, retryDelay, startAction, type Owner, type SignOutMode } from './session'
+import { isSignInReturn, parseFlag, startAction, type Owner, type SignOutMode } from './session'
 
 export interface Profile {
   name?: string
@@ -30,13 +30,13 @@ export interface Account extends Profile {
 
 /** localStorage: Clerk user id while signed in, "pending:<time>" while a sign-in is in progress. */
 export const ACCOUNT_FLAG = 'jazzbook.account'
-/** localStorage: the account the data on this device belongs to ({ id, label }). */
+/** localStorage: the account the data on this device belongs to (see session.ts Owner). */
 export const OWNER = 'jazzbook.owner'
 /** localStorage: name, email and picture of the signed-in account, shown while offline. */
 const PROFILE = 'jazzbook.profile'
-const LAST_SYNC = 'jazzbook.lastSync'
+export const LAST_SYNC = 'jazzbook.lastSync'
 
-const ls = {
+export const ls = {
   get: (k: string) => {
     try {
       return localStorage.getItem(k)
@@ -77,14 +77,18 @@ export const flag = {
 export const owner = jsonLs<Owner>(OWNER)
 export const profile = jsonLs<Profile>(PROFILE)
 
-// devices signed in before the owner was recorded: the signed-in account owns the data
-if (!owner.get() && flag.uid()) owner.set({ id: flag.uid()! })
+// devices signed in before the owner was recorded: the signed-in account owns the data.
+// An owner whose synced data was deleted (older versions marked it "detached") starts its bookkeeping over.
+{
+  const o = owner.get() as (Owner & { detached?: boolean }) | null
+  if (!o && flag.uid()) owner.set({ id: flag.uid()! })
+  else if (o?.detached) owner.set({ id: o.id, label: o.label, sid: 'detached' })
+}
 
 const initial = (): Account => {
   const lastSync = Number(ls.get(LAST_SYNC)) || undefined
   if (!flag.uid()) return { status: 'off', lastSync }
-  const p = profile.get()
-  return p ? { status: 'on', ...p, lastSync } : { status: 'loading', lastSync }
+  return { status: 'on', email: owner.get()?.label, ...profile.get(), lastSync }
 }
 let account: Account = initial()
 const listeners = new Set<() => void>()
@@ -106,11 +110,6 @@ export function useAccount(): Account {
     () => account,
   )
 }
-// the tab that runs sync records the last sync time; show it in every tab
-if (typeof window !== 'undefined')
-  window.addEventListener('storage', (e) => {
-    if (e.key === LAST_SYNC && e.newValue) setAccount({ lastSync: Number(e.newValue) })
-  })
 
 const client = () => import('./client')
 
@@ -122,91 +121,44 @@ export async function signIn() {
     setAccount({ status: 'off', error: (e as Error).message || 'Could not load sign-in. Check your connection.' })
   }
 }
-export async function signOut(mode: SignOutMode = 'keep') {
-  await (await client()).signOut(mode)
-}
-export async function openProfile() {
-  await (await client()).openProfile()
-}
-export async function syncNow() {
-  const c = await client()
-  if (c.connected()) return c.syncNow()
-  attempts = 0
-  tryResume()
-}
-export async function confirmSwitch() {
-  await (await client()).confirmSwitch()
-}
-export async function deleteSyncedData() {
-  await (await client()).deleteSyncedData()
-}
-export async function uploadAgain() {
-  await (await client()).uploadAgain()
-}
-// ---- reconnect on start ----
-
-let attempts = 0
-let retryTimer: ReturnType<typeof setTimeout> | undefined
-
-/** One reconnect attempt; network problems keep the device signed in and retry with backoff. */
-function tryResume() {
-  clearTimeout(retryTimer)
-  if (!flag.uid()) return
-  const again = () => {
-    setAccount({ offline: true, status: account.status === 'loading' ? 'on' : account.status })
-    retryTimer = setTimeout(tryResume, retryDelay(attempts++))
-  }
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    setAccount({ offline: true, status: account.status === 'loading' ? 'on' : account.status })
-    return // the "online" listener tries again
-  }
-  void client()
-    .then(async (c) => {
-      const r = await c.resume()
-      if (r === 'offline') again()
-      else attempts = 0
-    })
-    .catch(again)
-}
+export const signOut = async (mode: SignOutMode = 'keep') => (await client()).signOut(mode)
+export const openProfile = async () => (await client()).openProfile()
+export const confirmSwitch = async () => (await client()).confirmSwitch()
+export const deleteSyncedData = async () => (await client()).deleteSyncedData()
+export const syncNow = async () => void (await client()).command('sync')
+export const uploadAgain = async () => void (await client()).command('upload')
 
 /** The address the page was opened with (sign-in may tidy it up while loading). */
 const startUrl = typeof location !== 'undefined' ? location.href : ''
 
 /**
- * On start: reconnect if this device was signed in, or finish a sign-in that
- * left the page (Google), after the app has loaded and the browser is idle.
- * Nothing is loaded for people who never started a sign-in.
+ * On start, once the data here has loaded: a device holding an account's data
+ * starts recording its edits (and syncing, if that account is signed in), and
+ * a sign-in that left the page (Google) is finished. Nothing is loaded for
+ * people who never signed in.
  */
 export function resumeSync() {
   const action = startAction(flag.get(), Date.now())
   if (action === 'forget') flag.set(null) // a sign-in that never finished
-  if (action !== 'resume' && action !== 'finish') return
-  // finishing a sign-in, like reconnecting, waits for the data here to load: it decides whose data this is
-  const go =
-    action === 'resume'
-      ? tryResume
-      : () =>
-          void client()
-            .then((c) => c.finishSignIn(isSignInReturn(startUrl)))
-            .catch(() => setAccount({ status: 'off' }))
+  // another tab signed in (or now holds an account's data): the rest loads here too, and follows it from then on
+  window.addEventListener('storage', (e) => (e.key === ACCOUNT_FLAG || e.key === OWNER) && (owner.get() || flag.uid()) && getState().ready && go(null))
+  if (action !== 'finish' && !owner.get() && !flag.uid()) return
   if (action === 'finish') setAccount({ status: 'loading' })
-  const whenReady = () => {
-    if (getState().ready) return action === 'finish' ? go() : (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500)))(go)
-    const un = subscribe(() => {
-      if (!getState().ready) return
-      un()
-      whenReady()
-    })
-  }
-  whenReady()
-  const retryNow = () => {
-    if (account.offline && flag.uid()) {
-      attempts = 0
-      tryResume()
-    }
-  }
-  window.addEventListener('online', retryNow)
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && retryNow())
+  const returning = action === 'finish' ? isSignInReturn(startUrl) : null
+  if (getState().ready) return go(returning)
+  const un = subscribe(() => {
+    if (!getState().ready) return
+    un()
+    go(returning)
+  })
+}
+let started = false
+function go(returning: boolean | null) {
+  if (started) return
+  started = true
+  void client()
+    .then((c) => c.start(returning))
+    .catch(() => setAccount(returning !== null ? { status: 'off' } : { offline: true }))
 }
 
 // ---- keep local data safe ----
@@ -226,7 +178,8 @@ subscribe(() => {
 })
 
 export function requestPersistentStorage() {
-  if (ls.get(PERSIST) || typeof navigator === 'undefined' || !navigator.storage?.persist) return
+  // Firefox asks the user with a permission prompt (Safari and Chrome decide on their own): never there
+  if (ls.get(PERSIST) || typeof navigator === 'undefined' || !navigator.storage?.persist || /Firefox\//.test(navigator.userAgent)) return
   ls.set(PERSIST, '1')
   void navigator.storage
     .persisted()

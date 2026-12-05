@@ -1,10 +1,11 @@
 import { describe, expect, mock, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
 import type { Song } from '../lib/ireal'
 import { mergePrefs, type AppPrefs, type UserData } from '../state/store'
 import { backupSummary, makeBackup, mergeBackup, parseBackup, replaceWithBackup, restorePrefs } from './backup'
 import { RedisStore } from '../../api/_store'
 import { SyncCancelled, SyncReset, type Shadow, type Transport } from './engine'
-import { applyChanges, assignPositions, between, flatten, sortByPos, type Positions } from './items'
+import { applyChanges, assignPositions, between, flatten, songsGone, sortByPos, type Positions } from './items'
 import { clampName, FORMAT, FORMAT_HEADER, LIMITS, USER_HEADER, type SyncItem } from './schema'
 import { handle, MemoryStore, namespace, originAllowed, type Deps, type ServerEnv } from './server'
 import { dataSummary, finishOutcome, hasData, isSignInReturn, parseFlag, resumeOutcome, retryDelay, startAction, SyncSession, type Owner } from './session'
@@ -109,6 +110,10 @@ class Device {
   shadows = new Map<string, Shadow>()
   saved = { user: this.user, prefs: this.prefs }
   log: string[] = []
+  /** saving the data fails (storage full, or broken) */
+  failFlush = false
+  /** songs whose recordings the app deletes (see client.ts) */
+  takesGone: string[] = []
   /** runs while a request is on the wire (before its reply is used) */
   gate?: () => Promise<void> | void
   session: SyncSession
@@ -122,7 +127,13 @@ class Device {
 
   makeSession() {
     return new SyncSession({
-      owner: { get: () => this.ownerRec, set: (o) => (this.ownerRec = o) },
+      owner: {
+        get: () => this.ownerRec,
+        set: (o) => {
+          this.log.push(`owner ${o?.id ?? 'nobody'}`)
+          this.ownerRec = o
+        },
+      },
       shadows: {
         get: async (uid) => structuredClone(this.shadows.get(uid)),
         set: async (uid, s) => {
@@ -138,12 +149,14 @@ class Device {
           const prefs = changes.filter((c) => c.k.startsWith('pr:'))
           if (user.length) this.user = applyChanges(this.user, this.prefs, user, pos).user
           if (prefs.length) this.prefs = mergePrefs(applyChanges(this.user, this.prefs, prefs).prefs)
+          this.takesGone.push(...songsGone(user, this.user, (id) => id.startsWith('b')))
         },
-        clear: () => {
-          this.user = emptyUser()
-          this.prefs = { ...this.prefs, notation: PREFS.notation, showAlt: PREFS.showAlt, spelling: PREFS.spelling, diagrams: PREFS.diagrams, memorize: PREFS.memorize, play: PREFS.play }
+        set: ({ user, prefs }) => {
+          this.user = user
+          this.prefs = prefs
         },
         flush: async () => {
+          if (this.failFlush) throw new Error('storage full')
           this.log.push('data')
           this.saved = { user: this.user, prefs: this.prefs }
         },
@@ -173,11 +186,11 @@ class Device {
   get engine() {
     return this.session.engine!
   }
-  /** Clerk signed in as `uid`; returns what the session decided */
+  /** Clerk signed in as `uid`; returns what the session decided. The engine runs for whoever owns the data (like client.ts). */
   async signIn(uid: string) {
     this.clerkUser = uid
     const r = await this.session.signIn(uid, `${uid}@example.com`)
-    if (r === 'sync') await this.session.start()
+    await this.session.start()
     return r
   }
   async confirmSwitch() {
@@ -187,11 +200,18 @@ class Device {
   async signOut(mode: 'keep' | 'remove' | 'detach' = 'keep') {
     await this.session.signOut(mode)
     this.clerkUser = null
+    await this.session.start()
   }
   edit(fn: (u: UserData) => UserData, dt = 1000) {
     this.world.t += dt
     this.user = fn(this.user)
     this.session.engine?.diff()
+  }
+  /** an edit as the app makes it: the engine hears of it at once and records it a while later (see client.ts) */
+  editLater(fn: (u: UserData) => UserData, dt = 1000) {
+    this.world.t += dt
+    this.user = fn(this.user)
+    this.session.engine?.touch()
   }
   setPrefs(fn: (p: AppPrefs) => AppPrefs, dt = 1000) {
     this.world.t += dt
@@ -202,12 +222,13 @@ class Device {
     this.world.t += 10
     return this.engine.sync()
   }
-  /** the page is closed and opened again: only what was saved survives */
+  /** the page is closed and opened again: only what was saved survives. It starts from what it saved, without asking Clerk. */
   async reload() {
     this.user = this.saved.user
     this.prefs = this.saved.prefs
     this.session = this.makeSession()
-    if (this.clerkUser) await this.signIn(this.clerkUser)
+    if (this.clerkUser) await this.session.signIn(this.clerkUser)
+    await this.session.start()
   }
 }
 
@@ -228,6 +249,8 @@ const addPlaylist = (id: string, name: string, songs: string[] = []) => (u: User
 const editList = (id: string, fn: (songs: string[]) => string[]) => (u: UserData) => ({ ...u, playlists: u.playlists.map((p) => (p.id === id ? { ...p, songs: fn(p.songs) } : p)) })
 const renameList = (id: string, name: string) => (u: UserData) => ({ ...u, playlists: u.playlists.map((p) => (p.id === id ? { ...p, name } : p)) })
 const songsOf = (d: Device, id: string) => d.user.playlists.find((p) => p.id === id)?.songs
+/** the bookkeeping saved for `uid` on a device (under any of its owner records) */
+const shadowsOf = (d: Device, uid: string) => [...d.shadows].filter(([k]) => k === uid || k.startsWith(`${uid}:`)).map(([, s]) => s)
 const sameData = (a: Device, b: Device) => expect(Object.fromEntries(flatten(a.user, a.prefs))).toEqual(Object.fromEntries(flatten(b.user, b.prefs)))
 
 function setup() {
@@ -484,7 +507,7 @@ describe('1: accounts never mix', () => {
 
     expect(await d.signIn('B')).toBe('switch')
     expect(d.session.waiting?.id).toBe('A')
-    expect(d.session.engine).toBeNull() // nothing syncs while waiting
+    await expect(d.sync()).rejects.toBeInstanceOf(SyncCancelled) // nothing syncs while waiting
     expect(d.user.songs.u9).toBeDefined() // and nothing changed yet
     expect(server.data('B')['s:u9']).toBeUndefined()
 
@@ -525,10 +548,12 @@ describe('1: accounts never mix', () => {
     const { world, server } = setup()
     const d = await signedIn(world, server, 'A', { ...emptyUser(), favorites: { b1: 1 } })
     await d.sync()
+    await d.session.save()
+    expect(shadowsOf(d, 'A')).toHaveLength(1)
     await d.signOut('remove')
     expect(d.user.favorites).toEqual({})
     expect(d.ownerRec).toBeNull()
-    expect(d.shadows.has('A')).toBe(false)
+    expect(shadowsOf(d, 'A')).toEqual([])
     expect(server.data('A')['f:b1']).toBe(1) // the account keeps its copy
     expect(await d.signIn('B')).toBe('sync') // nothing here: no question
     await d.sync()
@@ -973,11 +998,13 @@ describe('11: deleting synced data', () => {
     await someoneElse.sync()
 
     await server.call('A', 'DELETE', '/api/sync')
+    const sid = d.ownerRec?.sid
     await d.signOut('detach')
     expect(server.data('A')).toEqual({})
     expect(server.data('B')).toEqual({ 'f:b2': 2 })
     expect(d.user.favorites).toEqual({ b1: 1 }) // the device keeps its copy
-    expect(d.ownerRec).toEqual({ id: 'A', label: 'A@example.com', detached: true }) // still A's (see 4 below)
+    expect(d.ownerRec).toEqual({ id: 'A', label: 'A@example.com', sid: expect.any(String) }) // still A's (see R4 below), with new bookkeeping
+    expect(d.ownerRec?.sid).not.toBe(sid)
 
     await expect(other.sync()).rejects.toBeInstanceOf(SyncReset)
     expect(server.data('A')).toEqual({})
@@ -1271,14 +1298,16 @@ describe('R4: after "Delete my synced data" the data stays that account\'s', () 
     const { world, server } = setup()
     const d = await signedIn(world, server, 'A', { ...emptyUser(), favorites: { b1: 1 }, songs: { u1: song('u1', 'Mine') } })
     await d.sync()
+    await d.session.save()
+    expect(shadowsOf(d, 'A')[0].epoch).toBeString()
     await server.call('A', 'DELETE', '/api/sync')
     await d.signOut('detach')
-    expect(d.ownerRec).toMatchObject({ id: 'A', detached: true })
-    expect(d.shadows.has('A')).toBe(false)
+    expect(d.ownerRec).toMatchObject({ id: 'A', label: 'A@example.com' })
+    expect(shadowsOf(d, 'A')).toEqual([])
 
-    // a stale save from the stopped session doesn't bring the bookkeeping back
+    // a save after that doesn't bring the old bookkeeping back: it starts over
     await d.session.save()
-    expect(d.shadows.has('A')).toBe(false)
+    expect(shadowsOf(d, 'A').map((s) => [s.rev, s.epoch, s.first])).toEqual([[0, undefined, true]])
 
     expect(await d.signIn('B')).toBe('switch')
     expect(server.data('B')).toEqual({})
@@ -1286,7 +1315,7 @@ describe('R4: after "Delete my synced data" the data stays that account\'s', () 
     expect(d.user.songs.u1.title).toBe('Mine')
 
     expect(await d.signIn('A')).toBe('sync')
-    expect(d.ownerRec).toEqual({ id: 'A', label: 'A@example.com' })
+    expect(d.ownerRec).toEqual({ id: 'A', label: 'A@example.com', sid: expect.any(String) })
     await d.sync()
     expect(server.data('A')).toMatchObject({ 'f:b1': 1, 's:u1': { title: 'Mine' } })
   })
@@ -1363,6 +1392,300 @@ describe('R6: small things', () => {
     await new RedisStore(redis as never, 'jb').remove('user_1')
     expect([...keys].sort()).toEqual(['jb:rl:user_1', 'jb:u:user_12:items', 'jb:v2:u:user_12:items', 'jbdev:v2:u:user_1:items'])
     await expect(new RedisStore(redis as never, 'jb').remove('*')).rejects.toThrow('bad user id')
+  })
+})
+
+// ---- third review: findings ----
+
+/** the page opened again while the sign-in service can't be reached: nobody tells the session who is signed in */
+async function offlineStart(d: Device) {
+  d.online = false
+  d.user = d.saved.user
+  d.prefs = d.saved.prefs
+  d.session = d.makeSession()
+  await d.session.start()
+}
+
+describe('T1: "Remove from this device" removes the data regardless of connectivity', () => {
+  test('after an offline start, with the sign-in service never answering', async () => {
+    const { world, server } = setup()
+    const d = await signedIn(world, server, 'A', { ...emptyUser(), favorites: { b1: 1 }, songs: { u1: song('u1', 'Mine') }, viewed: { b1: 5 } })
+    d.setPrefs((p) => ({ ...p, notation: 'text', theme: 'light' }))
+    await d.sync()
+    await d.session.save()
+    await offlineStart(d)
+    expect(d.session.uid).toBeNull()
+    d.editLater(fav('b2', 2))
+    await d.signOut('remove')
+    expect(d.user).toEqual(emptyUser())
+    expect(d.saved.user).toEqual(emptyUser()) // saved, not only on screen
+    expect(d.prefs.notation).toBe(PREFS.notation) // synced settings go back to the defaults
+    expect(d.prefs.theme).toBe('light') // device settings stay
+    expect(d.ownerRec).toBeNull()
+    expect(shadowsOf(d, 'A')).toEqual([])
+    expect(server.data('A')['f:b1']).toBe(1) // the account keeps its copy
+  })
+
+  test('offline while signed in (the session knows the account), and online: the same', async () => {
+    for (const online of [false, true]) {
+      const { world, server } = setup()
+      const d = await signedIn(world, server, 'A', { ...emptyUser(), favorites: { b1: 1 } })
+      await d.sync()
+      d.online = online
+      await d.signOut('remove')
+      expect(d.saved.user).toEqual(emptyUser())
+      expect(d.ownerRec).toBeNull()
+    }
+  })
+})
+
+describe("T2: an edit's timestamp is when it was made", () => {
+  test('an edit made after an offline start loses to a newer edit made elsewhere before it synced', async () => {
+    const { world, server } = setup()
+    const a = await signedIn(world, server, 'A', { ...emptyUser(), songs: { u1: song('u1', 'First') }, edited: { u1: 1 } })
+    await a.sync()
+    const b = await signedIn(world, server, 'A')
+    await b.sync()
+    await a.session.save()
+    await offlineStart(a)
+    a.editLater((u) => ({ ...u, songs: { u1: song('u1', 'Older, from A') } }))
+    const madeAt = world.t
+    world.t += 3600_000
+    b.edit((u) => ({ ...u, songs: { u1: song('u1', 'Newer, from B') } }))
+    await b.sync()
+    world.t += 3600_000 // A gets its connection back an hour later
+    a.online = true
+    await a.session.signIn('A') // the sign-in service answers
+    await a.sync()
+    await b.sync()
+    expect(a.user.songs.u1.title).toBe('Newer, from B')
+    expect(b.user.songs.u1.title).toBe('Newer, from B')
+    expect(server.time('A', 's:u1')).toBeGreaterThan(madeAt)
+
+    // recorded (diffed) long after it was made: still stamped when it was made
+    a.editLater(fav('b9', 9))
+    const at = world.t
+    world.t += 600_000
+    await a.sync()
+    expect(server.time('A', 'f:b9')).toBe(at)
+  })
+
+  test('edits made while signed out are stamped then, not at the next sign-in', async () => {
+    const { world, server } = setup()
+    const a = await signedIn(world, server, 'A', { ...emptyUser(), playlists: [{ id: 'L', name: 'Gig', songs: [] }] })
+    await a.sync()
+    const b = await signedIn(world, server, 'A')
+    await b.sync()
+    await a.signOut('keep')
+    a.editLater(renameList('L', 'Old name from A'))
+    const madeAt = world.t
+    world.t += 3600_000
+    b.edit(renameList('L', 'New name from B'))
+    await b.sync()
+    world.t += 3600_000
+    await a.signIn('A')
+    await a.sync()
+    expect(a.user.playlists[0].name).toBe('New name from B')
+    expect(a.engine.shadow.items['p:L'][1]).toBeGreaterThan(madeAt)
+  })
+
+  test('an edit the bookkeeping missed (the page was killed first) gets the time of the last save, not of the next start', async () => {
+    const { world, server } = setup()
+    const a = await signedIn(world, server, 'A')
+    await a.sync()
+    await a.session.save()
+    const savedAt = world.t
+    a.editLater(fav('b1', 1), 500)
+    a.saved = { user: a.user, prefs: a.prefs } // the data was saved, the bookkeeping never was
+    world.t += 86_400_000
+    await a.reload()
+    await a.sync()
+    expect(server.time('A', 'f:b1')).toBe(savedAt)
+  })
+})
+
+describe('T3: data is owned by exactly one account or by nobody, and the owner changes only after the data change is saved', () => {
+  test('switching: a failed save changes nothing and syncs nothing; a good one saves the data before the owner changes', async () => {
+    const { world, server } = setup()
+    const other = await signedIn(world, server, 'B', { ...emptyUser(), favorites: { bX: 9 } })
+    await other.sync()
+    const d = await signedIn(world, server, 'A', { ...emptyUser(), favorites: { b1: 1 } })
+    await d.sync()
+    d.edit(fav('b2', 2)) // not synced yet
+    await d.signOut('keep')
+    expect(await d.signIn('B')).toBe('switch')
+
+    d.failFlush = true
+    await expect(d.confirmSwitch()).rejects.toThrow('storage full')
+    expect(d.ownerRec?.id).toBe('A')
+    expect(d.user.favorites).toEqual({ b1: 1, b2: 2 }) // on screen too
+    expect(d.session.waiting?.id).toBe('A') // still asking
+    await d.session.start() // (the app starts the engine again: still A's, with its bookkeeping)
+    expect(await d.session.unsynced()).toBe(1)
+    await expect(d.sync()).rejects.toBeInstanceOf(SyncCancelled)
+    expect(server.data('B')).toEqual({ 'f:bX': 9 })
+    expect(server.data('A')['f:b2']).toBeUndefined()
+
+    d.failFlush = false
+    d.log = []
+    await d.confirmSwitch()
+    const owners = d.log.filter((l) => l.startsWith('owner'))
+    expect(owners).toEqual(['owner A', 'owner B']) // A (stops every tab's engine), then B: never nobody
+    expect(d.log.slice(-2)).toEqual(['data', 'owner B']) // the emptied data was saved first
+    await d.sync()
+    expect(d.user.favorites).toEqual({ bX: 9 })
+    expect(server.data('B')['f:b1']).toBeUndefined()
+  })
+
+  test('removing: a failed save keeps the data and its owner; a good one saves the emptied data before the owner goes', async () => {
+    const { world, server } = setup()
+    const d = await signedIn(world, server, 'A', { ...emptyUser(), favorites: { b1: 1 } })
+    await d.sync()
+    d.failFlush = true
+    await expect(d.signOut('remove')).rejects.toThrow('storage full')
+    expect(d.ownerRec?.id).toBe('A')
+    expect(d.user.favorites).toEqual({ b1: 1 })
+    expect(d.session.uid).toBe('A') // still signed in
+    d.failFlush = false
+    d.log = []
+    await d.signOut('remove')
+    expect(d.log.filter((l) => l.startsWith('owner'))).toEqual(['owner A', 'owner nobody'])
+    expect(d.log.slice(-2)).toEqual(['data', 'owner nobody'])
+    expect(d.saved.user).toEqual(emptyUser())
+  })
+
+  test("a nobody's device signing in merges and becomes the account's in one step; a stale engine never touches the next owner's data", async () => {
+    const { world, server } = setup()
+    const d = new Device(world, server, { ...emptyUser(), favorites: { b1: 1 } })
+    await d.session.start()
+    expect(d.session.engine).toBeNull() // nobody's data: nothing is recorded (the app works as without sync)
+    d.log = []
+    await d.signIn('A')
+    expect(d.log).toEqual(['owner A'])
+    const stale = d.engine
+    await d.signOut('remove')
+    expect(() => stale.diff()).toThrow(SyncCancelled)
+  })
+})
+
+describe('T4: recordings of songs that leave the device', () => {
+  test('a song deleted for good on another device (or a built-in deleted there) takes its recordings here; a reverted edit does not', async () => {
+    const { world, server } = setup()
+    const a = await signedIn(world, server, 'A', { ...emptyUser(), songs: { u1: song('u1', 'Mine'), b5: song('b5', 'Edited') }, edited: { u1: 1, b5: 2 } })
+    await a.sync()
+    const b = await signedIn(world, server, 'A')
+    await b.sync()
+    a.edit((u) => ({ ...u, songs: {}, edited: {}, deleted: { b7: world.t } }))
+    await a.sync()
+    await b.sync()
+    expect(b.takesGone.sort()).toEqual(['b7', 'u1'])
+  })
+})
+
+describe('T7, T8: playlists merged from two devices', () => {
+  const names = (d: Device) => Object.fromEntries(d.user.playlists.map((p) => [p.id, p.name]))
+
+  test('the same name made on two devices: the later id gets a number, the same on both', async () => {
+    const { world, server } = setup()
+    const a = await signedIn(world, server, 'A', { ...emptyUser(), playlists: [{ id: 'pA', name: 'Gig', songs: ['b1'] }] })
+    await a.sync()
+    const b = await signedIn(world, server, 'A', { ...emptyUser(), playlists: [{ id: 'pB', name: 'gig', songs: ['b2'] }] })
+    await b.sync()
+    await a.sync()
+    await b.sync()
+    expect(names(a)).toEqual({ pA: 'Gig', pB: 'gig 2' })
+    expect(names(b)).toEqual(names(a))
+    expect(server.data('A')['p:pB']).toEqual({ name: 'gig 2' })
+    expect([a.engine.pending(), b.engine.pending()]).toEqual([0, 0])
+    sameData(a, b)
+  })
+
+  test('deleted on one device and renamed on another: it stays deleted, whichever syncs first and whatever the times', async () => {
+    for (const deleterFirst of [true, false]) {
+      const { world, server } = setup()
+      const a = await signedIn(world, server, 'A', { ...emptyUser(), playlists: [{ id: 'L', name: 'Gig', songs: ['b1', 'b2'] }] })
+      await a.sync()
+      const b = await signedIn(world, server, 'A')
+      await b.sync()
+      a.online = b.online = false
+      a.edit((u) => ({ ...u, playlists: [] }), 1000)
+      b.edit(renameList('L', 'Friday gig'), 5000) // later than the delete
+      a.online = b.online = true
+      const [x, y] = deleterFirst ? [a, b] : [b, a]
+      await x.sync()
+      await y.sync()
+      await x.sync()
+      await y.sync()
+      expect([a.user.playlists, b.user.playlists]).toEqual([[], []])
+      expect(server.data('A')['p:L']).toBeNull()
+      expect(tombstones(server, 'A', 'pm:').sort()).toEqual(['pm:L:b1', 'pm:L:b2'])
+    }
+  })
+
+  test('undoing your own delete still brings the playlist back (it was no one else’s delete)', async () => {
+    const { world, server } = setup()
+    const list = { id: 'L', name: 'Gig', songs: ['b1', 'b2'] }
+    const a = await signedIn(world, server, 'A', { ...emptyUser(), playlists: [list] })
+    await a.sync()
+    const b = await signedIn(world, server, 'A')
+    await b.sync()
+    a.edit((u) => ({ ...u, playlists: [] }))
+    a.gate = async () => {
+      a.gate = undefined
+      b.edit(fav('b9', 9)) // another device writes between A's pull and push: A pulls its own delete back later
+      await b.sync()
+    }
+    await a.sync()
+    a.edit((u) => ({ ...u, playlists: [list] })) // Undo
+    await a.sync()
+    await b.sync()
+    expect(songsOf(a, 'L')).toEqual(['b1', 'b2'])
+    expect(songsOf(b, 'L')).toEqual(['b1', 'b2'])
+    expect(server.data('A')['p:L']).toEqual({ name: 'Gig' })
+  })
+})
+
+describe('T5, T9, T10: small things', () => {
+  test('Firefox is never asked to keep storage (it would show a permission prompt); other browsers are asked once', async () => {
+    const { requestPersistentStorage } = await import('./account')
+    const g = globalThis as unknown as Record<string, unknown>
+    const realNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    const realLs = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    const kept = new Map<string, string>()
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) } })
+    const asked: string[] = []
+    const browser = (ua: string) => Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: ua, storage: { persisted: async () => false, persist: async () => asked.push(ua) > 0 } } })
+    try {
+      browser('Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0')
+      requestPersistentStorage()
+      await new Promise((r) => setTimeout(r, 0))
+      expect(asked).toEqual([])
+      browser('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1')
+      requestPersistentStorage()
+      requestPersistentStorage()
+      await new Promise((r) => setTimeout(r, 0))
+      expect(asked).toHaveLength(1)
+    } finally {
+      if (realNav) Object.defineProperty(globalThis, 'navigator', realNav)
+      if (realLs) Object.defineProperty(globalThis, 'localStorage', realLs)
+      else delete g.localStorage
+    }
+  })
+
+  test('links to the privacy page use /privacy/, the address the offline cache answers', () => {
+    const files = ['src/App.tsx', ...readdirSync('src/components').map((f) => `src/components/${f}`)].filter((f) => f.endsWith('.tsx'))
+    const links = files.flatMap((f) => readFileSync(f, 'utf8').match(/href="\/privacy[^"]*"/g) ?? [])
+    expect(links.length).toBeGreaterThan(0)
+    expect(new Set(links)).toEqual(new Set(['href="/privacy/"']))
+    expect(readFileSync('vite.config.ts', 'utf8')).toContain("'**/*.{js,css,html,") // privacy/index.html is precached
+  })
+
+  test('the privacy page lists the player settings that sync, and not the loop, which is never saved', () => {
+    const page = readFileSync('public/privacy/index.html', 'utf8')
+    for (const s of ['bar length', 'embellished chords', 'master volume', 'reverb', 'metronome click', 'count-in length and volume', 'click sounds', 'practice tempo and transposition', 'band arrangement', 'intro', 'trading fours']) expect(page).toContain(s)
+    expect(page).not.toMatch(/loop options/)
+    expect(page).toContain('The bars you select to loop are not saved at all.')
+    expect(page).toContain('also deletes the recordings on that device')
   })
 })
 
