@@ -401,7 +401,8 @@ function swingBassLine(c: Chord, n: number, next: Chord | null, held: boolean, c
   let bestScore = Infinity
   for (const candidate of beam) for (const target of targets) {
     const distance = Math.abs(target - candidate.notes[candidate.notes.length - 1])
-    const approach = WALK_APPROACH[distance] ?? 4
+    // never a leap of more than an octave into the next chord
+    const approach = WALK_APPROACH[distance] ?? (distance > 12 ? 40 : 4)
     const score = candidate.score + register(target) + approach + walkingRand() * (inTwo ? 1.6 : 1.15)
     if (score >= bestScore) continue
     best = candidate

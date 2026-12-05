@@ -190,7 +190,8 @@ export function swingVoice(
   let bestCost = Infinity
   for (const f of swingShapes(c, size)) for (let octave = 3; octave <= 6; octave++) {
     const lo = root + octave * 12 + f[0]
-    if (lo < 45 || lo > 67) continue
+    // the left hand stays above the walking bass's upper range (it reaches E3)
+    if (lo < 48 || lo > 67) continue
     const notes = f.map((n) => root + octave * 12 + n)
     const top = notes[notes.length - 1]
     if (top > 85 || (lo < 53 && notes[1] - lo <= 3)) continue
