@@ -76,12 +76,38 @@ describe('playlists', () => {
 
   test('duplicating a built-in list makes an editable user copy', () => {
     const builtin: Playlist = { id: 'top-100', name: 'Top 100', songs: ['a', 'b'], builtin: true, source: 'https://x' }
-    let u = pl.duplicate(user(), builtin, 'mine')
-    expect(u.playlists).toEqual([{ id: 'mine', name: 'Top 100', songs: ['a', 'b'] }])
+    let u = pl.duplicate(user(), builtin, 'mine', [builtin])
+    expect(u.playlists).toEqual([{ id: 'mine', name: 'Top 100 (my copy)', songs: ['a', 'b'] }])
     u = pl.removeSongs(u, 'mine', ['a'])
     expect(builtin.songs).toEqual(['a', 'b'])
-    u = pl.duplicate(u, builtin, 'again')
-    expect(u.playlists.map((p) => p.name)).toEqual(['Top 100', 'Top 100 2'])
+    u = pl.duplicate(u, builtin, 'again', [builtin])
+    expect(u.playlists.map((p) => p.name)).toEqual(['Top 100 (my copy)', 'Top 100 (my copy) 2'])
+  })
+
+  test('a copy name never matches a built-in list either', () => {
+    const builtins: Playlist[] = [
+      { id: 'x', name: 'Top 100', songs: [], builtin: true },
+      { id: 'y', name: 'Top 100 (my copy)', songs: [], builtin: true },
+    ]
+    const u = pl.duplicate(user(), builtins[0], 'mine', builtins)
+    expect(u.playlists[0].name).toBe('Top 100 (my copy) 2')
+  })
+
+  test('undo of a removal puts only the removed songs back, keeping songs added since', () => {
+    const before = ['a', 'b', 'c', 'd']
+    let u = pl.create(user(), 'p', 'x', before)
+    u = pl.removeSongs(u, 'p', ['b', 'd'])
+    u = pl.addSongs(u, 'p', ['e'])
+    u = pl.restoreSongs(u, 'p', before, ['b', 'd'])
+    expect(songsOf(u)).toEqual(['a', 'b', 'c', 'd', 'e'])
+    // the first song, and a song that came back meanwhile, are not doubled
+    u = pl.create(user(), 'p', 'x', ['a', 'b'])
+    u = pl.removeSongs(u, 'p', ['a', 'b'])
+    u = pl.addSongs(u, 'p', ['b', 'z'])
+    u = pl.restoreSongs(u, 'p', ['a', 'b'], ['a', 'b'])
+    expect(songsOf(u)).toEqual(['a', 'b', 'z'])
+    // a deleted playlist stays deleted
+    expect(pl.restoreSongs(pl.remove(u, 'p'), 'p', ['a'], ['a']).playlists).toEqual([])
   })
 
   test('duplicating a user list puts the copy right after it', () => {

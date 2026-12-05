@@ -29,7 +29,6 @@ export interface AppPrefs {
   showAlt: boolean
   sort: { key: 'title' | 'composer' | 'style' | 'key'; dir: 1 | -1 }
   play: PlaySettings
-  playerOpen: boolean
   diagrams: 'off' | 'piano' | 'guitar' | 'ukulele' | 'live'
   spelling: Spelling
   memorize: boolean
@@ -64,7 +63,6 @@ const DEFAULT_PREFS: AppPrefs = {
   showAlt: true,
   sort: { key: 'title', dir: 1 },
   play: DEFAULT_SETTINGS,
-  playerOpen: true,
   diagrams: 'off',
   spelling: 'auto',
   memorize: false,
@@ -142,8 +140,8 @@ type SavedPrefs = Partial<Omit<AppPrefs, 'play'>> & {
 }
 
 export function mergePrefs(saved: SavedPrefs | undefined): AppPrefs {
-  // fontScale: the chart text size buttons are gone, drop the old value
-  const prefs = saved ? (({ fontScale: _, ...rest }) => rest)(saved as SavedPrefs & { fontScale?: number }) : undefined
+  // fontScale (chart text size buttons) and playerOpen (now per window size, in the layout) are gone: drop them
+  const prefs = saved ? (({ fontScale: _f, playerOpen: _p, ...rest }) => rest)(saved as SavedPrefs & { fontScale?: number; playerOpen?: boolean }) : undefined
   const countIn = prefs?.play?.countIn
   const play: PlaySettings = { ...DEFAULT_SETTINGS, ...prefs?.play, countIn: countIn === 'off' || countIn === '2' ? countIn : '1' }
   // the old default clicks (synthesized cowbell and rim) become the recorded sticks; a choice made since is kept
@@ -332,7 +330,7 @@ export function setSongPrefs(id: string, p: SongPrefs) {
 
 export function createPlaylist(name: string, songs: string[] = []): string {
   const id = newId()
-  setUser((u) => pl.create(u, id, pl.uniqueName(name, u.playlists), songs))
+  setUser((u) => pl.create(u, id, pl.uniqueName(name, [...u.playlists, ...state.builtinPlaylists]), songs))
   return id
 }
 export function renamePlaylist(id: string, name: string) {
@@ -353,8 +351,9 @@ export function removeFromPlaylist(id: string, songIds: string | string[]) {
 export function togglePlaylistSongs(id: string, songIds: string[]) {
   setUser((u) => pl.toggleSongs(u, id, songIds))
 }
-export function setPlaylistSongs(id: string, songs: string[]) {
-  setUser((u) => pl.setSongs(u, id, songs))
+/** undo removing `removed` from a playlist that held `before` */
+export function restorePlaylistSongs(id: string, before: string[], removed: string[]) {
+  setUser((u) => pl.restoreSongs(u, id, before, removed))
 }
 export function movePlaylistSong(id: string, fromSong: string, toSong: string) {
   setUser((u) => pl.moveSong(u, id, fromSong, toSong))
@@ -362,6 +361,10 @@ export function movePlaylistSong(id: string, fromSong: string, toSong: string) {
 /** a user copy of a playlist (built-in or not); returns the new id */
 export function duplicatePlaylist(source: Playlist): string {
   const id = newId()
-  setUser((u) => pl.duplicate(u, source, id))
+  setUser((u) => pl.duplicate(u, source, id, state.builtinPlaylists))
   return id
+}
+/** the name a playlist ended up with (after making it unique) */
+export function playlistName(id: string): string | undefined {
+  return state.user.playlists.find((p) => p.id === id)?.name
 }

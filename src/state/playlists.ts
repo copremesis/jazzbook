@@ -7,7 +7,7 @@ function edit(u: UserData, id: string, fn: Fn): UserData {
   return { ...u, playlists: u.playlists.map((p) => (p.id === id ? fn(p) : p)) }
 }
 
-/** `name`, or `name 2`, `name 3`… when one of the user's playlists already has it */
+/** `name`, or `name 2`, `name 3`… when one of `playlists` already has it */
 export function uniqueName(name: string, playlists: Playlist[]): string {
   const base = name.trim() || 'Untitled Playlist'
   const taken = new Set(playlists.map((p) => p.name.toLowerCase()))
@@ -56,6 +56,24 @@ export function setSongs(u: UserData, id: string, songs: string[]): UserData {
   return edit(u, id, (p) => ({ ...p, songs: [...songs] }))
 }
 
+/**
+ * Undo a removal: put `removed` back where they were in `before` (each one after the song that
+ * came before it), keeping whatever changed in the playlist since.
+ */
+export function restoreSongs(u: UserData, id: string, before: string[], removed: string[]): UserData {
+  const back = new Set(removed)
+  return edit(u, id, (p) => {
+    const songs = [...p.songs]
+    let at = 0
+    for (const s of before) {
+      const i = songs.indexOf(s)
+      if (i >= 0) at = i + 1
+      else if (back.has(s)) songs.splice(at++, 0, s)
+    }
+    return { ...p, songs }
+  })
+}
+
 /** move `fromSong` to where `toSong` is: after it when moving down, before it when moving up */
 export function moveSong(u: UserData, id: string, fromSong: string, toSong: string): UserData {
   return edit(u, id, (p) => {
@@ -69,9 +87,13 @@ export function moveSong(u: UserData, id: string, fromSong: string, toSong: stri
   })
 }
 
-/** a user copy of any playlist (built-in ones included), right after the source if it is the user's */
-export function duplicate(u: UserData, source: Playlist, id: string, name?: string): UserData {
-  const copy: Playlist = { id, name: uniqueName(name ?? source.name, u.playlists), songs: [...source.songs] }
+/**
+ * a user copy of any playlist (built-in ones included), right after the source if it is the user's.
+ * A built-in's copy is "<name> (my copy)"; names stay unique against the user's lists and `builtins`.
+ */
+export function duplicate(u: UserData, source: Playlist, id: string, builtins: Playlist[] = []): UserData {
+  const name = source.builtin ? `${source.name} (my copy)` : source.name
+  const copy: Playlist = { id, name: uniqueName(name, [...u.playlists, ...builtins]), songs: [...source.songs] }
   const at = u.playlists.findIndex((p) => p.id === source.id)
   return insert(u, copy, at < 0 ? u.playlists.length : at + 1)
 }

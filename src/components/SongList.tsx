@@ -140,16 +140,46 @@ export function SongList({ songs, sort, onSort, selected, multi, onSelect, onCon
     </button>
   )
 
-  const liftMove = (clientY: number) => {
+  // where the dragged row sits for a pointer at `clientY`, with the list scrolled as it is now
+  const place = (l: NonNullable<typeof lift>, clientY: number) => {
     const el = ref.current
-    if (!el || !lift) return
-    const r = el.getBoundingClientRect()
-    // scroll when the finger nears an edge
-    if (clientY < r.top + ROW) el.scrollTop -= ROW / 2
-    else if (clientY > r.bottom - ROW) el.scrollTop += ROW / 2
-    const y = Math.max(0, Math.min((list.length - 1) * ROW, clientY - r.top + el.scrollTop - lift.offset))
-    setLift({ ...lift, y, to: Math.round(y / ROW) })
+    if (!el) return l
+    const y = Math.max(0, Math.min((list.length - 1) * ROW, clientY - el.getBoundingClientRect().top + el.scrollTop - l.offset))
+    return { ...l, y, to: Math.round(y / ROW) }
   }
+  const pointerY = useRef<number | null>(null)
+  const liftMove = (clientY: number) => {
+    if (!lift) return
+    pointerY.current = clientY
+    setLift(place(lift, clientY))
+  }
+  // while a row is lifted and the finger rests near an edge, keep scrolling (faster nearer the edge)
+  const lifting = lift !== null
+  const placeRef = useRef(place)
+  placeRef.current = place
+  useEffect(() => {
+    if (!lifting) return
+    let raf = 0
+    const tick = () => {
+      const el = ref.current
+      const cy = pointerY.current
+      if (el && cy !== null) {
+        const r = el.getBoundingClientRect()
+        const depth = cy < r.top + ROW ? (r.top + ROW - cy) / ROW : cy > r.bottom - ROW ? -(cy - (r.bottom - ROW)) / ROW : 0
+        if (depth) {
+          const before = el.scrollTop
+          el.scrollTop -= Math.sign(depth) * (2 + Math.min(1, Math.abs(depth)) * (ROW / 3))
+          if (el.scrollTop !== before) setLift((l) => (l ? placeRef.current(l, cy) : l))
+        }
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(raf)
+      pointerY.current = null
+    }
+  }, [lifting, ROW])
 
   return (
     <div className={`songlist${reorder ? ' editable' : editable ? ' removable' : ''}${lift ? ' lifting' : ''}${list.length ? '' : ' empty'}`}>
