@@ -11,6 +11,7 @@ import { useLayout } from './components/layout'
 import { PlaylistMenu, SUGGESTED_PLAYLIST } from './components/PlaylistMenu'
 import { SongPicker } from './components/SongPicker'
 import { filterSongs, SongList, SONGS_MIME, sortSongs, type SelectMods } from './components/SongList'
+import { RecordLayer } from './components/Record'
 import { buildMeasures, parseMusic, resolvedChords } from './lib/chart'
 import { chordLabel, displayChord, prettyNote, transposeKey, voiceChord, type Chord } from './lib/chords'
 import { encodeLink, newId, parseLink, type Song } from './lib/ireal'
@@ -1136,6 +1137,7 @@ export default function App() {
           )}
         </div>
       )}
+      <RecordLayer songId={song?.id ?? null} />
     </div>
   )
 }

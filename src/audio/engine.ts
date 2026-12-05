@@ -619,29 +619,29 @@ interface Graph {
 const clickLevel = (v: number) => v / 0.8
 
 // A new DynamicsCompressorNode starts fully closed and opens over ~150 ms (measured in Chromium:
-// -8 dB at once, -0.8 dB after 100 ms), which swallowed the first count-in click. Each context
+// -8 dB at once, -0.8 dB after 100 ms), which swallowed the first count-in click. Each output
 // keeps one bus compressor, so it is settled by the time music reaches it.
 const COMP_SETTLE = 0.25
-const compressors = new WeakMap<BaseAudioContext, { node: DynamicsCompressorNode; ready: number }>()
-function busCompressor(ctx: BaseAudioContext) {
-  let c = compressors.get(ctx)
+const compressors = new WeakMap<AudioNode, { node: DynamicsCompressorNode; ready: number }>()
+function busCompressor(ctx: BaseAudioContext, out: AudioNode = ctx.destination) {
+  let c = compressors.get(out)
   if (!c) {
     const node = ctx.createDynamicsCompressor()
     node.threshold.value = -14
     node.ratio.value = 2.5
     node.attack.value = 0.01
     node.release.value = 0.2
-    node.connect(ctx.destination)
+    node.connect(out)
     c = { node, ready: ctx.currentTime + COMP_SETTLE }
-    compressors.set(ctx, c)
+    compressors.set(out, c)
   }
   return c
 }
 
-function buildGraph(ctx: BaseAudioContext, s: PlaySettings): Graph {
+function buildGraph(ctx: BaseAudioContext, s: PlaySettings, out: AudioNode = ctx.destination): Graph {
   const master = ctx.createGain()
   master.gain.value = s.master
-  master.connect(busCompressor(ctx).node)
+  master.connect(busCompressor(ctx, out).node)
   const reverb = ctx.createConvolver()
   reverb.buffer = makeImpulse(ctx)
   const reverbSend = ctx.createGain()
@@ -705,6 +705,8 @@ const HIDDEN_AHEAD = 90
 
 export class Player {
   ctx: AudioContext | null = null
+  /** the band's output, kept across songs so a recording can listen in (src/record) */
+  bus: GainNode | null = null
   graph: Graph | null = null
   perf: Performance | null = null
   startTime = 0
@@ -727,6 +729,8 @@ export class Player {
     if (!this.ctx) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
       this.ctx = new AC({ latencyHint: 'interactive' })
+      this.bus = this.ctx.createGain()
+      this.bus.connect(this.ctx.destination)
       const nav = navigator as Navigator & { audioSession?: { type: string } }
       if (nav.audioSession) nav.audioSession.type = 'playback'
     }
@@ -754,7 +758,7 @@ export class Player {
     this.stop(false)
     const token = ++this.token
     const ctx = this.ensureCtx()
-    busCompressor(ctx) // starts settling while the samples load
+    busCompressor(ctx, this.bus ?? ctx.destination) // starts settling while the samples load
     // unlock iOS audio by playing a silent buffer synchronously within the gesture
     const silent = ctx.createBufferSource()
     silent.buffer = ctx.createBuffer(1, 1, 22050)
@@ -777,10 +781,10 @@ export class Player {
     }
     if (token !== this.token) return
     this.loading = false
-    this.graph = buildGraph(ctx, s)
+    this.graph = buildGraph(ctx, s, this.bus ?? ctx.destination)
     this.perf = perf
     // the bus compressor settles once per context, the first time something plays
-    this.startTime = Math.max(ctx.currentTime + 0.1, busCompressor(ctx).ready - 0.05)
+    this.startTime = Math.max(ctx.currentTime + 0.1, busCompressor(ctx, this.bus ?? ctx.destination).ready - 0.05)
     this.idx = 0
     this.vIdx = 0
     this.tick()

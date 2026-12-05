@@ -4,6 +4,7 @@ import { effectiveTempo, INSTRUMENTS, player, RANDOM_KEY, renderMidi, renderWav,
 import { STYLES, styleFor, type Track } from '../audio/styles'
 import { MAJOR_KEYS, MINOR_KEYS, keyRoot, transposeKey } from '../lib/chords'
 import type { Song } from '../lib/ireal'
+import { RecordControls } from './Record'
 
 function TempoInput({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -140,6 +141,7 @@ export function Transport({ song, settings, onChange, onPlay, onStop, playing, l
           )}
         </button>
         <div className="chorus-info">{playing && visual ? (visual.intro ? 'Intro' : visual.order < 0 ? `Count-in ${visual.beat + 1}` : visual.loop ? `Loop ${visual.chorus + 1}` : `Chorus ${visual.chorus + 1}${settings.repeats ? `/${settings.repeats}` : ''}${visual.trade ? ' · Drums' : ''}`) : ''}</div>
+        <RecordControls song={song} settings={settings} onPlay={onPlay} />
       </div>
       <div className="steppers">
         <div className="stepper">
