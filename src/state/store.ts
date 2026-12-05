@@ -14,6 +14,7 @@ export interface Playlist {
   builtin?: boolean
   source?: string // where a built-in list comes from
   sourceLabel?: string
+  note?: string // a line under a built-in list's header
 }
 
 export interface SongPrefs {
@@ -232,7 +233,7 @@ async function load() {
   if (!res.ok) throw new Error(`library ${res.status}`)
   const lib = (await res.json()) as {
     songs: [string, string, string, string, number, string, string, number, number, string][]
-    playlists: { id?: string; name: string; songs: number[]; source?: string; sourceLabel?: string }[]
+    playlists: { id?: string; name: string; songs: number[]; source?: string; sourceLabel?: string; note?: string }[]
   }
   // read saved data after the download so a save from another tab meanwhile isn't lost
   const [user, prefs] = await Promise.all([get<UserData>('user'), get<AppPrefs>('prefs')])
@@ -255,6 +256,7 @@ async function load() {
     builtin: true,
     source: p.source,
     sourceLabel: p.sourceLabel,
+    note: p.note,
   }))
   state = {
     ready: true,
@@ -290,8 +292,8 @@ export function importSongs(songs: Omit<Song, 'id'>[], playlistName?: string): s
       imported[id] = now
       ids.push(id)
     }
-    const playlists = playlistName && songs.length > 1 ? [...u.playlists, { id: newId(), name: playlistName, songs: ids }] : u.playlists
-    return { ...u, songs: next, imported, playlists }
+    const withSongs = { ...u, songs: next, imported }
+    return playlistName && songs.length > 1 ? pl.create(withSongs, newId(), playlistName, ids, state.builtinPlaylists) : withSongs
   })
   return ids
 }
@@ -346,11 +348,11 @@ export function setSongPrefs(id: string, p: SongPrefs) {
 
 export function createPlaylist(name: string, songs: string[] = []): string {
   const id = newId()
-  setUser((u) => pl.create(u, id, pl.uniqueName(name, [...u.playlists, ...state.builtinPlaylists]), songs))
+  setUser((u) => pl.create(u, id, name, songs, state.builtinPlaylists))
   return id
 }
 export function renamePlaylist(id: string, name: string) {
-  setUser((u) => pl.rename(u, id, name))
+  setUser((u) => pl.rename(u, id, name, state.builtinPlaylists))
 }
 export function deletePlaylist(id: string) {
   setUser((u) => pl.remove(u, id))

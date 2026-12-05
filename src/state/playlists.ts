@@ -7,21 +7,34 @@ function edit(u: UserData, id: string, fn: Fn): UserData {
   return { ...u, playlists: u.playlists.map((p) => (p.id === id ? fn(p) : p)) }
 }
 
-/** `name`, or `name 2`, `name 3`… when one of `playlists` already has it */
+/** the longest playlist name, everywhere a name is set */
+export const NAME_MAX = 80
+
+/**
+ * `name` (trimmed, at most NAME_MAX characters), or `name 2`, `name 3`… when one of `playlists`
+ * (the user's and the built-in ones) already has it, ignoring case
+ */
 export function uniqueName(name: string, playlists: Playlist[]): string {
-  const base = name.trim() || 'Untitled Playlist'
+  const base = name.trim().slice(0, NAME_MAX).trim() || 'Untitled Playlist'
   const taken = new Set(playlists.map((p) => p.name.toLowerCase()))
   if (!taken.has(base.toLowerCase())) return base
-  for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`
+  for (let n = 2; ; n++) {
+    const suffix = ` ${n}`
+    const next = base.slice(0, NAME_MAX - suffix.length).trimEnd() + suffix
+    if (!taken.has(next.toLowerCase())) return next
+  }
 }
 
-export function create(u: UserData, id: string, name: string, songs: string[] = []): UserData {
-  return { ...u, playlists: [...u.playlists, { id, name, songs: [...new Set(songs)] }] }
+/** a new playlist; its name is made unique against the user's lists and `builtins` */
+export function create(u: UserData, id: string, name: string, songs: string[] = [], builtins: Playlist[] = []): UserData {
+  return { ...u, playlists: [...u.playlists, { id, name: uniqueName(name, [...u.playlists, ...builtins]), songs: [...new Set(songs)] }] }
 }
 
-export function rename(u: UserData, id: string, name: string): UserData {
-  const n = name.trim()
-  return n ? edit(u, id, (p) => ({ ...p, name: n })) : u
+/** blank names are ignored; a name another list (or a built-in) has gets a number */
+export function rename(u: UserData, id: string, name: string, builtins: Playlist[] = []): UserData {
+  if (!name.trim()) return u
+  const others = [...u.playlists.filter((p) => p.id !== id), ...builtins]
+  return edit(u, id, (p) => ({ ...p, name: uniqueName(name, others) }))
 }
 
 export function remove(u: UserData, id: string): UserData {
@@ -50,10 +63,6 @@ export function toggleSongs(u: UserData, id: string, songIds: string[]): UserDat
   const pl = u.playlists.find((p) => p.id === id)
   if (!pl || !songIds.length) return u
   return songIds.every((s) => pl.songs.includes(s)) ? removeSongs(u, id, songIds) : addSongs(u, id, songIds)
-}
-
-export function setSongs(u: UserData, id: string, songs: string[]): UserData {
-  return edit(u, id, (p) => ({ ...p, songs: [...songs] }))
 }
 
 /**
