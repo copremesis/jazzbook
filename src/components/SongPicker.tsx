@@ -8,6 +8,15 @@ const ROW = 46
 
 type Scope = 'all' | 'favorites' | 'recent' | 'in'
 
+/**
+ * What Enter in the search field does. On a touch screen the keyboard's Enter ("done") only puts
+ * the keyboard away: it never adds or removes a song unless a row was picked with the arrow keys
+ * (an iPad's hardware keyboard). With a mouse and keyboard the highlighted row (the best match) toggles.
+ */
+export function enterAction(touch: boolean, arrowPicked: boolean): 'toggle' | 'hide-keyboard' {
+  return !touch || arrowPicked ? 'toggle' : 'hide-keyboard'
+}
+
 interface Props {
   playlist: Playlist
   songs: Song[] // every song not in the trash
@@ -20,6 +29,10 @@ export function SongPicker({ playlist, songs, favorites, viewed, onClose }: Prop
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState<Scope>('all')
   const [active, setActive] = useState(0)
+  // a phone or tablet: the on-screen keyboard's Enter must not add songs
+  const [touch] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches)
+  // the highlighted row was moved to with the arrow keys since the last search
+  const [arrowPicked, setArrowPicked] = useState(false)
   const [scroll, setScroll] = useState(0)
   const [height, setHeight] = useState(500)
   const body = useRef<HTMLDivElement>(null)
@@ -44,9 +57,10 @@ export function SongPicker({ playlist, songs, favorites, viewed, onClose }: Prop
   // recent and playlist order mean something; search results go best match first
   const results = useMemo(() => (query.trim() || scope === 'all' || scope === 'favorites' ? rankSongs(source, query) : source), [source, query, scope])
 
-  // new results start at the top, with the first one highlighted
+  // new results start at the top, with the first one highlighted (on touch screens only once an arrow key moves it)
   useEffect(() => {
     setActive(0)
+    setArrowPicked(false)
     if (body.current) body.current.scrollTop = 0
     setScroll(0)
   }, [query, scope])
@@ -74,14 +88,20 @@ export function SongPicker({ playlist, songs, favorites, viewed, onClose }: Prop
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       const d = e.key === 'ArrowDown' ? 1 : -1
+      setArrowPicked(true)
       setActive((a) => Math.max(0, Math.min(results.length - 1, a + d)))
     } else if (e.key === 'PageDown' || e.key === 'PageUp') {
       e.preventDefault()
       const d = Math.max(1, Math.floor(height / ROW) - 1) * (e.key === 'PageDown' ? 1 : -1)
+      setArrowPicked(true)
       setActive((a) => Math.max(0, Math.min(results.length - 1, a + d)))
     } else if (e.key === 'Enter') {
       e.preventDefault()
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey) return onClose()
+      if (enterAction(touch, arrowPicked) === 'hide-keyboard') {
+        input.current?.blur()
+        return
+      }
       const s = results[active]
       const el = body.current
       // only the highlighted row you can see: one scrolled out of view comes back into view first
@@ -133,7 +153,7 @@ export function SongPicker({ playlist, songs, favorites, viewed, onClose }: Prop
             onChange={(e) => setQuery(e.target.value)}
             aria-label="Search songs"
             aria-controls="picker-results"
-            aria-activedescendant={results[active] ? `pick-${results[active].id}` : undefined}
+            aria-activedescendant={results[active] && (!touch || arrowPicked) ? `pick-${results[active].id}` : undefined}
             enterKeyHint="done"
             autoComplete="off"
             spellCheck={false}
@@ -173,7 +193,7 @@ export function SongPicker({ playlist, songs, favorites, viewed, onClose }: Prop
                   id={`pick-${s.id}`}
                   role="option"
                   aria-selected={on}
-                  className={`pick-row${on ? ' on' : ''}${i === active ? ' active' : ''}`}
+                  className={`pick-row${on ? ' on' : ''}${i === active && (!touch || arrowPicked) ? ' active' : ''}`}
                   style={{ top: i * ROW }}
                   onMouseMove={() => i !== active && setActive(i)}
                   // keep typing focus in the search field (arrows and Enter keep working after a click)
