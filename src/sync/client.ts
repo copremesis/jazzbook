@@ -79,13 +79,13 @@ function loadClerk(): Promise<Clerk> {
     const ui = new Promise<unknown>((r) => (resolveUI = r))
     await clerk.load({ ui: { ClerkUI: ui as never }, routerPush: spaNavigate, routerReplace: spaNavigate })
     await endClerkSession(clerk).catch(() => {})
-    const follow = () => {
+    const report = () => {
       if (ls.get(SIGN_OUT)) return // signed out here: never signed back in by a stale session
       if (clerk.user) onUser(clerk.user)
       else if (saysSignedOut(clerk)) onUser(null)
     }
-    clerk.addListener(follow)
-    follow()
+    clerk.addListener(report)
+    report()
     return clerk
   })()
   clerkP.catch(() => (clerkP = null))

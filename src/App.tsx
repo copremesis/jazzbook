@@ -16,6 +16,7 @@ import { deleteSongTakes, RecordLayer, songTakeCount } from './components/Record
 import { buildMeasures, parseMusic, resolvedChords } from './lib/chart'
 import { chordLabel, displayChord, prettyNote, transposeKey, voiceChord, type Chord } from './lib/chords'
 import { encodeLink, newId, parseLink, type Song } from './lib/ireal'
+import { getAccount } from './sync/account'
 import {
   addToPlaylist,
   allSongs,
@@ -538,7 +539,8 @@ export default function App() {
           // nothing brings it back, and its takes go with it
           const n = await songTakeCount(s.id)
           const takesToo = n ? ` Its ${n === 1 ? 'take' : `${n} takes`} will be deleted too.` : ''
-          if (!confirm(`Delete “${s.title}” forever?${takesToo} This can't be undone.`)) return
+          const elsewhere = getAccount().status === 'on' ? ' So are its recordings on your other synced devices.' : ''
+          if (!confirm(`Delete “${s.title}” forever?${takesToo}${elsewhere} This can't be undone.`)) return
           deleteForever(s.id)
           if (n) await deleteSongTakes(s.id).catch(() => setToast('Could not delete the takes'))
         },
