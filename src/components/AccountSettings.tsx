@@ -165,7 +165,7 @@ function Account() {
     return (
       <>
         {acc.notice && <p className="account-notice">{acc.notice}</p>}
-        <p className="muted">Optional. Sign in to keep your favorites, playlists, songs and edits in sync on all your devices. Everything works without an account.</p>
+        <p className="muted">Optional. Sign in to keep your favorites, playlists, songs and edits in sync on all your devices. Everything works without an account. <a href="/privacy" target="_blank" rel="noreferrer">Privacy</a></p>
         <button className="btn wide" disabled={acc.status === 'loading'} onClick={() => void signIn()}>
           {acc.status === 'loading' ? 'Loading…' : 'Sign in to sync'}
         </button>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy · Jazzbook</title>
+    <link rel="icon" href="/favicon.svg" />
+    <style>
+      :root { color-scheme: light dark; }
+      body { font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 680px; margin: 0 auto; padding: 32px 20px 64px; }
+      h1 { font-size: 28px; margin-bottom: 4px; }
+      h2 { font-size: 18px; margin-top: 28px; }
+      .muted { opacity: 0.7; }
+      a { color: #3b82f6; }
+    </style>
+  </head>
+  <body>
+    <p><a href="/">← Jazzbook</a></p>
+    <h1>Privacy</h1>
+    <p class="muted">Last updated December 5, 2026</p>
+
+    <p>Jazzbook is a free chord-chart player. You can use all of it without an account, and nothing about you leaves your device unless you choose to sign in.</p>
+
+    <h2>Without an account</h2>
+    <p>Your favorites, playlists, edited songs, settings and recordings are stored only in your browser on this device. There are no ads, no analytics and no tracking cookies.</p>
+
+    <h2>Recordings</h2>
+    <p>When you record yourself, the browser asks for microphone (and, if you turn on video, camera) access. Recordings stay on your device. They are never uploaded, and they are not synced to your account. You can delete them in the Takes panel.</p>
+
+    <h2>With an account (optional)</h2>
+    <p>If you sign in to sync between devices:</p>
+    <ul>
+      <li><b>Sign-in</b> is handled by <a href="https://clerk.com/legal/privacy">Clerk</a>. It stores your email address and, if you use Google, your name and profile picture from Google. We only request basic profile and email access.</li>
+      <li><b>Synced data</b> (favorites, playlists, your songs and edits, and app settings) is stored in an <a href="https://upstash.com/trust/privacy.pdf">Upstash</a> Redis database in the United States, linked to your account ID.</li>
+      <li>Your data is used only to sync Jazzbook across your devices. It is never sold or shared.</li>
+    </ul>
+
+    <h2>Deleting your data</h2>
+    <p>In Settings, "Delete my synced data" removes everything stored for your account on our server. Deleting your account also deletes its synced data. Data on your device is removed by clearing the site's data in your browser.</p>
+
+    <h2>Contact</h2>
+    <p>Questions or requests: open an issue on <a href="https://github.com/ytkimirti/jazzbook/issues">GitHub</a>.</p>
+  </body>
+</html>

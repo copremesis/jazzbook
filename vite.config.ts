@@ -29,7 +29,7 @@ export default defineConfig({
         // app, library and every instrument and drum sample (~7 MB) so any song plays offline
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}', 'data/library.json', 'samples/**/*.mp3'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/samples\//, /^\/data\//, /^\/api\//],
+        navigateFallbackDenylist: [/^\/samples\//, /^\/data\//, /^\/api\//, /^\/privacy/],
         runtimeCaching: [
           {
             urlPattern: /\/samples\/.*\.mp3$/,
