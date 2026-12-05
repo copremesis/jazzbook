@@ -97,7 +97,7 @@ function SignOutBox({ acc, onCancel }: { acc: AccountState; onCancel: () => void
       <p>
         <b>Sign out of {acc.email || acc.name || 'this account'}</b>
       </p>
-      <p className="muted small">Keep your songs, playlists and favorites on this device, or remove them. Either way they stay in your account.</p>
+      <p className="muted small">Keep your songs, playlists and favorites on this device, or remove them. What already synced stays in your account either way.</p>
       {!!acc.unsynced && <p className="account-error">{plural(acc.unsynced, 'change')} on this device {acc.unsynced === 1 ? "hasn't" : "haven't"} synced yet. Removing deletes {acc.unsynced === 1 ? 'it' : 'them'}.</p>}
       <div className="account-actions">
         <button className="btn primary" disabled={busy} onClick={() => void go('keep')}>
@@ -210,9 +210,6 @@ function Account() {
           <div className="account-actions">
             <button className="btn primary" onClick={() => void uploadAgain()}>
               Upload this device's data
-            </button>
-            <button className="btn" onClick={() => void signOut('keep')}>
-              Sign out
             </button>
           </div>
         </div>

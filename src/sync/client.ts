@@ -488,9 +488,10 @@ async function kick(pull: boolean) {
   } finally {
     busy = false
     saveSoon()
-    if (again && runner === r) {
+    // asked again meanwhile (by this runner, or by a new one after an account change)
+    if (again) {
       again = false
-      void kick(true)
+      if (runner) void kick(true)
     }
   }
 }
