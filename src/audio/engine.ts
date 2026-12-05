@@ -3,7 +3,7 @@
 import { buildMeasures, expandForm, parseMusic, playOrder, resolvedChords, type Measure } from '../lib/chart'
 import { keyRoot, noteName, pitchClass, transposeChord, useSharps, transposeKey, type Chord } from '../lib/chords'
 import type { Song } from '../lib/ireal'
-import { playDrum, type ClickSound, type Drum } from './drums'
+import { clickDrum, playDrum, type ClickSound, type Drum } from './drums'
 import { KIT, kitFile } from './kit'
 import { ending, generate, primeHarmony, resetGenerators, styleFor, STYLES, type Role, type StyleDef, type Track } from './styles'
 
@@ -28,6 +28,7 @@ export interface PlaySettings {
   practiceTempo: number // bpm added each chorus
   practiceTranspose: number // semitones added each chorus (0 = off)
   countIn: 'off' | '1' | '2'
+  /** level of the count-in and metronome clicks */
   countInVolume: number
   click1: ClickSound
   click2: ClickSound
@@ -57,8 +58,8 @@ export const DEFAULT_SETTINGS: PlaySettings = {
   practiceTranspose: 0,
   countIn: '1',
   countInVolume: 0.8,
-  click1: 'cowbell',
-  click2: 'rim',
+  click1: 'sticks',
+  click2: 'sticks',
   metronome: false,
   instruments: { chords: '', pad: '', bass: '', drums: '' },
   volumes: { chords: 0.75, pad: 0.6, bass: 0.85, drums: 0.7 },
@@ -208,8 +209,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
   const startTempo = practiceTempoAt(baseTempo, s.practiceTempo, slots[0]?.chorus ?? 0)
   const spbStart = 60 / startTempo
   for (let b = 0; b < ciBars * beatsPerBar; b++) {
-    const accent = b % beatsPerBar === 0
-    events.push({ time, kind: 'drum', drum: accent ? s.click1 : s.click2, vel: s.countInVolume, click: true })
+    if (countInClick(ciBars, beatsPerBar, b)) events.push(click(s, time, b % beatsPerBar === 0, b, 1))
     visuals.push({ time, order: -1, measure: -1, cell: null, chorus: 0, transpose: s.transpose, tempo: startTempo, beat: b, loop: !!s.loop })
     time += spbStart
   }
@@ -300,7 +300,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     )
     if (nextTrade && !trade) for (const n of gen.notes) n.d = Math.max(0.1, Math.min(n.d, m.beats - n.t - 0.05))
     emit(gen.notes, gen.drums, time, spb)
-    if (s.metronome) for (let b = 0; b < m.beats; b++) events.push({ time: time + b * spb, kind: 'drum', drum: b === 0 ? s.click1 : s.click2, vel: s.countInVolume * 0.8, click: true })
+    if (s.metronome) for (let b = 0; b < m.beats; b++) events.push(click(s, time + b * spb, b === 0, b, METRONOME_VEL))
     // visuals: one per beat, with active chord cell (only chords written in this measure)
     for (let b = 0; b < Math.ceil(m.beats); b++) {
       let cell: number | null = null
@@ -321,6 +321,30 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
   events.sort((a, b) => a.time - b.time)
   const last = order[order.length - 1]
   return { events, visuals, duration: end + 1.5, end, nextPass: (s.loop || forever) && last ? last.chorus + 1 : undefined, measures, style }
+}
+
+/**
+ * Which beats of the count-in are played. A two-bar count-in is the band count-off,
+ * half time and then on every beat ("one ... two ... one two three four"): beats 1 and 3
+ * of the first bar in 4/4, the downbeat alone in 3/4, every other beat in other even meters,
+ * 1 and the middle of other odd ones (5/4 counts 1 and 4). A one-bar count-in clicks every beat.
+ */
+export function countInClick(bars: number, beatsPerBar: number, beat: number): boolean {
+  if (bars < 2 || beat >= beatsPerBar) return true
+  if (beatsPerBar === 3) return beat === 0
+  if (beatsPerBar % 2 === 0) return beat % 2 === 0
+  return beat === 0 || beat === Math.ceil(beatsPerBar / 2)
+}
+
+/** a drummer never hits twice the same: small fixed velocity variations, so a performance is repeatable */
+const CLICK_HUMANIZE = [0, -0.04, 0.02, -0.02, 0.03, -0.05, 0.01, -0.01]
+// the metronome sits a little under the count-in
+const METRONOME_VEL = 0.88
+
+/** a count-in or metronome click: the accent (beat 1) is a harder hit, about 2 dB up */
+function click(s: PlaySettings, time: number, accent: boolean, beat: number, scale: number): Ev {
+  const vel = ((accent ? 0.95 : 0.8) + CLICK_HUMANIZE[beat % CLICK_HUMANIZE.length]) * scale
+  return { time, kind: 'drum', drum: clickDrum(accent ? s.click1 : s.click2, accent), vel, click: true }
 }
 
 /** the chord the band ends on: the last chord if it is on the tonic, otherwise the tonic of the key */
@@ -446,11 +470,14 @@ const KIT_GAIN: Partial<Record<Drum, number>> = {
   kick: 1.07, snare: 1.9, ghost: 4.2, rim: 1.65, hat: 0.35, hatFoot: 1.7, hatOpen: 1.25, ride: 1.4, rideBell: 3, crash: 3, tom: 3.6,
   congaHigh: 2.5, congaLow: 3.3, congaSlap: 3.8, bongo: 3.8, shaker: 1.8, clave: 5.2, cowbell: 1.37, guiro: 5.2, tambourine: 4.7,
 }
+// count-in and metronome clicks all hit as loud as each other (same max momentary loudness of
+// the sample, ffmpeg ebur128, -26.9 LUFS before the mix), so changing the sound keeps the level
+const CLICK_GAIN: Partial<Record<Drum, number>> = { sticks: 1.4, rim: 1.67, hatFoot: 6.1, cowbell: 0.86, clave: 5.96, kick: 0.3 }
 const robin = new Map<string, number>()
 let openHat: { g: GainNode; ctx: BaseAudioContext } | null = null
 
 /** play a recorded hit; false when the piece is not sampled or not loaded yet (the synth plays instead) */
-function playKit(ctx: BaseAudioContext, out: AudioNode, drum: Drum, t: number, vel: number): boolean {
+function playKit(ctx: BaseAudioContext, out: AudioNode, drum: Drum, t: number, vel: number, click = false): boolean {
   const p = KIT[drum]
   if (!p) return false
   const L = p.layers.length
@@ -467,10 +494,11 @@ function playKit(ctx: BaseAudioContext, out: AudioNode, drum: Drum, t: number, v
   src.playbackRate.value = 1 + (Math.random() - 0.5) * 0.012
   const g = ctx.createGain()
   // layers are level-matched at build time: the layer sets the tone, velocity sets the loudness
-  g.gain.value = (KIT_GAIN[drum] ?? 0.8) * 0.87 * ((0.12 + 0.88 * Math.pow(vel, 1.6)) / (0.12 + 0.88 * Math.pow(0.8, 1.6)))
+  g.gain.value = ((click ? CLICK_GAIN[drum] : KIT_GAIN[drum]) ?? 0.8) * 0.87 * ((0.12 + 0.88 * Math.pow(vel, 1.6)) / (0.12 + 0.88 * Math.pow(0.8, 1.6)))
   src.connect(g).connect(out)
   src.start(t)
-  // the hi-hat pedal closes an open hat
+  // the hi-hat pedal closes an open hat (a metronome click is not the drummer's foot)
+  if (click) return true
   if (drum === 'hatOpen') openHat = { g, ctx }
   else if ((drum === 'hat' || drum === 'hatFoot') && openHat && openHat.ctx === ctx) {
     openHat.g.gain.setTargetAtTime(0, t, 0.02)
@@ -539,15 +567,33 @@ interface Graph {
   reverbSend: GainNode
 }
 
+/** the click bus level for a count-in volume (the default 0.8 is unity) */
+const clickLevel = (v: number) => v / 0.8
+
+// A new DynamicsCompressorNode starts fully closed and opens over ~150 ms (measured in Chromium:
+// -8 dB at once, -0.8 dB after 100 ms), which swallowed the first count-in click. Each context
+// keeps one bus compressor, so it is settled by the time music reaches it.
+const COMP_SETTLE = 0.25
+const compressors = new WeakMap<BaseAudioContext, { node: DynamicsCompressorNode; ready: number }>()
+function busCompressor(ctx: BaseAudioContext) {
+  let c = compressors.get(ctx)
+  if (!c) {
+    const node = ctx.createDynamicsCompressor()
+    node.threshold.value = -14
+    node.ratio.value = 2.5
+    node.attack.value = 0.01
+    node.release.value = 0.2
+    node.connect(ctx.destination)
+    c = { node, ready: ctx.currentTime + COMP_SETTLE }
+    compressors.set(ctx, c)
+  }
+  return c
+}
+
 function buildGraph(ctx: BaseAudioContext, s: PlaySettings): Graph {
-  const comp = ctx.createDynamicsCompressor()
-  comp.threshold.value = -14
-  comp.ratio.value = 2.5
-  comp.attack.value = 0.01
-  comp.release.value = 0.2
   const master = ctx.createGain()
   master.gain.value = s.master
-  master.connect(comp).connect(ctx.destination)
+  master.connect(busCompressor(ctx).node)
   const reverb = ctx.createConvolver()
   reverb.buffer = makeImpulse(ctx)
   const reverbSend = ctx.createGain()
@@ -571,17 +617,22 @@ function buildGraph(ctx: BaseAudioContext, s: PlaySettings): Graph {
     bass: mk(s.volumes.bass * 1.3, 0.05, 0.4),
     drums: mk(s.volumes.drums, 0.1, 0.7),
   }
+  // clicks sit in the middle, mostly dry, with a little of the room so they sound like the drummer's sticks
   const clickGain = ctx.createGain()
-  clickGain.gain.value = 1
+  clickGain.gain.value = clickLevel(s.countInVolume)
   clickGain.connect(master)
+  const clickSend = ctx.createGain()
+  clickSend.gain.value = 0.3
+  clickGain.connect(clickSend).connect(reverbSend)
   return { master, tracks, clickGain, reverbSend }
 }
 
 function scheduleEvent(ctx: BaseAudioContext, g: Graph, e: Ev, offset: number) {
   const t = e.time + offset
   if (e.kind === 'note') playSample(ctx, g.tracks[e.track], e.inst, e.midi, t, e.dur, e.vel)
-  else if (e.click) playDrum(ctx, g.clickGain, e.drum, t, e.vel)
-  else if (!playKit(ctx, g.tracks.drums, e.drum, t, e.vel)) playDrum(ctx, g.tracks.drums, e.drum, t, e.vel)
+  else if (e.click) {
+    if (!playKit(ctx, g.clickGain, e.drum, t, e.vel, true)) playDrum(ctx, g.clickGain, e.drum, t, e.vel)
+  } else if (!playKit(ctx, g.tracks.drums, e.drum, t, e.vel)) playDrum(ctx, g.tracks.drums, e.drum, t, e.vel)
 }
 
 function neededInstruments(p: Performance): string[] {
@@ -590,10 +641,10 @@ function neededInstruments(p: Performance): string[] {
   return [...set]
 }
 
-/** recorded drum pieces the groove uses (count-in and metronome clicks stay synthesized) */
+/** recorded drum pieces the performance uses, count-in and metronome clicks included */
 function kitPieces(p: Performance): Set<Drum> {
   const set = new Set<Drum>()
-  for (const e of p.events) if (e.kind === 'drum' && !e.click && KIT[e.drum]) set.add(e.drum)
+  for (const e of p.events) if (e.kind === 'drum' && KIT[e.drum]) set.add(e.drum)
   return set
 }
 
@@ -655,6 +706,7 @@ export class Player {
     this.stop(false)
     const token = ++this.token
     const ctx = this.ensureCtx()
+    busCompressor(ctx) // starts settling while the samples load
     // unlock iOS audio by playing a silent buffer synchronously within the gesture
     const silent = ctx.createBufferSource()
     silent.buffer = ctx.createBuffer(1, 1, 22050)
@@ -678,7 +730,8 @@ export class Player {
     this.loading = false
     this.graph = buildGraph(ctx, s)
     this.perf = perf
-    this.startTime = ctx.currentTime + 0.1
+    // the bus compressor settles once per context, the first time something plays
+    this.startTime = Math.max(ctx.currentTime + 0.1, busCompressor(ctx).ready - 0.05)
     this.idx = 0
     this.vIdx = 0
     this.tick()
@@ -770,6 +823,7 @@ export class Player {
     const t = this.ctx.currentTime
     this.graph.master.gain.setTargetAtTime(s.master, t, 0.02)
     this.graph.reverbSend.gain.setTargetAtTime(s.reverb, t, 0.02)
+    this.graph.clickGain.gain.setTargetAtTime(clickLevel(s.countInVolume), t, 0.02)
     for (const k of ['chords', 'pad', 'drums'] as Track[]) this.graph.tracks[k].gain.setTargetAtTime(s.volumes[k], t, 0.02)
     this.graph.tracks.bass.gain.setTargetAtTime(s.volumes.bass * 1.3, t, 0.02)
   }
@@ -826,13 +880,16 @@ export const player = new Player()
 
 // ---------------- export ----------------
 
-export async function renderWav(song: Song, s: PlaySettings, onProgress?: (p: number) => void): Promise<Blob> {
-  const perf = buildPerformance(song, { ...s, countIn: 'off', loop: null, repeats: s.repeats || 3 })
+/** the performance as a WAV file (no count-in unless `countIn`) */
+export async function renderWav(song: Song, s: PlaySettings, onProgress?: (p: number) => void, countIn = false): Promise<Blob> {
+  const perf = buildPerformance(song, { ...s, countIn: countIn ? s.countIn : 'off', loop: null, repeats: s.repeats || 3 })
   const rate = 44100
-  const ctx = new OfflineAudioContext(2, Math.ceil(perf.duration * rate), rate)
+  // the music starts once the bus compressor has settled
+  const lead = COMP_SETTLE - 0.05
+  const ctx = new OfflineAudioContext(2, Math.ceil((perf.duration + lead) * rate), rate)
   await Promise.all([...neededInstruments(perf).map((i) => loadInstrument(ctx, i)), loadKit(ctx, kitPieces(perf))])
   const g = buildGraph(ctx, s)
-  for (const e of perf.events) scheduleEvent(ctx, g, e, 0)
+  for (const e of perf.events) scheduleEvent(ctx, g, e, lead)
   onProgress?.(0.5)
   const buf = await ctx.startRendering()
   onProgress?.(1)
@@ -882,7 +939,7 @@ const GM_PROGRAM: Record<string, number> = { piano: 0, epiano: 4, guitar: 24, vi
 const GM_DRUM: Partial<Record<Drum, number>> = {
   kick: 36, snare: 38, ghost: 38, rim: 37, hat: 42, hatOpen: 46, hatFoot: 44, ride: 51, rideBell: 53, crash: 49,
   brush: 40, brushTap: 38, shaker: 70, clave: 75, cowbell: 56, congaLow: 64, congaHigh: 63, congaSlap: 62, bongo: 60,
-  tom: 45, guiro: 73, tambourine: 54, click: 33, clickAccent: 34,
+  tom: 45, guiro: 73, tambourine: 54, click: 33, clickAccent: 34, sticks: 31,
 }
 
 export function renderMidi(song: Song, s: PlaySettings): Blob {

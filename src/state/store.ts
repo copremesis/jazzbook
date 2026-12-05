@@ -1,6 +1,7 @@
 // App state: built-in library + user data persisted in IndexedDB.
 import { get, set } from 'idb-keyval'
 import { useSyncExternalStore } from 'react'
+import { CLICK_SOUNDS } from '../audio/drums'
 import { DEFAULT_SETTINGS, type PlaySettings } from '../audio/engine'
 import type { Spelling } from '../lib/chords'
 import { newId, type Song } from '../lib/ireal'
@@ -30,6 +31,8 @@ export interface AppPrefs {
   diagrams: 'off' | 'piano' | 'guitar' | 'ukulele' | 'live'
   spelling: Spelling
   memorize: boolean
+  /** settings format: 2 = recorded sticks are the default clicks */
+  version?: number
 }
 
 export interface UserData {
@@ -64,6 +67,7 @@ const DEFAULT_PREFS: AppPrefs = {
   diagrams: 'off',
   spelling: 'auto',
   memorize: false,
+  version: 2,
 }
 
 const EMPTY_USER: UserData = {
@@ -129,13 +133,17 @@ type SavedPrefs = Partial<Omit<AppPrefs, 'play'>> & {
   play?: Partial<Omit<PlaySettings, 'countIn'>> & { countIn?: PlaySettings['countIn'] | 'auto' }
 }
 
-function mergePrefs(prefs: SavedPrefs | undefined): AppPrefs {
+export function mergePrefs(prefs: SavedPrefs | undefined): AppPrefs {
   const countIn = prefs?.play?.countIn
-  return {
-    ...DEFAULT_PREFS,
-    ...prefs,
-    play: { ...DEFAULT_SETTINGS, ...prefs?.play, countIn: countIn === 'off' || countIn === '2' ? countIn : '1' },
+  const play: PlaySettings = { ...DEFAULT_SETTINGS, ...prefs?.play, countIn: countIn === 'off' || countIn === '2' ? countIn : '1' }
+  // the old default clicks (synthesized cowbell and rim) become the recorded sticks; a choice made since is kept
+  if (prefs && (prefs.version ?? 1) < 2 && play.click1 === 'cowbell' && play.click2 === 'rim') {
+    play.click1 = DEFAULT_SETTINGS.click1
+    play.click2 = DEFAULT_SETTINGS.click2
   }
+  if (!CLICK_SOUNDS.some((c) => c.id === play.click1)) play.click1 = DEFAULT_SETTINGS.click1
+  if (!CLICK_SOUNDS.some((c) => c.id === play.click2)) play.click2 = DEFAULT_SETTINGS.click2
+  return { ...DEFAULT_PREFS, ...prefs, play, version: DEFAULT_PREFS.version }
 }
 
 export function setUser(fn: (u: UserData) => UserData) {

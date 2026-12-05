@@ -1,4 +1,5 @@
-// Synthesized drum kit and percussion (no samples needed).
+// Synthesized drum kit and percussion: the stand-in for any recorded piece (kit.ts) that is not
+// loaded yet, and the only sound for brushes and the Beep click.
 
 export type Drum =
   | 'kick'
@@ -25,6 +26,7 @@ export type Drum =
   | 'click'
   | 'clickAccent'
   | 'tambourine'
+  | 'sticks'
 
 let noiseBuf: AudioBuffer | null = null
 function noise(ctx: BaseAudioContext): AudioBuffer {
@@ -238,6 +240,18 @@ export function playDrum(ctx: BaseAudioContext, out: AudioNode, drum: Drum, t: n
       }
       break
     }
+    case 'sticks': {
+      // two hickory sticks: a short woody knock with a couple of resonances
+      const n = noiseSrc(ctx, t, 0.05)
+      const bp = ctx.createBiquadFilter()
+      bp.type = 'bandpass'
+      bp.frequency.value = 2600
+      bp.Q.value = 1.5
+      n.connect(bp).connect(env(ctx, out, t, 0.6 * v, 0.0005, 0.03))
+      osc(ctx, 'sine', 1900, t, 0.06).connect(env(ctx, out, t, 0.2 * v, 0.0005, 0.04))
+      osc(ctx, 'sine', 3300, t, 0.04).connect(env(ctx, out, t, 0.12 * v, 0.0005, 0.025))
+      break
+    }
     case 'click':
     case 'clickAccent': {
       const f = drum === 'clickAccent' ? 1600 : 1100
@@ -247,14 +261,23 @@ export function playDrum(ctx: BaseAudioContext, out: AudioNode, drum: Drum, t: n
   }
 }
 
-export type ClickSound = 'cowbell' | 'rim' | 'clave' | 'hat' | 'click' | 'kick' | 'brushTap'
+export type ClickSound = 'sticks' | 'cowbell' | 'rim' | 'clave' | 'hat' | 'click' | 'kick' | 'brushTap'
 
+/** count-in and metronome sounds; all but Beep and Brush are recorded (kit.ts) */
 export const CLICK_SOUNDS: { id: ClickSound; name: string }[] = [
-  { id: 'cowbell', name: 'Cowbell' },
+  { id: 'sticks', name: 'Sticks' },
   { id: 'rim', name: 'Rim' },
-  { id: 'clave', name: 'Clave' },
   { id: 'hat', name: 'Hi-hat' },
-  { id: 'click', name: 'Beep' },
+  { id: 'cowbell', name: 'Cowbell' },
+  { id: 'clave', name: 'Clave' },
   { id: 'kick', name: 'Kick' },
   { id: 'brushTap', name: 'Brush' },
+  { id: 'click', name: 'Beep' },
 ]
+
+/** the drum a click sound plays: a hi-hat click is the foot chick, an accented beep is higher */
+export function clickDrum(sound: ClickSound, accent: boolean): Drum {
+  if (sound === 'hat') return 'hatFoot'
+  if (sound === 'click') return accent ? 'clickAccent' : 'click'
+  return sound
+}
