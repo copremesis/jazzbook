@@ -751,12 +751,8 @@ svg {
 .pl-title small a {
   color: inherit;
 }
-/* a note about the list (a tune from its source that isn't in the library): wraps, never cut */
-.pl-title small.pl-note {
-  white-space: normal;
-}
 .pl-title .rename {
-  font-size: 19px;
+  font-size: 22px;
   font-weight: 700;
   border: 0;
   border-radius: 6px;

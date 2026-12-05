@@ -115,7 +115,8 @@ export function usePaneWidth(key: string, min: number, max: number) {
     let room = 0
     for (let el = handle.nextElementSibling; el; el = el.nextElementSibling) {
       const cs = getComputedStyle(el)
-      if (cs.flexShrink === '0' && cs.flexGrow === '0') continue
+      // fixed panes, and overlays, toasts and menus that sit outside the row, give nothing
+      if ((cs.flexShrink === '0' && cs.flexGrow === '0') || cs.position === 'fixed' || cs.position === 'absolute') continue
       room += Math.max(0, el.getBoundingClientRect().width - (parseFloat(cs.minWidth) || 0))
     }
     return Math.max(min, Math.min(max, now + room))
@@ -124,9 +125,6 @@ export function usePaneWidth(key: string, min: number, max: number) {
   const handle = {
     role: 'separator',
     'aria-orientation': 'vertical' as const,
-    'aria-valuemin': min,
-    'aria-valuemax': max,
-    'aria-valuenow': width ?? undefined,
     tabIndex: 0,
     title: 'Drag to resize, double-click to reset',
     onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
@@ -141,9 +139,14 @@ export function usePaneWidth(key: string, min: number, max: number) {
       el.classList.add('dragging')
       document.body.classList.add('col-resizing')
       let w = w0
+      // while dragging, only the pane's own style changes (no app re-render per move); state on release
+      const css = pane.style.cssText
       const move = (ev: PointerEvent) => {
         w = clamp(w0 + ev.clientX - x0, hi)
-        setWidth(w)
+        pane.style.flexGrow = '0'
+        pane.style.flexBasis = 'auto'
+        pane.style.maxWidth = 'none'
+        pane.style.width = `${w}px`
       }
       const up = () => {
         el.removeEventListener('pointermove', move)
@@ -151,7 +154,9 @@ export function usePaneWidth(key: string, min: number, max: number) {
         el.removeEventListener('pointercancel', up)
         el.classList.remove('dragging')
         document.body.classList.remove('col-resizing')
+        // React's style for the saved width replaces the drag's; a click with no move puts it back as it was
         if (w !== w0) save(w)
+        else pane.style.cssText = css
       }
       el.addEventListener('pointermove', move)
       el.addEventListener('pointerup', up)
@@ -160,7 +165,9 @@ export function usePaneWidth(key: string, min: number, max: number) {
     onDoubleClick: () => save(null),
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      // the app's own arrow shortcuts (previous and next song) stay out of it
       e.preventDefault()
+      e.stopPropagation()
       const pane = e.currentTarget.previousElementSibling as HTMLElement | null
       if (!pane) return
       // step from what shows, not from a saved width the window can't fit

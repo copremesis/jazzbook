@@ -904,7 +904,7 @@ export default function App() {
         </>
       )}
       {showList && (
-        <section className="library" style={wide && showChart && libraryW.width ? { flex: '0 1 auto', width: libraryW.width, maxWidth: 'none' } : undefined}>
+        <section className="library" style={wide && libraryW.width ? { flex: '0 1 auto', width: libraryW.width, maxWidth: 'none' } : undefined}>
           {!wide && <Brand />}
           <div className="topbar">
             {wide ? (
@@ -996,7 +996,7 @@ export default function App() {
           />
         </section>
       )}
-      {showList && wide && showChart && <div className="pane-resizer" aria-label="Resize song list" {...libraryW.handle} />}
+      {showList && wide && <div className="pane-resizer" aria-label="Resize song list" {...libraryW.handle} />}
       {editing && editSong ? (
         <div className="editor-overlay">
           <Editor
