@@ -1,6 +1,6 @@
 // Accompaniment styles: turn a measure of chords into note and drum events.
 import { bassNote, chordTones, pitchClass, voiceChord, type Chord } from '../lib/chords'
-import { voiceFor, type VoiceMode } from './voicing'
+import { swingVoice, voiceFor, type VoiceMode } from './voicing'
 import type { Drum } from './drums'
 
 export type Track = 'chords' | 'pad' | 'bass' | 'drums'
@@ -156,15 +156,30 @@ export interface MeasureInput {
 export type Role = 'intro' | 'head' | 'solo' | 'out'
 
 let seed = 1
+let walkingSeed = 1
+const stepSeed = (n: number) => (n * 16807) % 2147483647
 function rand() {
-  seed = (seed * 16807) % 2147483647
+  seed = stepSeed(seed)
   return (seed - 1) / 2147483646
+}
+function walkingRand() {
+  walkingSeed = stepSeed(walkingSeed)
+  return (walkingSeed - 1) / 2147483646
 }
 export function reseed(n: number) {
   seed = Math.max(1, Math.floor(n) % 2147483647)
+  // Keep the walk deterministic when the piano or drummer consumes a different number of draws,
+  // on its own stream (a hash of the seed, not the main sequence a few steps ahead).
+  walkingSeed = ((Math.imul(seed, 0x9e3779b1) >>> 0) % 2147483646) + 1
 }
 const pick = <T,>(a: T[]): T => a[Math.floor(rand() * a.length)]
-const hum = (v: number) => Math.max(0.05, Math.min(1, v + (rand() - 0.5) * 0.12))
+const hum = (v: number, random = rand) => Math.max(0.05, Math.min(1, v + (random() - 0.5) * 0.12))
+
+function weightedIndex(weights: number[]): number {
+  let draw = rand() * weights.reduce((sum, w) => sum + w, 0)
+  const i = weights.findIndex((w) => (draw -= w) < 0)
+  return i < 0 ? weights.length - 1 : i
+}
 
 function chordAt(m: MeasureInput, t: number): Chord | null {
   let c: Chord | null = null
@@ -319,8 +334,88 @@ function walkLine(c: Chord, n: number, next: Chord | null, continues: boolean): 
 }
 
 /** bass notes on every `step` beats, each chord walked towards the next */
-function walkingBass(m: MeasureInput, out: NoteEvent[], step = 1, tempo = 120) {
+// Intervals and octave placement are weighted from the tracked walking passages.
+const WALK_INTERVAL = [1.38, .12, .13, .43, .85, .53, 1.65, .83, 2.15, 2.3, 2.4, 2.3, 1.2]
+const WALK_APPROACH = [1.8, 0, .46, 1.15, 1.2, .58, 2.2, .61, 1.8, 2.3, 2.4, 2.3, 1.6]
+const pc = (n: number) => ((n % 12) + 12) % 12
+const BASS_PITCHES = Array.from({ length: 25 }, (_, i) => i + 28)
+
+/** Plan a short line and its landing together, allowing both stepwise and arpeggiated motion. */
+function swingBassLine(c: Chord, n: number, next: Chord | null, held: boolean, center: number, inTwo: boolean): number[] {
+  const rootPc = pitchClass(c.root)
+  const bassPc = pc(bassNote(c))
+  const fifth = chordTones(c.quality).fifth
+  const nextPc = next ? pc(bassNote(next)) : bassPc
+  const { tones, scale } = bassScale(c)
+  const chordNotes = new Set(tones.map((n) => pc(n + rootPc)))
+  const scaleNotes = new Set(scale.map((n) => pc(n + rootPc)))
+  const chordNote = (n: number) => chordNotes.has(n % 12)
+  const scaleNote = (n: number) => scaleNotes.has(n % 12)
+  const carry = held && !c.bass
+  const starts = BASS_PITCHES.filter((p) => p % 12 === bassPc || (carry && chordNote(p)))
+  const targets = BASS_PITCHES.filter((p) => p % 12 === nextPc || (!next && chordNote(p)))
+  const pickup = new Set(targets.flatMap((p) => [p - 1, p + 1]))
+  const register = (p: number) => Math.abs(center - p) * .10 + Math.max(31 - p, p - 49, 0) * .14
+  const incoming = bassPlan
+  type Path = { notes: number[]; score: number }
+  let beam: Path[] = starts.map((p) => ({
+    notes: [p],
+    score: incoming !== null && starts.includes(incoming)
+      ? (p === incoming ? 0 : 7)
+      : register(p) + Math.abs(p - lastBass) * .10 + walkingRand() * 1.6,
+  }))
+  for (let i = 1; i < n; i++) {
+    const strong = n === 4 && i === 2 || inTwo
+    const pool: { from: number[]; pitch: number; score: number }[] = []
+    for (const { notes, score } of beam) {
+      const prev = notes[notes.length - 1]
+      const dir = prev - (notes[notes.length - 2] ?? prev)
+      for (const p of BASS_PITCHES) {
+        const dist = Math.abs(p - prev)
+        if (dist > 12 || (dist > 7 && !chordNote(p))) continue
+        const approach = i === n - 1 && pickup.has(p)
+        const passes = !strong && i < n - 1 && dist <= 2 && dist > 0 && scaleNote(p + Math.sign(p - prev))
+        if (!scaleNote(p) && !approach && !passes) continue
+        if (!scaleNote(prev) && i > 1 && (!scaleNote(p) || dist > 2 || dir * (p - prev) <= 0)) continue
+        const harmony = chordNote(p) ? 0 : scaleNote(p) ? (strong ? .83 : .24) : (strong ? 1.45 : .62)
+        const turn = Math.abs(dir) >= 7 && dist >= 7 ? .95 : dir * (p - prev) < 0 ? .27 : 0
+        const two = inTwo && pc(p - rootPc) === fifth ? -.6 : 0
+        const variation = Math.log(-Math.log(Math.max(.000001, walkingRand()))) * .62
+        pool.push({ from: notes, pitch: p, score: score + WALK_INTERVAL[dist] + register(p) + harmony + turn + two + variation })
+      }
+    }
+    if (!pool.length) {
+      // A rare chromatic dead end can run out of legal continuations at the edge of the range.
+      const { notes, score } = beam[0]
+      pool.push({ from: notes, pitch: notes[notes.length - 1], score })
+    }
+    const endings = new Set<number>()
+    beam = pool.sort((a, b) => a.score - b.score).filter(({ pitch }) => {
+      if (endings.has(pitch)) return false
+      endings.add(pitch)
+      return true
+    }).slice(0, i === n - 1 ? 14 : 6)
+      .map(({ from, pitch, score }) => ({ notes: [...from, pitch], score }))
+  }
+  let best = beam[0]
+  let bestScore = Infinity
+  for (const candidate of beam) for (const target of targets) {
+    const distance = Math.abs(target - candidate.notes[candidate.notes.length - 1])
+    // never a leap of more than an octave into the next chord
+    const approach = WALK_APPROACH[distance] ?? (distance > 12 ? 40 : 4)
+    const score = candidate.score + register(target) + approach + walkingRand() * (inTwo ? 1.6 : 1.15)
+    if (score >= bestScore) continue
+    best = candidate
+    bestScore = score
+    bassPlan = target
+  }
+  lastBass = best.notes[best.notes.length - 1]
+  return best.notes
+}
+
+function walkingBass(m: MeasureInput, out: NoteEvent[], step = 1, tempo = 120, swing = false) {
   const beats = Math.floor(m.beats)
+  const random = swing ? walkingRand : rand
   // group the beats by chord; a break (N.C.) is a group with no chord
   const segs: { c: Chord | null; at: number[] }[] = []
   for (let b = 0; b < beats; b++) {
@@ -341,26 +436,33 @@ function walkingBass(m: MeasureInput, out: NoteEvent[], step = 1, tempo = 120) {
     const next = segs[i + 1] ? segs[i + 1].c : m.next
     // a chord held over from the bar before carries on; a written chord starts on its bass note
     const held = at[0] === 0 && m.chords[0]?.cell === -1
+    const phraseCenter = 42 + (m.barInPhrase % 8 < 4 ? -1 : 2)
     const line: number[] = []
     for (let left = at.length; left > 0; ) {
       const n = left > 4 ? (left - 4 >= 2 ? 4 : left - 2) : left
-      line.push(...walkLine(c, n, left > n ? c : next, held || left < at.length))
+      const target = left > n ? c : next
+      const carry = held || left < at.length
+      line.push(...(swing ? swingBassLine(c, n, target, carry, phraseCenter, step === 2) : walkLine(c, n, target, carry)))
       left -= n
     }
     for (let k = 0; k < at.length; k++) {
       const t = at[k]
       const end = at[k + 1] ?? segs[i + 1]?.at[0] ?? beats
-      const v = hum(t === 0 ? 0.8 : t % 2 === 0 ? 0.76 : 0.72)
+      const v = hum(t === 0 ? 0.8 : t % 2 === 0 ? 0.76 : 0.72, random)
       // now and then a swung "skip" note on the last beat, a ghosted repeat that kicks into the next chord
-      const skip = k === at.length - 1 && end - t <= 1 && at.length > 1 && tempo < 210 && rand() < 0.09
-      out.push({ t, d: skip ? 0.55 : Math.max(0.3, end - t - 0.08), notes: [line[k]], v, track: 'bass' })
+      const skip = end - t <= 1 && tempo < 210 && (swing
+        ? random() < (t % 2 ? .052 : .012)
+        : k === at.length - 1 && at.length > 1 && random() < .09)
+      const length = end - t - (swing ? .09 + .24 * random() : .08)
+      out.push({ t, d: skip ? (swing ? 0.51 : 0.55) : Math.max(0.3, length), notes: [line[k]], v, track: 'bass' })
       if (skip) out.push({ t: swing8(t, tempo), d: 0.3, notes: [line[k]], v: v * 0.55, track: 'bass' })
       // a two-feel bass picks up into the next note on the swung "and" now and then
-      if (step === 2 && end - t >= 2 && k === at.length - 1 && rand() < 0.22) {
+      if (step === 2 && end - t >= 2 && k === at.length - 1 && random() < 0.22) {
         out[out.length - 1].d = 1.5
         const nc = segs[i + 1] ? segs[i + 1].c : m.next
         const tgt = bassPlan ?? (nc ? nearestPc(bassNote(nc) % 12, line[k]) : line[k] + 2)
-        out.push({ t: swing8(t + 1, tempo), d: 0.3, notes: [tgt + (tgt > line[k] ? -1 : 1)], v: v * 0.8, track: 'bass' })
+        const approach = tgt + (tgt > line[k] ? -1 : 1)
+        out.push({ t: swing8(t + 1, tempo), d: swing ? 0.26 : 0.3, notes: [swing ? Math.min(52, Math.max(28, approach)) : approach], v: v * 0.8, track: 'bass' })
       }
     }
   }
@@ -384,102 +486,127 @@ function rootFifthBass(m: MeasureInput, out: NoteEvent[], pattern: [number, 'r' 
   }
 }
 
-type Hit = [number, number, number?] // beat, length in beats, velocity
+// Smoothed onset count, position and voicing sizes from scripts/swing-reference.json.
+const COMP_COUNT = [6, 25, 36, 24, 9]
+const COMP_PHASE = [15, 8, 11, 12, 12, 12, 11, 13]
+const COMP_SIZE = [13, 23, 38, 21, 5]
+const COMP_SPREAD = [8, 11, 12, 14, 16, 19, 22]
+let compTie = false
+let compLast = -4
+let compFigure: number[] = []
+let compTop = 67
+let compHarmony = ''
+let compAnticipation = ''
 
-let compTie = false // the last bar pushed its final hit into this bar
-let lastCell = -1
+function resetSwingPhrase() {
+  compTie = false
+  compLast = -4
+  compFigure = []
+  compTop = 67
+  compHarmony = ''
+  compAnticipation = ''
+}
 
-/**
- * Swing comping the way a trio pianist plays it: short rhythmic cells (Charleston, pushes on the
- * "and" of 2 and 4, answers on 2 and the "and" of 3), never the same cell twice running, sparser
- * when it is fast. A hit on the "and" of 4 anticipates the next bar's chord and rings over the bar line.
- */
+/** Alternate short answers, sustained accents and space. A figure can carry across the bar line. */
 function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
   const B = m.beats
-  const e = m.energy ?? 0.55
-  const S = (b: number) => swing8(b, tempo)
-  const written = m.chords.filter((c) => c.chord)
-  let hits: Hit[]
-  if (Math.round(B) !== 4) {
-    hits = written.map((c) => [c.beat, Math.min(0.9, c.beats - 0.1), 0.58])
-    if (written.length === 1 && B >= 3) hits.push([S(1), 0.4, 0.55])
-    // a long bar (5/4 as 3+2, 7/4 as 4+3) also marks where its second group starts
-    if (written.length === 1 && B >= 5) hits.push([Math.ceil(B / 2), 0.9, 0.55])
+  const energy = m.energy ?? .55
+  const gap = Math.max(.22, .061 * tempo / 60)
+  const chords = m.chords.filter((c) => c.chord)
+  const canAnticipate = !!m.next && !m.blockEnd && !m.chords.some((ch) => ch.beat > B - .51)
+  const leadsIntoNext = (t: number) => canAnticipate && t > B - .51
+  const harmonyIndex = (t: number) => {
+    const current = m.chords.findLastIndex((ch) => ch.beat <= t + 1e-6)
+    if (Math.abs((m.chords[current]?.beat ?? -1) - t) < 1e-6) return current
+    const after = m.chords[current + 1]
+    if (after && after.beat - t <= .51) return current + 1
+    return leadsIntoNext(t) ? m.chords.length : current
+  }
+  const harmonyAt = (t: number) => {
+    const i = harmonyIndex(t)
+    return i === m.chords.length ? m.next : m.chords[i]?.chord ?? null
+  }
+  const hits: number[] = []
+  const spaceAt = (t: number) => t >= 0 && t < B && t - compLast >= gap && hits.every((h) => Math.abs(h - t) >= gap)
+  if (B === 4) {
+    const slots = COMP_PHASE.map((_, i) => i % 2 ? swing8(i >> 1, tempo) : i >> 1)
+    const density = Math.max(.60, .86 + (energy - .42) * .55 - Math.max(tempo - 160, 0) * .0014)
+    const count = weightedIndex(COMP_COUNT.map((w, i) => w * density ** i))
+    const previous = compFigure
+    const figure: number[] = []
+    const echo = !m.first && previous.length > 1 && rand() < .19 + .18 * energy
+    for (let k = 0; k < count; k++) {
+      const weights = COMP_PHASE.map((w, i) => {
+        const t = slots[i]
+        if (!spaceAt(t) || !harmonyAt(t) || (compTie && t < .55)) return 0
+        if (m.blockEnd && t > B - .51) return 0
+        const adjacent = figure.some((h) => Math.abs(h - i) === 1)
+        const repeated = echo && previous.includes(i)
+        const phrase = (m.first && i === 0) || (m.sectionEnd && i === 7)
+        const head = m.role === 'head' || m.role === 'intro'
+        const backToTwo = head && i % 4 === 0
+        return w * (adjacent ? .72 : 1) * (repeated ? 2.8 : 1) * (phrase ? 1.7 : 1) * (backToTwo ? 1.8 : 1)
+      })
+      if (!weights.some(Boolean)) break
+      const slot = weightedIndex(weights)
+      figure.push(slot)
+      hits.push(slots[slot])
+    }
+    compFigure = figure
   } else {
-    const fast = tempo >= 200
-    const slow = tempo < 100
-    const two = written.length === 2 && Math.abs(written[1].beat - 2) < 0.01 && written[0].beat === 0
-    const cells: { h: Hit[]; w: number }[] = two
-      ? [
-          { h: [[0, 0.9, 0.56], [2, 0.9, 0.56]], w: 2 },
-          { h: [[0, 0.4, 0.55], [S(1), 1.3, 0.64]], w: 3 },
-          { h: [[S(0), 0.4, 0.56], [S(1), 1, 0.62]], w: 1.2 },
-          { h: [[1, 0.35, 0.52], [S(1), 1, 0.62]], w: 1.5 },
-          { h: [[0, 1.3, 0.56], [2, 0.4, 0.55], [S(3), 1.3, 0.62]], w: fast ? 0.4 : 1.2 },
-          { h: [[0, 0.4, 0.55], [S(1), 0.4, 0.6], [3, 0.35, 0.5]], w: fast ? 0.3 : 1 },
-        ]
-      : [
-          { h: [[0, 1.3, 0.58], [S(1), 0.4, 0.62]], w: 3 }, // Charleston
-          { h: [[S(1), 1.2, 0.64]], w: 2.5 }, // push on the "and" of 2
-          { h: [[S(0), 0.4, 0.56], [2, 0.9, 0.55]], w: 1.5 },
-          { h: [[1, 0.35, 0.52], [S(2), 0.9, 0.6]], w: 2 },
-          { h: [[S(2), 1, 0.6]], w: 1.5 },
-          { h: [[0, 0.35, 0.56], [S(2), 0.5, 0.58]], w: 1.5 },
-          { h: [[1, 0.3, 0.5], [3, 0.3, 0.5]], w: fast ? 0.3 : 1 },
-          { h: [[0, 2.6, 0.55]], w: slow ? 2 : 0.8 },
-          { h: [[S(1), 0.4, 0.6], [S(3), 1.4, 0.6]], w: 1.2 }, // "and" of 2, push into the next bar
-          { h: [[1, 0.4, 0.5], [S(3), 1.4, 0.62]], w: 1.5 },
-          { h: [[S(3), 1.4, 0.64]], w: compTie ? 0 : 1 },
-          { h: [], w: compTie ? 1.2 : 0.3 }, // lay out
-          { h: [[1, 0.35, 0.52], [S(1), 0.35, 0.5], [3, 0.4, 0.52]], w: fast ? 0 : slow ? 1.2 : 0.6 },
-          { h: [[0, 1.8, 0.56], [S(2), 0.4, 0.5], [3, 0.9, 0.52]], w: slow ? 1.5 : 0.3 },
-        ]
-    // a quiet band holds chords and lays out; a burning one pushes and plays busier cells
-    for (const c of cells) {
-      if (!c.h.length) c.w *= 1.6 - e
-      else if (c.h.length === 1 && c.h[0][1] >= 1.8) c.w *= 1.5 - e
-      if (c.h.length >= 3) c.w *= 0.4 + e
-      if (c.h.some((h) => h[0] > 3)) c.w *= 0.6 + 0.8 * e
-    }
-    const total = cells.reduce((a, c) => a + c.w, 0)
-    let k = 0
-    // when it builds, a pianist hammers a rhythm for a few bars instead of always changing it
-    const riff = !two && e > 0.7 && lastCell >= 0 && cells[lastCell]?.w > 0 && rand() < 0.3
-    for (let tries = 0; tries < 2 && !riff; tries++) {
-      let r = rand() * total
-      for (k = 0; k < cells.length - 1 && r >= cells[k].w; k++) r -= cells[k].w
-      if (k !== lastCell) break
-    }
-    if (riff) k = lastCell
-    lastCell = two ? -1 : k
-    hits = cells[k].h.map((h) => [...h] as Hit)
+    // Let written accents give odd and changing meters their shape.
+    if (chords.length === 1 && B >= 3 && rand() < .65) hits.push(swing8(1, tempo))
+    if (chords.length === 1 && B >= 5) hits.push(Math.ceil(B / 2))
+    compFigure = []
   }
-  // the chord pushed in from the last bar is still ringing
-  if (compTie) hits = hits.filter((h) => h[0] > 0.5)
-  // no push past the end of the tune
-  if (!m.next || m.blockEnd) hits = hits.filter((h) => h[0] < B - 0.5)
-  // every chord in the bar gets played, on its beat or pushed just before
-  for (const c of written) {
-    if (c.beat === 0 && compTie) continue
-    const covered = hits.some((h) => h[0] >= c.beat - 0.52 && h[0] < c.beat + c.beats - 0.01 && chordFor(m, h[0]) === c.chord)
-    if (covered) continue
-    const t = c.beat > 0 && rand() < 0.4 ? S(c.beat - 1) : c.beat
-    if (!hits.some((h) => Math.abs(h[0] - t) < 0.2)) hits.push([t, Math.min(0.9, c.beats - 0.1), 0.58])
+
+  for (const c of chords) {
+    const key = keyOf(c.chord!)
+    if (c.beat === 0 && compAnticipation === key) continue
+    // Leave space on repeated harmony. New changes still have to read with the bass muted.
+    if (B === 4 && m.chords.length === 1 && !m.first && !m.final && compHarmony === key) continue
+    if (hits.some((t) => t >= c.beat - .51 && t < c.beat + c.beats && harmonyAt(t) === c.chord)) continue
+    const push = c.beat > 0 ? swing8(c.beat - 1, tempo) : c.beat
+    const t = rand() < .48 && spaceAt(push) && harmonyAt(push) === c.chord ? push : c.beat
+    if (spaceAt(t)) hits.push(t)
   }
-  hits.sort((a, b) => a[0] - b[0])
-  // a held chord lets go when the harmony moves on
-  for (const h of hits) {
-    const change = m.chords.find((c) => c.beat > h[0] + 0.52)
-    if (change) h[1] = Math.min(h[1], Math.max(0.25, change.beat - h[0] - 0.08))
-  }
-  compTie = hits.some((h) => h[0] > B - 0.5)
-  for (const [t, d, v] of hits) {
-    const c = chordFor(m, t)
+
+  hits.sort((a, b) => a - b)
+  const startsPhrase = m.first || m.barInPhrase % 4 === 0
+  if (startsPhrase) compTop = 62 + Math.floor(rand() * 12) + (m.role === 'head' ? 3 : 0)
+  compTie = false
+  compAnticipation = ''
+  for (const [i, t] of hits.entries()) {
+    const harmony = harmonyIndex(t)
+    const push = harmony === m.chords.length
+    const c = push ? m.next : m.chords[harmony]?.chord
     if (!c) continue
-    // a pianist is never exactly on the grid
-    const tt = Math.max(0, t + (rand() - 0.5) * 0.03)
-    out.push({ t: tt, d, notes: richVoicing(c, m.rich, true), v: hum(v ?? 0.56), track: 'chords' })
+    const k = keyOf(c)
+    const time = Math.max(0, t + (rand() - .45) * .041)
+    const up = t % 1 > .2
+    const boundary = m.chords[harmony + 1]?.beat
+      ?? (push || !m.blockEnd && m.next && keyOf(m.next) === k ? B + Math.min(.9, B / 4) : B)
+    const end = Math.min(boundary, hits[i + 1] ?? Infinity)
+    const length = rand() < (push ? .53 : .19) ? .59 + rand() * 1.17 : .09 + rand() ** 1.8 * (tempo >= 150 ? .28 : .34)
+    const d = Math.max(.09, Math.min(end - time - .042, length))
+    const emphasis = (m.first && t < .1) || push || rand() < .24
+    const size = 2 + weightedIndex(COMP_SIZE) + Number(m.rich)
+    const spread = pick(COMP_SPREAD) + (m.rich ? 3 : 0)
+    const top = compTop + Math.floor(rand() * 11) - 5
+    const same = prevVoiced === k
+    const holdShape = same && prevVoicing && rand() < (t - compLast < .9 ? .48 : .19)
+    const notes = holdShape ? prevVoicing! : swingVoice(c, prevVoicing, size, top, spread, same, rand)
+    prevVoicing = notes
+    prevVoiced = k
+    compLast = t
+    compTie = push && d + time > B + .06
+    if (push) compAnticipation = k
+    const v = hum(.402 + (emphasis ? .098 : 0) + (up ? .017 : 0) - (notes.length > 4 ? .019 : 0))
+    out.push({ t: time, d, notes, v, track: 'chords' })
   }
+  const last = m.chords.at(-1)?.chord
+  compHarmony = last ? keyOf(last) : ''
+  compLast -= B
 }
 
 function comp(m: MeasureInput, out: NoteEvent[], hits: [number, number, number?][], track: 'chords' | 'pad' = 'chords') {
@@ -548,7 +675,7 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
   voiceMode = style.group === 'Jazz' || ['bossa', 'samba', 'latin', 'bolero', 'soul', 'funk', 'even8'].includes(style.family) ? 'jazz' : 'pop'
   if (m.drumSolo) {
     drumSolo(D, B, m.barInPhrase % 4, SWUNG.has(style.family) ? 3 : 4, brushes)
-    compTie = false
+    resetSwingPhrase()
     bassPlan = null
     return { notes, drums }
   }
@@ -559,9 +686,9 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
     case 'balladSwing': {
       // the head of a medium swing goes in two (half notes), walking the bridge and into the solos
       const inTwo = style.family === 'swing' && (m.role === 'head' || m.role === 'intro') && tempo < 200 && m.section !== 'B' && !m.lastOfChorus
-      if (style.family === 'twofeel' || inTwo) walkingBass(m, notes, 2, tempo)
+      if (style.family === 'twofeel' || inTwo) walkingBass(m, notes, 2, tempo, true)
       else if (style.family === 'balladSwing') walkingBass(m, notes, B >= 4 && m.barInPhrase % 8 >= 6 ? 1 : 2, tempo)
-      else walkingBass(m, notes, 1, tempo)
+      else walkingBass(m, notes, 1, tempo, true)
       // comping
       if (style.family === 'balladSwing') {
         const ch = changes(m)
@@ -843,7 +970,7 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
   for (const n of notes) n.v = Math.min(1, n.v * (n.track === 'bass' ? 0.93 + 0.14 * e : 0.84 + 0.32 * e))
   for (const d of drums) d.v = Math.min(1, d.v * (0.78 + 0.44 * e))
   if (nc) {
-    compTie = false
+    resetSwingPhrase()
     bassPlan = null
     return { notes: [], drums }
   }
@@ -939,8 +1066,7 @@ export function resetGenerators(n = 1) {
   resetVoicing()
   lastBass = 36
   bassPlan = null
-  compTie = false
-  lastCell = -1
+  resetSwingPhrase()
   lastReal = null
   soloMotif = []
 }

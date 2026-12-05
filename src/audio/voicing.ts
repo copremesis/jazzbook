@@ -117,3 +117,100 @@ export function voiceFor(c: Chord, prev: number[] | null, mode: VoiceMode, rich 
   else if (rich && mode === 'pop' && best.length >= 3) best = [...best, best[0] + 12]
   return best
 }
+
+/** A voice pair a comping pianist avoids: a minor ninth, or the root a half step from a voice. */
+function harsh(shape: number[]): boolean {
+  for (let a = 0; a < shape.length; a++)
+    for (let b = a + 1; b < shape.length; b++) {
+      const iv = Math.abs(shape[b] - shape[a])
+      if (iv === 13) return true
+      if (iv === 1 && (((shape[a] % 12) + 12) % 12 === 0 || ((shape[b] % 12) + 12) % 12 === 0)) return true
+    }
+  return false
+}
+
+// the shapes for a chord quality and voicing size, as intervals above the root; the same for every root
+const shapeCache = new Map<string, number[][]>()
+
+function swingShapes(c: Chord, size: number): number[][] {
+  const key = `${c.quality}|${size}`
+  const hit = shapeCache.get(key)
+  if (hit) return hit
+  const t = chordTones(c.quality)
+  const guide = t.third ?? 5
+  const seventh = t.seventh ?? (t.tensions.includes(9) ? 9 : null)
+  const explicit = t.tensions.filter((n) => n !== 5 || !t.sus)
+  const forms: number[][] = []
+  for (const form of jazzForms(c)) {
+    const pcs = form.map((n) => n % 12)
+    const required = pcs.filter((n) => n === guide || n === seventh || explicit.includes(n))
+    // Keep an altered fifth or altered ninth when stripping down a chord.
+    const altered = pcs.filter((n) => n === t.fifth && t.fifth !== 7 || [1, 3, 6, 8].includes(n) && n !== guide)
+    for (let mask = 1; mask < 1 << form.length; mask++) {
+      const base = form.filter((_, i) => mask & (1 << i))
+      if (base.length < 2 || base.length > size || size - base.length > 2) continue
+      if (!required.every((n) => base.some((x) => x % 12 === n))) continue
+      if (altered.length && !altered.some((n) => base.some((x) => x % 12 === n))) continue
+      const add = size - base.length
+      const hasRoot = base.some((n) => n % 12 === 0)
+      const top = base[base.length - 1]
+      if (add === 1 && !hasRoot) forms.push([top - top % 12, ...base].sort((a, b) => a - b))
+      if (add === 2 && hasRoot) continue
+      const shape = add === 2 ? [0, ...base, top + 12] : add === 1 ? [...base, top + 12] : base
+      forms.push(shape)
+      // Move one voice out of the cluster, preserving the pitch classes.
+      if (add === 0 && shape.length >= 3) {
+        forms.push([shape[0] - 12, ...shape.slice(1)])
+        forms.push([...shape.slice(0, -1), top + 12])
+      }
+    }
+    // A dense explicit voicing may have more guide and color tones than the requested size.
+    forms.push(form)
+  }
+  const seen = new Set<string>()
+  const shapes = forms.filter((f) => {
+    const k = f.join()
+    if (seen.has(k) || harsh(f)) return false
+    seen.add(k)
+    return true
+  })
+  shapeCache.set(key, shapes)
+  return shapes
+}
+
+/** Revoice the chord around its guide tones. Choose the top note as a moving voice and
+ * allow the lower voices to thin out, double, or open up across both hands. */
+export function swingVoice(
+  c: Chord, prev: number[] | null, size: number, anchor: number, spread: number, vary: boolean, random: () => number,
+): number[] {
+  const root = pitchClass(c.root)
+  const t = chordTones(c.quality)
+  if (t.third === null && !t.sus) return voiceFor(c, prev, 'jazz')
+  let best: number[] = []
+  let bestCost = Infinity
+  for (const f of swingShapes(c, size)) for (let octave = 3; octave <= 6; octave++) {
+    const lo = root + octave * 12 + f[0]
+    // the left hand stays above the walking bass's upper range (it reaches E3)
+    if (lo < 48 || lo > 67) continue
+    const notes = f.map((n) => root + octave * 12 + n)
+    const top = notes[notes.length - 1]
+    if (top > 85 || (lo < 53 && notes[1] - lo <= 3)) continue
+    let score = 1.8 * Math.abs(size - notes.length) + .30 * Math.abs(top - anchor) + .36 * Math.abs(top - lo - spread)
+    if (prev?.length) {
+      const topMove = Math.abs(top - prev[prev.length - 1])
+      score += .21 * topMove + .10 * Math.abs(lo - prev[0])
+      if (vary && topMove === 0) score += 1.55
+      for (const n of notes) {
+        let move = Infinity
+        for (const p of prev) move = Math.min(move, Math.abs(n - p))
+        score += .21 * move
+      }
+    }
+    score += Math.log(-Math.log(Math.max(.000001, random()))) * .64
+    if (score < bestCost) {
+      bestCost = score
+      best = notes
+    }
+  }
+  return best.length ? best : voiceFor(c, prev, 'jazz')
+}
