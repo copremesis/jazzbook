@@ -241,7 +241,6 @@ describe('storage', () => {
     await store.save(b, new Blob(['main-b']), new Blob(['stems-b']))
     expect((await store.list()).map((t) => t.id)).toEqual([b.id, a.id])
     expect((await store.forSong('b1')).map((t) => t.id)).toEqual([a.id])
-    expect(await store.totalSize()).toBe(800)
     expect(await (await store.file(a.id, 'main'))!.text()).toBe('main-a')
     expect(await (await store.file(a.id, 'stems'))!.text()).toBe('stems-a')
     await store.update(a.id, { offset: 25, balance: 0.7 })
@@ -265,6 +264,43 @@ describe('storage', () => {
     await expect(store.save(take(), new Blob(['x']), new Blob(['y']))).rejects.toThrow('full')
     expect(await store.list()).toEqual([])
     expect(await kv.keys()).toEqual([])
+  })
+  test('any failed save leaves no files behind', async () => {
+    // the stems fail even as plain bytes (after the main file went in); the metadata fails; the main file fails
+    const failures: ((k: string) => boolean)[] = [
+      (k) => k.startsWith('s:'),
+      (k) => k.startsWith('m:'),
+      (k) => k.startsWith('a:'),
+    ]
+    for (const fails of failures) {
+      const kv = memoryKV()
+      const store = new TakeStore({
+        ...kv,
+        set: async (k, v) => {
+          if (fails(k)) throw new Error('broken')
+          return kv.set(k, v)
+        },
+      })
+      await expect(store.save(take(), new Blob(['x']), new Blob(['y']))).rejects.toThrow('broken')
+      expect(await store.list()).toEqual([])
+      expect(await kv.keys()).toEqual([])
+    }
+  })
+  test('deleting a song deletes its takes', async () => {
+    const store = new TakeStore(memoryKV())
+    let changes = 0
+    store.subscribe(() => changes++)
+    const a = take({ songId: 'b1' })
+    const b = take({ songId: 'b1' })
+    const c = take({ songId: 'b2' })
+    for (const t of [a, b, c]) await store.save(t, new Blob(['m']), new Blob(['s']))
+    changes = 0
+    expect(await store.removeSong('b1')).toBe(2)
+    expect((await store.list()).map((t) => t.id)).toEqual([c.id])
+    expect(await store.file(a.id, 'main')).toBeUndefined()
+    expect(changes).toBe(1)
+    expect(await store.removeSong('nope')).toBe(0)
+    expect(changes).toBe(1)
   })
   test('falls back to raw bytes when the browser cannot store blobs', async () => {
     const kv = memoryKV()

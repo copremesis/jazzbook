@@ -11,7 +11,7 @@ A free chord-chart player for jazz standards and more. It runs in the browser on
 ## What it does
 
 - **2,200+ chord charts.** Chord changes only (no melodies or lyrics), decoded from the free community playlists in the open `irealb://` format. Search, sort, favorites, playlists, recently viewed and edited.
-- **Playlists for jazz students.** 47 practice exercises written for Jazzbook (blues forms, ii-V-I and dominant workouts in all 12 keys, modal vamps, odd meters, rhythm changes and more), the 57 standards from Open Studio's rapid-fire video, the top 100 most recorded standards and a list of first tunes for beginners.
+- **Playlists for jazz students.** 47 practice exercises written for Jazzbook (blues forms, ii-V-I and dominant workouts in all 12 keys, modal vamps, odd meters, rhythm changes and more), 56 of the 57 standards from Open Studio's rapid-fire video, the top 100 most recorded standards and a list of first tunes for beginners.
 - **Charts that read like a real book.** Big condensed chord symbols with the flat raised and the quality stacked under it, repeat brackets, endings, codas, segnos, section boxes and time signatures. Crowded bars are measured and squeezed so nothing overlaps.
 - **Play-along backing.** Piano or guitar comping, bass, drums and an optional pad in 35 styles (swing, bossa, samba, latin, funk, waltz, ballad and more). Repeats, tempo, transpose, half or double bar length, count-in, metronome, reverb, embellished chords.
 - **Loop any bars.** Drag across bars (touch and hold, then drag, on a phone or tablet) to select them; play loops the selection until you tap the chart again.

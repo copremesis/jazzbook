@@ -93,6 +93,20 @@ function Range({ value, min, max, step, onChange, label, disabled }: { value: nu
   )
 }
 
+// ---- deleting a song for good ----
+
+/** how many takes a song has (to say so before deleting it for good) */
+export async function songTakeCount(songId: string): Promise<number> {
+  return (await takes.forSong(songId).catch(() => [] as TakeMeta[])).length
+}
+/** a song deleted for good takes its takes with it */
+export async function deleteSongTakes(songId: string) {
+  if (ui.panel?.songId === songId) setUi({ panel: null })
+  const pb = takePlayback.state.id
+  if (pb && (await takes.forSong(songId)).some((t) => t.id === pb)) takePlayback.close()
+  await takes.removeSong(songId)
+}
+
 // ---- record button (in the transport, next to play) ----
 
 export function RecordControls({ song, settings, onPlay }: { song: Song; settings: PlaySettings; onPlay: () => void }) {
@@ -229,8 +243,22 @@ function VideoToggle() {
 
 const HEADPHONES = 'Use headphones for a clean take.'
 
+/** Esc closes the sheet, like every other sheet (unless the sign-in window is open over it) */
+function useEscape(onClose: () => void) {
+  const ref = useRef(onClose)
+  ref.current = onClose
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.cl-modalBackdrop')) ref.current()
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [])
+}
+
 function SetupSheet({ onClose, start }: { onClose: () => void; start: (video: boolean) => void }) {
   const u = useUi()
+  useEscape(onClose)
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet rec-setup" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Record yourself">
@@ -291,6 +319,7 @@ async function exportFile(t: TakeMeta): Promise<File> {
 function TakesPanel({ songId, title, onClose }: { songId: string; title: string; onClose: () => void }) {
   const { list, total } = useTakes(songId)
   const pb = usePlayback()
+  useEscape(onClose)
   const [selected, setSelected] = useState<string | null>(null)
   const [quota, setQuota] = useState<number | undefined>()
   const [busy, setBusy] = useState('')

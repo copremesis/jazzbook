@@ -1,12 +1,29 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Connect, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { devApi } from './scripts/vite-api.ts'
+
+/**
+ * /privacy is a static page (public/privacy/index.html). Vercel serves it at /privacy; the dev and
+ * preview servers would hand out the app instead, so point them at the file.
+ */
+function privacyPage(): Plugin {
+  const rewrite: Connect.NextHandleFunction = (req, _res, next) => {
+    if (req.url && /^\/privacy\/?(\?|$)/.test(req.url)) req.url = req.url.replace(/^\/privacy\/?/, '/privacy/index.html')
+    next()
+  }
+  return {
+    name: 'privacy-page',
+    configureServer: (server) => void server.middlewares.use(rewrite),
+    configurePreviewServer: (server) => void server.middlewares.use(rewrite),
+  }
+}
 
 export default defineConfig({
   plugins: [
     react(),
     devApi(),
+    privacyPage(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icon-180.png'],
