@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { DEFAULT_SETTINGS, type PlaySettings } from '../audio/engine'
 import type { Spelling } from '../lib/chords'
 import { newId, type Song } from '../lib/ireal'
+import * as pl from './playlists'
 
 export interface Playlist {
   id: string
@@ -23,7 +24,6 @@ export interface SongPrefs {
 
 export interface AppPrefs {
   theme: 'dark' | 'light' | 'auto'
-  fontScale: number
   notation: 'symbols' | 'text'
   showAlt: boolean
   sort: { key: 'title' | 'composer' | 'style' | 'key'; dir: 1 | -1 }
@@ -57,7 +57,6 @@ export interface State {
 
 const DEFAULT_PREFS: AppPrefs = {
   theme: 'dark',
-  fontScale: 1,
   notation: 'symbols',
   showAlt: true,
   sort: { key: 'title', dir: 1 },
@@ -131,12 +130,14 @@ type SavedPrefs = Partial<Omit<AppPrefs, 'play'>> & {
   play?: Partial<Omit<PlaySettings, 'countIn'>> & { countIn?: PlaySettings['countIn'] | 'auto' }
 }
 
-function mergePrefs(prefs: SavedPrefs | undefined): AppPrefs {
-  const countIn = prefs?.play?.countIn
+function mergePrefs(saved: SavedPrefs | undefined): AppPrefs {
+  // fontScale: the chart text size buttons are gone, drop the old value
+  const { fontScale: _, ...prefs } = (saved ?? {}) as SavedPrefs & { fontScale?: number }
+  const countIn = prefs.play?.countIn
   return {
     ...DEFAULT_PREFS,
     ...prefs,
-    play: { ...DEFAULT_SETTINGS, ...prefs?.play, countIn: countIn === 'off' || countIn === '2' ? countIn : '1' },
+    play: { ...DEFAULT_SETTINGS, ...prefs.play, countIn: countIn === 'off' || countIn === '2' ? countIn : '1' },
   }
 }
 
@@ -316,36 +317,38 @@ export function setSongPrefs(id: string, p: SongPrefs) {
 
 export function createPlaylist(name: string, songs: string[] = []): string {
   const id = newId()
-  setUser((u) => ({ ...u, playlists: [...u.playlists, { id, name, songs }] }))
+  setUser((u) => pl.create(u, id, pl.uniqueName(name, u.playlists), songs))
   return id
 }
 export function renamePlaylist(id: string, name: string) {
-  setUser((u) => ({ ...u, playlists: u.playlists.map((p) => (p.id === id ? { ...p, name } : p)) }))
+  setUser((u) => pl.rename(u, id, name))
 }
 export function deletePlaylist(id: string) {
-  setUser((u) => ({ ...u, playlists: u.playlists.filter((p) => p.id !== id) }))
+  setUser((u) => pl.remove(u, id))
+}
+export function restorePlaylist(p: Playlist, index: number) {
+  setUser((u) => pl.insert(u, p, index))
 }
 export function addToPlaylist(id: string, songIds: string[]) {
-  setUser((u) => ({
-    ...u,
-    playlists: u.playlists.map((p) => (p.id === id ? { ...p, songs: [...p.songs, ...songIds.filter((s) => !p.songs.includes(s))] } : p)),
-  }))
+  setUser((u) => pl.addSongs(u, id, songIds))
 }
-export function removeFromPlaylist(id: string, songId: string) {
-  setUser((u) => ({ ...u, playlists: u.playlists.map((p) => (p.id === id ? { ...p, songs: p.songs.filter((s) => s !== songId) } : p)) }))
+export function removeFromPlaylist(id: string, songIds: string | string[]) {
+  setUser((u) => pl.removeSongs(u, id, typeof songIds === 'string' ? [songIds] : songIds))
+}
+export function togglePlaylistSongs(id: string, songIds: string[]) {
+  setUser((u) => pl.toggleSongs(u, id, songIds))
+}
+export function setPlaylistSongs(id: string, songs: string[]) {
+  setUser((u) => pl.setSongs(u, id, songs))
 }
 export function movePlaylistSong(id: string, fromSong: string, toSong: string) {
-  setUser((u) => ({
-    ...u,
-    playlists: u.playlists.map((p) => {
-      if (p.id !== id) return p
-      const songs = p.songs.filter((s) => s !== fromSong)
-      const at = songs.indexOf(toSong)
-      const orig = p.songs.indexOf(toSong) > p.songs.indexOf(fromSong) ? at + 1 : at
-      songs.splice(at < 0 ? songs.length : orig, 0, fromSong)
-      return { ...p, songs }
-    }),
-  }))
+  setUser((u) => pl.moveSong(u, id, fromSong, toSong))
+}
+/** a user copy of a playlist (built-in or not); returns the new id */
+export function duplicatePlaylist(source: Playlist): string {
+  const id = newId()
+  setUser((u) => pl.duplicate(u, source, id))
+  return id
 }
 
 /** Full backup of user data as JSON. */

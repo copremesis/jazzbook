@@ -1,18 +1,35 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Song } from '../lib/ireal'
 import type { AppPrefs } from '../state/store'
 
+/** drag type for songs dragged out of the list (onto a sidebar playlist) */
+export const SONGS_MIME = 'application/x-jazzbook-songs'
+
+export interface SelectMods {
+  toggle: boolean // Cmd/Ctrl click
+  range: boolean // Shift click
+}
 
 interface Props {
   songs: Song[]
   sort: AppPrefs['sort'] | null // null = keep list order (playlists)
   onSort?: (k: AppPrefs['sort']['key']) => void
   selected: string | null
-  onSelect: (id: string) => void
+  /** songs picked with Cmd/Ctrl or Shift click */
+  multi?: Set<string>
+  onSelect: (id: string, mods: SelectMods) => void
   onContext: (song: Song, x: number, y: number) => void
   query: string
-  empty?: string
-  reorder?: (fromId: string, toId: string) => void
+  empty?: ReactNode
+  /** a user playlist: rows get a drag handle and a remove button */
+  editable?: {
+    onMove: (fromId: string, toId: string) => void
+    onRemove: (id: string) => void
+  }
+  /** desktop: rows can be dragged onto a playlist; returns the ids that go along */
+  dragIds?: (id: string) => string[]
+  /** footer: the song count unless given */
+  foot?: ReactNode
 }
 
 function norm(s: string) {
@@ -41,22 +58,47 @@ export function sortSongs(songs: Song[], sort: AppPrefs['sort']): Song[] {
   })
 }
 
-export function SongList({ songs, sort, onSort, selected, onSelect, onContext, query, empty, reorder }: Props) {
-  const list = useMemo(() => {
-    const f = filterSongs(songs, query)
-    return sort ? sortSongs(f, sort) : f
-  }, [songs, sort, query])
-  const ref = useRef<HTMLDivElement>(null)
-  const [ROW, setRow] = useState(() => (matchMedia('(max-width: 899px)').matches ? 52 : 25))
+/** search results with titles that start with the words first, then the rest by title */
+export function rankSongs(songs: Song[], query: string): Song[] {
+  const q = norm(query.trim())
+  const f = filterSongs(songs, query)
+  const title = (s: Song) => norm(s.title.replace(/^(the|a|an) /i, ''))
+  const rank = (s: Song) => {
+    if (!q) return 0
+    const t = norm(s.title)
+    return t.startsWith(q) || title(s).startsWith(q) ? 0 : t.includes(q) ? 1 : 2
+  }
+  return f
+    .map((s) => [rank(s), title(s), s] as const)
+    .sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]))
+    .map((x) => x[2])
+}
+
+function useRowHeight() {
+  const [row, setRow] = useState(() => (matchMedia('(max-width: 899px)').matches ? 52 : 25))
   useEffect(() => {
     const mq = matchMedia('(max-width: 899px)')
     const h = () => setRow(mq.matches ? 52 : 25)
     mq.addEventListener('change', h)
     return () => mq.removeEventListener('change', h)
   }, [])
+  return row
+}
+
+export function SongList({ songs, sort, onSort, selected, multi, onSelect, onContext, query, empty, editable, dragIds, foot }: Props) {
+  const list = useMemo(() => {
+    const f = filterSongs(songs, query)
+    return sort ? sortSongs(f, sort) : f
+  }, [songs, sort, query])
+  const ref = useRef<HTMLDivElement>(null)
+  const ROW = useRowHeight()
   const [scroll, setScroll] = useState(0)
   const [height, setHeight] = useState(600)
+  // mouse drag inside the list (reorder) and handle drag (mouse or touch)
   const [drag, setDrag] = useState<number | null>(null)
+  const [dropAt, setDropAt] = useState<number | null>(null)
+  const [lift, setLift] = useState<{ from: number; to: number; y: number; offset: number } | null>(null)
+  const reorder = editable && !query
 
   useEffect(() => {
     const el = ref.current
@@ -79,6 +121,17 @@ export function SongList({ songs, sort, onSort, selected, onSelect, onContext, q
 
   const start = Math.max(0, Math.floor(scroll / ROW) - 10)
   const end = Math.min(list.length, Math.ceil((scroll + height) / ROW) + 10)
+  // the row being dragged stays mounted even when scrolled out of view
+  const shown = list.slice(start, end).map((s, k) => [s, start + k] as const)
+  if (lift && (lift.from < start || lift.from >= end)) shown.push([list[lift.from], lift.from])
+
+  const topOf = (i: number) => {
+    if (!lift) return i * ROW
+    if (i === lift.from) return lift.y
+    if (lift.from < i && i <= lift.to) return (i - 1) * ROW
+    if (lift.to <= i && i < lift.from) return (i + 1) * ROW
+    return i * ROW
+  }
 
   const header = (k: AppPrefs['sort']['key'], label: string) => (
     <button className={`col col-${k}${sort?.key === k ? ' sorted' : ''}`} onClick={() => onSort?.(k)} disabled={!sort}>
@@ -87,44 +140,123 @@ export function SongList({ songs, sort, onSort, selected, onSelect, onContext, q
     </button>
   )
 
+  const liftMove = (clientY: number) => {
+    const el = ref.current
+    if (!el || !lift) return
+    const r = el.getBoundingClientRect()
+    // scroll when the finger nears an edge
+    if (clientY < r.top + ROW) el.scrollTop -= ROW / 2
+    else if (clientY > r.bottom - ROW) el.scrollTop += ROW / 2
+    const y = Math.max(0, Math.min((list.length - 1) * ROW, clientY - r.top + el.scrollTop - lift.offset))
+    setLift({ ...lift, y, to: Math.round(y / ROW) })
+  }
+
   return (
-    <div className="songlist">
+    <div className={`songlist${reorder ? ' editable' : editable ? ' removable' : ''}${lift ? ' lifting' : ''}${list.length ? '' : ' empty'}`}>
       <div className="list-head">
+        {reorder && <span className="col-handle" />}
         {header('title', 'Title')}
         {header('composer', 'Composer')}
         {header('style', 'Style')}
         {header('key', 'Key')}
+        {editable && <span className="row-remove" />}
+        <span className="row-more" />
       </div>
-      <div className="list-body" ref={ref} onScroll={(e) => setScroll(e.currentTarget.scrollTop)} role="listbox" aria-label="Songs">
-        {!list.length && <div className="list-empty">{empty ?? 'No songs'}</div>}
+      <div className="list-body" ref={ref} onScroll={(e) => setScroll(e.currentTarget.scrollTop)} role="listbox" aria-label="Songs" aria-multiselectable={!!multi}>
+        {!list.length && (typeof empty === 'string' || !empty ? <div className="list-empty">{empty ?? 'No songs'}</div> : empty)}
         <div style={{ height: list.length * ROW, position: 'relative' }}>
-          {list.slice(start, end).map((s, k) => {
-            const i = start + k
+          {shown.map(([s, i]) => {
+            const on = multi?.size ? multi.has(s.id) : selected === s.id
             return (
               <div
-                key={s.id + i}
+                key={s.id}
                 role="option"
-                aria-selected={selected === s.id}
-                className={`list-row${selected === s.id ? ' selected' : ''}${i % 2 ? ' odd' : ''}${drag === i ? ' dragging' : ''}`}
-                style={{ top: i * ROW }}
-                onClick={() => onSelect(s.id)}
+                aria-selected={on}
+                className={`list-row${on ? ' selected' : ''}${selected === s.id && multi?.size ? ' current' : ''}${i % 2 ? ' odd' : ''}${drag === i ? ' dragging' : ''}${dropAt === i && drag !== i ? (drag !== null && drag < i ? ' drop-after' : ' drop-before') : ''}${lift?.from === i ? ' lifted' : ''}`}
+                style={{ top: topOf(i) }}
+                onClick={(e) => onSelect(s.id, { toggle: e.metaKey || e.ctrlKey, range: e.shiftKey })}
                 onContextMenu={(e) => {
                   e.preventDefault()
                   onContext(s, e.clientX, e.clientY)
                 }}
-                draggable={!!reorder}
-                onDragStart={() => setDrag(i)}
-                onDragOver={(e) => reorder && e.preventDefault()}
-                onDrop={() => {
-                  if (reorder && drag !== null && drag !== i) reorder(list[drag].id, s.id)
-                  setDrag(null)
+                draggable={!!dragIds}
+                onDragStart={(e) => {
+                  const ids = dragIds?.(s.id) ?? [s.id]
+                  e.dataTransfer.setData(SONGS_MIME, JSON.stringify(ids))
+                  e.dataTransfer.setData('text/plain', ids.length > 1 ? `${ids.length} songs` : s.title)
+                  e.dataTransfer.effectAllowed = 'copyMove'
+                  setDrag(i)
                 }}
-                onDragEnd={() => setDrag(null)}
+                onDragOver={(e) => {
+                  if (!reorder || drag === null) return
+                  e.preventDefault()
+                  e.dataTransfer.dropEffect = 'move'
+                  if (dropAt !== i) setDropAt(i)
+                }}
+                onDrop={(e) => {
+                  if (reorder && drag !== null && drag !== i) {
+                    e.preventDefault()
+                    editable.onMove(list[drag].id, s.id)
+                  }
+                  setDrag(null)
+                  setDropAt(null)
+                }}
+                onDragEnd={() => {
+                  setDrag(null)
+                  setDropAt(null)
+                }}
               >
+                {reorder && (
+                  <span
+                    className="col-handle"
+                    aria-label={`Move ${s.title}`}
+                    title="Drag to reorder"
+                    onClick={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      const el = ref.current!
+                      const offset = e.clientY - el.getBoundingClientRect().top + el.scrollTop - i * ROW
+                      e.currentTarget.setPointerCapture(e.pointerId)
+                      setLift({ from: i, to: i, y: i * ROW, offset })
+                    }}
+                    onPointerMove={(e) => liftMove(e.clientY)}
+                    onPointerUp={() => {
+                      if (lift && lift.to !== lift.from) editable.onMove(list[lift.from].id, list[lift.to].id)
+                      setLift(null)
+                    }}
+                    onPointerCancel={() => setLift(null)}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden>
+                      <circle cx="9" cy="6" r="1.5" />
+                      <circle cx="15" cy="6" r="1.5" />
+                      <circle cx="9" cy="12" r="1.5" />
+                      <circle cx="15" cy="12" r="1.5" />
+                      <circle cx="9" cy="18" r="1.5" />
+                      <circle cx="15" cy="18" r="1.5" />
+                    </svg>
+                  </span>
+                )}
                 <span className="col col-title">{s.title}</span>
                 <span className="col col-composer">{s.composer}</span>
                 <span className="col col-style">{s.style}</span>
                 <span className="col col-key">{s.key.replace('-', 'm')}</span>
+                {editable && (
+                  <button
+                    className="row-remove"
+                    aria-label={`Remove ${s.title} from this playlist`}
+                    title="Remove from playlist"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      editable.onRemove(s.id)
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden>
+                      <path d="M7 7l10 10M17 7 7 17" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                    </svg>
+                  </button>
+                )}
                 <button
                   className="row-more"
                   aria-label="More"
@@ -141,7 +273,7 @@ export function SongList({ songs, sort, onSort, selected, onSelect, onContext, q
           })}
         </div>
       </div>
-      <div className="list-foot">{list.length} songs</div>
+      <div className="list-foot">{foot ?? `${list.length} song${list.length === 1 ? '' : 's'}`}</div>
     </div>
   )
 }

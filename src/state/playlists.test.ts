@@ -1,0 +1,99 @@
+import { describe, expect, test } from 'bun:test'
+import * as pl from './playlists'
+import type { Playlist, UserData } from './store'
+
+const user = (playlists: Playlist[] = []): UserData => ({
+  songs: {},
+  trash: {},
+  playlists,
+  viewed: {},
+  edited: {},
+  imported: {},
+  songPrefs: {},
+  favorites: {},
+  deleted: {},
+})
+const songsOf = (u: UserData, id = 'p') => u.playlists.find((p) => p.id === id)?.songs
+
+describe('playlists', () => {
+  test('create keeps songs unique and names do not clash', () => {
+    let u = pl.create(user(), 'p', 'Tunes I Know', ['a', 'b', 'a'])
+    expect(songsOf(u)).toEqual(['a', 'b'])
+    expect(pl.uniqueName('tunes i know', u.playlists)).toBe('tunes i know 2')
+    u = pl.create(u, 'q', pl.uniqueName('Tunes I Know', u.playlists))
+    expect(pl.uniqueName('Tunes I Know', u.playlists)).toBe('Tunes I Know 3')
+    expect(pl.uniqueName('  ', [])).toBe('Untitled Playlist')
+  })
+
+  test('add skips songs already there, remove takes several', () => {
+    let u = pl.create(user(), 'p', 'x', ['a'])
+    u = pl.addSongs(u, 'p', ['b', 'a', 'c', 'b'])
+    expect(songsOf(u)).toEqual(['a', 'b', 'c'])
+    u = pl.removeSongs(u, 'p', ['a', 'c'])
+    expect(songsOf(u)).toEqual(['b'])
+  })
+
+  test('toggle adds the missing songs unless all are in', () => {
+    let u = pl.create(user(), 'p', 'x', ['a'])
+    u = pl.toggleSongs(u, 'p', ['a', 'b'])
+    expect(songsOf(u)).toEqual(['a', 'b'])
+    u = pl.toggleSongs(u, 'p', ['a', 'b'])
+    expect(songsOf(u)).toEqual([])
+    u = pl.toggleSongs(u, 'p', ['c'])
+    expect(songsOf(u)).toEqual(['c'])
+  })
+
+  test('move down lands after the target, move up before it', () => {
+    const u = pl.create(user(), 'p', 'x', ['a', 'b', 'c', 'd'])
+    expect(songsOf(pl.moveSong(u, 'p', 'a', 'c'))).toEqual(['b', 'c', 'a', 'd'])
+    expect(songsOf(pl.moveSong(u, 'p', 'd', 'b'))).toEqual(['a', 'd', 'b', 'c'])
+    expect(songsOf(pl.moveSong(u, 'p', 'a', 'd'))).toEqual(['b', 'c', 'd', 'a'])
+    expect(songsOf(pl.moveSong(u, 'p', 'b', 'b'))).toEqual(['a', 'b', 'c', 'd'])
+    expect(songsOf(pl.moveSong(u, 'p', 'zz', 'b'))).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  test('rename ignores blank names', () => {
+    let u = pl.create(user(), 'p', 'x')
+    u = pl.rename(u, 'p', '  ')
+    expect(u.playlists[0].name).toBe('x')
+    u = pl.rename(u, 'p', ' Ballads ')
+    expect(u.playlists[0].name).toBe('Ballads')
+  })
+
+  test('delete and undo puts the playlist back in place', () => {
+    let u = user([
+      { id: 'a', name: 'A', songs: [] },
+      { id: 'b', name: 'B', songs: ['s'] },
+      { id: 'c', name: 'C', songs: [] },
+    ])
+    const gone = u.playlists[1]
+    u = pl.remove(u, 'b')
+    expect(u.playlists.map((p) => p.id)).toEqual(['a', 'c'])
+    u = pl.insert(u, gone, 1)
+    expect(u.playlists.map((p) => p.id)).toEqual(['a', 'b', 'c'])
+    expect(pl.insert(u, gone, 0)).toBe(u)
+  })
+
+  test('duplicating a built-in list makes an editable user copy', () => {
+    const builtin: Playlist = { id: 'top-100', name: 'Top 100', songs: ['a', 'b'], builtin: true, source: 'https://x' }
+    let u = pl.duplicate(user(), builtin, 'mine')
+    expect(u.playlists).toEqual([{ id: 'mine', name: 'Top 100', songs: ['a', 'b'] }])
+    u = pl.removeSongs(u, 'mine', ['a'])
+    expect(builtin.songs).toEqual(['a', 'b'])
+    u = pl.duplicate(u, builtin, 'again')
+    expect(u.playlists.map((p) => p.name)).toEqual(['Top 100', 'Top 100 2'])
+  })
+
+  test('duplicating a user list puts the copy right after it', () => {
+    let u = user([
+      { id: 'a', name: 'A', songs: ['x'] },
+      { id: 'b', name: 'B', songs: [] },
+    ])
+    u = pl.duplicate(u, u.playlists[0], 'a2')
+    expect(u.playlists.map((p) => [p.id, p.name])).toEqual([
+      ['a', 'A'],
+      ['a2', 'A 2'],
+      ['b', 'B'],
+    ])
+  })
+})

@@ -130,9 +130,6 @@ svg {
   overflow-y: auto;
   padding-top: max(10px, env(safe-area-inset-top));
 }
-.sidebar.hidden {
-  display: none;
-}
 .library {
   flex: 1 1 0;
   min-width: 0;
@@ -342,19 +339,6 @@ svg {
 .app.narrow .topbar h2 {
   display: none;
 }
-.list-source {
-  display: block;
-  margin: -6px 16px 6px;
-  font-size: 12px;
-  color: var(--muted, inherit);
-  text-decoration: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.list-source:hover {
-  text-decoration: underline;
-}
 .list-picker {
   font-weight: 600;
   font-size: 17px;
@@ -404,13 +388,6 @@ svg {
   color: var(--text);
   background: var(--select);
 }
-.aa {
-  font-family: Georgia, serif;
-  font-size: 19px;
-}
-.aa.small {
-  font-size: 14px;
-}
 .btn {
   border: 0;
   background: var(--control);
@@ -454,14 +431,46 @@ svg {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  container: songlist / inline-size;
 }
 .list-head,
 .list-row {
-  display: grid;
-  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.6fr) minmax(0, 1.3fr) 44px 28px;
+  display: flex;
   align-items: center;
   gap: 8px;
   padding: 0 8px;
+}
+.list-head .col,
+.list-row .col {
+  min-width: 0;
+}
+.col-title {
+  flex: 2.2 1 0;
+}
+.col-composer {
+  flex: 1.6 1 0;
+}
+.col-style {
+  flex: 1.3 1 0;
+}
+.col-key {
+  flex: 0 0 40px;
+}
+.list-head .row-more,
+.list-head .row-remove,
+.list-head .col-handle {
+  visibility: hidden;
+}
+/* titles first: drop Style, then Composer, as the list gets narrow */
+@container songlist (max-width: 540px) {
+  .app.wide .col-style {
+    display: none;
+  }
+}
+@container songlist (max-width: 400px) {
+  .app.wide .col-composer {
+    display: none;
+  }
 }
 .list-head {
   border-bottom: 1px solid var(--line);
@@ -469,9 +478,19 @@ svg {
   margin: 0 10px;
 }
 .list-head .col + .col {
+  position: relative;
+  overflow: visible;
+}
+.list-head .col + .col::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 2px;
+  bottom: 2px;
   border-left: 1px solid var(--line);
-  padding-left: 8px;
-  margin-left: -8px;
+}
+.songlist.empty .list-head {
+  visibility: hidden;
 }
 .list-head .col {
   border: 0;
@@ -481,6 +500,9 @@ svg {
   font-weight: 600;
   color: var(--muted);
   padding: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .list-head .col.sorted {
   color: var(--text);
@@ -498,6 +520,8 @@ svg {
   height: 25px;
   cursor: default;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   border-radius: 5px;
 }
 .list-row.odd {
@@ -506,8 +530,26 @@ svg {
 .list-row.selected {
   background: var(--select);
 }
+.list-row.selected.current {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
 .list-row.dragging {
   opacity: 0.4;
+}
+.list-row.drop-before {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.list-row.drop-after {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.songlist.lifting .list-row {
+  transition: top 0.14s ease;
+}
+.songlist.lifting .list-row.lifted {
+  transition: none;
+  z-index: 2;
+  background: var(--bg3);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 .list-row .col {
   white-space: nowrap;
@@ -517,16 +559,58 @@ svg {
 .list-row .col-key {
   color: var(--muted);
 }
-.row-more {
+.row-more,
+.row-remove {
+  flex: 0 0 24px;
+  height: 22px;
+  padding: 0;
   border: 0;
+  border-radius: 5px;
   background: none;
   color: var(--muted);
   opacity: 0;
   font-size: 16px;
+  display: grid;
+  place-items: center;
+}
+.row-remove svg {
+  width: 15px;
+  height: 15px;
+}
+.row-remove:hover {
+  color: var(--danger);
+  background: var(--row-alt);
+}
+.col-handle {
+  flex: 0 0 18px;
+  height: 100%;
+  margin-right: -4px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: grab;
+  touch-action: none;
+}
+.col-handle svg {
+  width: 14px;
+  height: 14px;
+}
+.songlist.lifting,
+.songlist.lifting .col-handle {
+  cursor: grabbing;
 }
 .list-row:hover .row-more,
-.list-row.selected .row-more {
+.list-row.selected .row-more,
+.list-row:hover .row-remove,
+.list-row:hover .col-handle {
   opacity: 1;
+}
+@media (pointer: coarse) {
+  .row-remove,
+  .col-handle {
+    opacity: 1;
+  }
 }
 .list-empty {
   padding: 40px;
@@ -539,38 +623,203 @@ svg {
   padding: 6px 12px;
   border-top: 1px solid var(--line);
   padding-bottom: max(6px, env(safe-area-inset-bottom));
+  min-height: 29px;
+  display: flex;
+  align-items: center;
 }
 @media (max-width: 899px) {
   .list-head {
     display: none;
   }
   .list-row {
-    grid-template-columns: minmax(0, 1fr) 40px 28px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 40px 32px;
+    grid-template-areas: 'title key more' 'composer key more';
     grid-template-rows: auto auto;
     height: 52px;
     row-gap: 0;
+    column-gap: 6px;
+  }
+  .songlist.editable .list-row {
+    grid-template-columns: 30px minmax(0, 1fr) 36px 36px 28px;
+    grid-template-areas: 'handle title key remove more' 'handle composer key remove more';
+    padding-left: 0;
+  }
+  .songlist.removable .list-row {
+    grid-template-columns: minmax(0, 1fr) 36px 36px 28px;
+    grid-template-areas: 'title key remove more' 'composer key remove more';
   }
   .list-row .col-title {
-    grid-column: 1;
+    grid-area: title;
     font-size: 16px;
+    align-self: end;
   }
   .list-row .col-composer {
-    grid-column: 1;
-    grid-row: 2;
+    grid-area: composer;
     font-size: 12.5px;
+    align-self: start;
   }
   .list-row .col-style {
     display: none;
   }
   .list-row .col-key {
-    grid-row: 1 / span 2;
-    grid-column: 2;
+    grid-area: key;
     text-align: right;
   }
   .list-row .row-more {
-    grid-row: 1 / span 2;
-    grid-column: 3;
+    grid-area: more;
     opacity: 1;
+    height: 100%;
+    width: 100%;
+  }
+  .list-row .row-remove {
+    grid-area: remove;
+    opacity: 1;
+    height: 100%;
+    width: 100%;
+  }
+  .list-row .col-handle {
+    grid-area: handle;
+    opacity: 0.8;
+    margin: 0;
+  }
+  .col-handle svg {
+    width: 18px;
+    height: 18px;
+  }
+  .row-remove svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* selection bar in the list footer */
+.select-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+}
+.btn-icon.small {
+  width: 26px;
+  height: 24px;
+}
+.btn-icon.small svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ---------- playlist header & empty state ---------- */
+.pl-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 8px 16px;
+}
+.pl-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pl-title h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-title small {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-title small a {
+  color: inherit;
+}
+.pl-title .rename {
+  font-size: 19px;
+  font-weight: 700;
+  border: 0;
+  border-radius: 6px;
+  margin: -2px 0 -2px -6px;
+  padding: 1px 5px;
+  background: var(--field);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  min-width: 0;
+}
+.pl-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  flex: none;
+}
+.pl-add svg {
+  width: 14px;
+  height: 14px;
+}
+.pl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 48px 24px 24px;
+  color: var(--muted);
+}
+.pl-empty .nav-icon {
+  width: 40px;
+  height: 40px;
+  color: var(--muted);
+}
+.pl-empty h3 {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: 17px;
+}
+.pl-empty p {
+  margin: 0;
+  max-width: 300px;
+  line-height: 1.45;
+}
+.pl-empty .muted.small {
+  margin-top: 6px;
+}
+.btn.big {
+  font-size: 15px;
+  font-weight: 600;
+  padding: 9px 22px;
+  border-radius: 9px;
+  margin-top: 6px;
+}
+@media (max-width: 899px) {
+  .pl-head {
+    padding: 2px 10px 10px 14px;
+  }
+  /* the list picker above already shows the name */
+  .pl-title h2 {
+    display: none;
+  }
+  .pl-title small {
+    font-size: 13px;
+  }
+  .pl-title .rename {
+    font-size: 20px;
+    margin: 0 0 4px;
+    padding: 4px 8px;
+  }
+  .pl-add {
+    padding: 7px 14px;
+    font-size: 15px;
   }
 }
 
@@ -584,9 +833,9 @@ svg {
 }
 .chart {
   /* 16 cells plus a left gutter for section labels and time signatures */
-  --cell: calc(min(100cqw, 900px * var(--font-scale, 1)) / 16.95);
+  --cell: calc(min(100cqw, 900px) / 16.95);
   --head-font: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-  max-width: calc(900px * var(--font-scale, 1));
+  max-width: 900px;
   margin: 0 auto;
   background: var(--paper);
   color: var(--ink);
@@ -1045,7 +1294,7 @@ svg.bar.repeat-close {
 
 /* chord diagrams */
 .diagrams {
-  max-width: calc(900px * var(--font-scale, 1));
+  max-width: 900px;
   margin: 14px auto 0;
   display: flex;
   flex-wrap: wrap;
@@ -1691,6 +1940,22 @@ input.range::-moz-range-thumb {
   border-radius: 20px;
   z-index: 60;
   font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100vw - 24px);
+}
+.toast span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.toast button {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+  padding: 0;
 }
 
 /* ---------- editor ---------- */
@@ -1857,6 +2122,7 @@ input.range::-moz-range-thumb {
   .sidebar,
   .library,
   .player-pane,
+  .overlay-backdrop,
   .chart-toolbar,
   .mobile-player,
   .diagrams,
@@ -2119,4 +2385,329 @@ input.range::-moz-range-thumb {
   .install-card {
     animation: none;
   }
+}
+
+/* ---------- panes that open over the others (sidebar, player) ---------- */
+.overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  background: rgba(0, 0, 0, 0.28);
+  animation: fade-in 0.16s ease;
+}
+.overlay-backdrop.clear {
+  background: none;
+}
+.sidebar.overlay {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 25;
+  width: 250px;
+  padding-left: max(8px, env(safe-area-inset-left));
+  box-shadow: 8px 0 30px rgba(0, 0, 0, 0.35);
+  animation: slide-in-left 0.18s ease;
+}
+.player-pane.overlay {
+  position: fixed;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 25;
+  width: 320px;
+  padding-right: max(20px, env(safe-area-inset-right));
+  padding-top: max(14px, env(safe-area-inset-top));
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.35);
+  animation: slide-in-right 0.18s ease;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes slide-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes slide-in-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+/* sidebar: playlist drop target, suggestions */
+.nav-item.drop {
+  background: var(--accent);
+  color: #fff;
+}
+.nav-item.drop .nav-icon,
+.nav-item.drop small {
+  color: #fff;
+}
+.nav-item.ghost {
+  color: var(--muted);
+}
+.nav-item.ghost small {
+  font-weight: 500;
+  font-style: italic;
+}
+.nav-item.ghost:hover {
+  color: var(--text);
+}
+
+/* search above the list when the sidebar is not docked */
+.app.wide .search.mobile {
+  padding: 0 10px 8px;
+}
+.app.wide .search.mobile input {
+  font-size: 13px;
+  padding: 5px 10px 5px 27px;
+  background-position: 8px center;
+  background-size: 13px;
+}
+
+/* ---------- add songs picker ---------- */
+.picker {
+  width: min(560px, 100%);
+  height: min(720px, 86vh);
+}
+.picker .sheet-head {
+  border-bottom: 0;
+  padding-bottom: 8px;
+}
+.picker-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.picker-title small {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.picker-search {
+  padding: 0 14px 8px;
+}
+.picker-search input {
+  font-size: 15px;
+  padding: 8px 12px 8px 32px;
+  background-position: 11px center;
+  background-size: 14px;
+}
+.picker-chips {
+  display: flex;
+  gap: 6px;
+  padding: 0 14px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+}
+.chip {
+  flex: none;
+  border: 0;
+  border-radius: 14px;
+  padding: 4px 11px;
+  background: var(--field);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.chip.on {
+  background: var(--accent);
+  color: #fff;
+}
+.picker-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+  -webkit-overflow-scrolling: touch;
+}
+.pick-row {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pick-row.active {
+  background: var(--row-alt);
+}
+.pick-check {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--track);
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.pick-row.on .pick-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.pick-check svg {
+  width: 16px;
+  height: 16px;
+}
+.pick-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pick-text b,
+.pick-text small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pick-text b {
+  font-weight: 500;
+  font-size: 14px;
+}
+.pick-text small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.pick-key {
+  flex: none;
+  color: var(--muted);
+  width: 34px;
+  text-align: right;
+}
+.picker-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .picker-keys {
+    display: none;
+  }
+}
+@media (max-width: 899px) {
+  /* a full screen sheet on phones */
+  .picker-backdrop {
+    align-items: stretch;
+  }
+  .picker.sheet {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    border: 0;
+    padding-top: env(safe-area-inset-top);
+  }
+  .picker-search input {
+    font-size: 16px;
+    padding: 9px 12px 9px 34px;
+  }
+  .pick-text b {
+    font-size: 16px;
+  }
+  .chip {
+    font-size: 13px;
+    padding: 6px 12px;
+  }
+}
+
+/* ---------- add to playlist popover ---------- */
+.popover-catcher {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+}
+.pl-menu {
+  width: 250px;
+}
+.pl-menu button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.menu-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 6px 10px 4px;
+}
+.menu-check {
+  flex: none;
+  width: 16px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--accent);
+}
+.pl-menu button:hover .menu-check,
+.pl-menu button:focus-visible .menu-check {
+  color: #fff;
+}
+.menu-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-menu small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.pl-menu button:hover small {
+  color: inherit;
+}
+.pl-menu hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 4px 6px;
+}
+.menu-new {
+  display: flex;
+  gap: 6px;
+  padding: 4px 6px;
+}
+.menu-new input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--field);
+  padding: 5px 8px;
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.menu-new .btn {
+  display: block;
+  width: auto;
+}
+@media (max-width: 899px) {
+  .menu-new input {
+    font-size: 16px;
+  }
+}
+
+/* sidebar not docked: the app icon alone, so the list title has room */
+.app.tier-md .topbar .brand span,
+.app.tier-md .topbar .brand .gh,
+.app.tier-lg .topbar .brand span,
+.app.tier-lg .topbar .brand .gh {
+  display: none;
 }
