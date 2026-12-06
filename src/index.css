@@ -871,6 +871,9 @@ svg {
 .pl-title small a {
   color: inherit;
 }
+.topbar:has(.rename) .grow {
+  display: none;
+}
 .topbar .rename {
   flex: 1;
   font-size: 20px;
@@ -1677,7 +1680,7 @@ svg.bar.repeat-close {
   align-items: center;
 }
 /* record sits right beside play, the two read as one transport */
-.transport-buttons > :last-child {
+.transport-buttons > .rec-controls {
   justify-self: start;
   margin-left: 14px;
 }
@@ -2807,6 +2810,11 @@ input.range::-moz-range-thumb {
   .player-pane.overlay {
     width: 360px;
   }
+  /* the docked pane stays 320px: slightly tighter segments so three labels fit */
+  .player-pane .seg-group button {
+    font-size: 13px;
+    padding-inline: 3px;
+  }
 }
 .player-pane.overlay .pane-head {
   flex: none;
@@ -3669,7 +3677,7 @@ button.set-row:active {
 }
 
 /* ---------- sideways phones: keep clear of the notch, give the chart the height ---------- */
-.app.narrow {
+.app {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
 }
@@ -3688,6 +3696,10 @@ button.set-row:active {
   .mobile-player {
     padding-block: 3px;
     padding-bottom: max(3px, env(safe-area-inset-bottom));
+  }
+  /* the bar is thin here: the up arrow's tap area must not reach into the chart */
+  .mobile-player .updown button:first-child::after {
+    inset: -3px -6px 0;
   }
 }
 

@@ -193,6 +193,13 @@ export function usePaneWidth(key: string, min: number, max: number, share = 1) {
 export function useOnScreen<T extends HTMLElement>(x: number, y: number, deps: unknown[] = []) {
   const ref = useRef<T>(null)
   const [pos, setPos] = useState({ left: x, top: y })
+  // measure again when the window changes size (a phone turned sideways with a menu open)
+  const [size, setSize] = useState(0)
+  useEffect(() => {
+    const h = () => setSize((n) => n + 1)
+    window.addEventListener('resize', h)
+    return () => window.removeEventListener('resize', h)
+  }, [])
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
@@ -203,6 +210,6 @@ export function useOnScreen<T extends HTMLElement>(x: number, y: number, deps: u
       top: Math.max(m, Math.min(y, innerHeight - r.height - m)),
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [x, y, ...deps])
+  }, [x, y, size, ...deps])
   return [ref, pos] as const
 }
