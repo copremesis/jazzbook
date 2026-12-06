@@ -168,7 +168,7 @@ export function Editor({ song, onSave, onCancel, notation, spelling }: Props) {
             </div>
             <div className="keypad-row wrap">
               {MARKS.map(([m, title, label]) => (
-                <button key={m} className={`kp kp-mark${m === '⏎' ? ' kp-enter' : ''}`} title={title} aria-label={m === '⏎' ? 'New line' : undefined} onClick={() => insert(m)}>
+                <button key={m} className={`kp kp-mark${m === '⏎' ? ' kp-enter' : label ? '' : ' mono'}`} title={title} aria-label={m === '⏎' ? 'New line' : undefined} onClick={() => insert(m)}>
                   {label ?? m}
                 </button>
               ))}

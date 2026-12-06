@@ -1281,12 +1281,16 @@ export default function App() {
 }
 
 /** Inline name field: Enter or leaving it saves, Esc keeps the old name. */
+// the typed text lives outside the field, so it survives the field moving (an iPad turned between layouts)
+let renameDraft: { name: string; text: string } | null = null
+
 function RenameInput({ name, onDone }: { name: string; onDone: (name: string | null) => void }) {
-  const [v, setV] = useState(name)
+  const [v, setV] = useState(() => (renameDraft?.name === name ? renameDraft.text : name))
   const done = useRef(false)
   const finish = (n: string | null) => {
     if (done.current) return
     done.current = true
+    renameDraft = null
     onDone(n)
   }
   return (
@@ -1295,7 +1299,10 @@ function RenameInput({ name, onDone }: { name: string; onDone: (name: string | n
       autoFocus
       value={v}
       onFocus={(e) => e.currentTarget.select()}
-      onChange={(e) => setV(e.target.value)}
+      onChange={(e) => {
+        setV(e.target.value)
+        renameDraft = { name, text: e.target.value }
+      }}
       onBlur={() => finish(v.trim() ? v : null)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') finish(v.trim() ? v : null)

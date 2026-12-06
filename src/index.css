@@ -2442,6 +2442,10 @@ input.range::-moz-range-thumb {
 .kp.acc {
   font-size: 16px;
 }
+/* bar lines and repeat signs are typed syntax: monospace keeps | || |] apart */
+.kp.kp-mark.mono {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+}
 .kp.kp-enter {
   flex-basis: 100%;
 }
@@ -3675,8 +3679,13 @@ button.set-row:active {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
 }
-/* the bottom bar spans the pane edge to edge; its controls stay clear of the notch */
 .mobile-player {
+  padding-left: var(--bar-pad, 12px);
+  padding-right: var(--bar-pad, 12px);
+}
+/* phones: the bar spans the fixed song pane edge to edge, so its controls keep clear of the notch
+   (wider layouts already sit inside the padded .app) */
+.app.narrow .mobile-player {
   padding-left: max(var(--bar-pad, 12px), env(safe-area-inset-left));
   padding-right: max(var(--bar-pad, 12px), env(safe-area-inset-right));
 }
