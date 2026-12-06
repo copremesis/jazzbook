@@ -598,12 +598,13 @@ svg {
 .list-row.odd {
   background: var(--row-alt);
 }
+/* .list-body raises these over the striping rules, including the phone one that clears odd rows */
 @media (hover: hover) {
-  .list-row:hover {
+  .list-body .list-row:not(.selected):hover {
     background: var(--row-hover);
   }
 }
-.list-row.menu-open {
+.list-body .list-row.menu-open:not(.selected) {
   background: var(--select);
 }
 .list-row.selected {
@@ -2045,6 +2046,9 @@ input.range::-moz-range-thumb {
   align-items: center;
   gap: 10px;
 }
+.mobile-player .transport-buttons > .rec-controls {
+  margin-left: 0;
+}
 .mobile-player .chorus-info {
   display: none;
 }
@@ -2814,6 +2818,9 @@ input.range::-moz-range-thumb {
   .player-pane .seg-group button {
     font-size: 13px;
     padding-inline: 3px;
+  }
+  .player-pane select.popup {
+    font-size: 15px;
   }
 }
 .player-pane.overlay .pane-head {
