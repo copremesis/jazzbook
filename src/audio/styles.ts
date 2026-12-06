@@ -2,6 +2,7 @@
 import { bassNote, chordTones, pitchClass, voiceChord, type Chord } from '../lib/chords'
 import { swingVoice, voiceFor, type VoiceMode } from './voicing'
 import type { Drum } from './drums'
+import { COMP_RHYTHMS } from './compRhythms'
 
 export type Track = 'chords' | 'pad' | 'bass' | 'drums'
 
@@ -486,14 +487,24 @@ function rootFifthBass(m: MeasureInput, out: NoteEvent[], pattern: [number, 'r' 
   }
 }
 
-// Smoothed onset count, position and voicing sizes from scripts/swing-reference.json.
-const COMP_COUNT = [6, 25, 36, 24, 9]
-const COMP_PHASE = [15, 8, 11, 12, 12, 12, 11, 13]
+// Voicing sizes and spreads from scripts/swing-reference.json; rhythms come from compRhythms.ts.
 const COMP_SIZE = [13, 23, 38, 21, 5]
 const COMP_SPREAD = [8, 11, 12, 14, 16, 19, 22]
 let compTie = false
 let compLast = -4
-let compFigure: number[] = []
+let compClock = 0
+let compRhythm: number[][] = []
+let compRhythmIndex = -1
+const RHYTHMS = COMP_RHYTHMS.map((r) => r.split(' ').map((h) => [parseInt(h[0], 16), Number(h.slice(1))]))
+
+/** the next two-bar figure: about as busy as the moment wants, sometimes the same one again */
+function chooseRhythm(energy: number, head: boolean, tempo: number) {
+  if (compRhythmIndex >= 0 && rand() < .16) return
+  const target = 2.4 + energy * 3 - (head ? .6 : 0) - Math.max(0, tempo - 180) / 60
+  const weights = RHYTHMS.map((r, i) => (i === compRhythmIndex ? 0 : Math.exp(-((r.length - target) ** 2) / 3)))
+  compRhythmIndex = weightedIndex(weights)
+  compRhythm = RHYTHMS[compRhythmIndex]
+}
 let compTop = 67
 let compHarmony = ''
 let compAnticipation = ''
@@ -501,13 +512,14 @@ let compAnticipation = ''
 function resetSwingPhrase() {
   compTie = false
   compLast = -4
-  compFigure = []
+  compClock = 0
+  compRhythmIndex = -1
   compTop = 67
   compHarmony = ''
   compAnticipation = ''
 }
 
-/** Alternate short answers, sustained accents and space. A figure can carry across the bar line. */
+/** Two-bar figures from real pianists, with pushes and landings added where a change would go unheard. */
 function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
   const B = m.beats
   const energy = m.energy ?? .55
@@ -528,46 +540,45 @@ function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
   }
   const hits: number[] = []
   const spaceAt = (t: number) => t >= 0 && t < B && t - compLast >= gap && hits.every((h) => Math.abs(h - t) >= gap)
-  if (B === 4) {
-    const slots = COMP_PHASE.map((_, i) => i % 2 ? swing8(i >> 1, tempo) : i >> 1)
-    const density = Math.max(.60, .86 + (energy - .42) * .55 - Math.max(tempo - 160, 0) * .0014)
-    const count = weightedIndex(COMP_COUNT.map((w, i) => w * density ** i))
-    const previous = compFigure
-    const figure: number[] = []
-    const echo = !m.first && previous.length > 1 && rand() < .19 + .18 * energy
-    for (let k = 0; k < count; k++) {
-      const weights = COMP_PHASE.map((w, i) => {
-        const t = slots[i]
-        if (!spaceAt(t) || !harmonyAt(t) || (compTie && t < .55)) return 0
-        if (m.blockEnd && t > B - .51) return 0
-        const adjacent = figure.some((h) => Math.abs(h - i) === 1)
-        const repeated = echo && previous.includes(i)
-        const phrase = (m.first && i === 0) || (m.sectionEnd && i === 7)
-        const head = m.role === 'head' || m.role === 'intro'
-        const backToTwo = head && i % 4 === 0
-        return w * (adjacent ? .72 : 1) * (repeated ? 2.8 : 1) * (phrase ? 1.7 : 1) * (backToTwo ? 1.8 : 1)
-      })
-      if (!weights.some(Boolean)) break
-      const slot = weightedIndex(weights)
-      figure.push(slot)
-      hits.push(slots[slot])
+  // pattern hits ring for their written length; added hits get a random one
+  const rings = new Map<number, number>()
+  if (B % 2 === 0) {
+    // Real two-bar figures on a running clock, so half and double bars comp the same way.
+    if (m.first && compClock !== 0) compClock = 0
+    const head = m.role === 'head' || m.role === 'intro'
+    for (let at = 0; at < B;) {
+      if (compClock === 0) chooseRhythm(energy, head, tempo)
+      const span = Math.min(B - at, 8 - compClock)
+      for (const [slot, eighths] of compRhythm) {
+        const pos = slot / 2 - compClock
+        if (pos < 0 || pos >= span) continue
+        const t = slot % 2 ? swing8(at + Math.floor(pos), tempo) : at + pos
+        if (!spaceAt(t) || !harmonyAt(t) || (compTie && t < .55)) continue
+        if (m.blockEnd && t > B - .51) continue
+        hits.push(t)
+        rings.set(t, eighths)
+      }
+      at += span
+      compClock = (compClock + span) % 8
     }
-    compFigure = figure
   } else {
     // Let written accents give odd and changing meters their shape.
     if (chords.length === 1 && B >= 3 && rand() < .65) hits.push(swing8(1, tempo))
     if (chords.length === 1 && B >= 5) hits.push(Math.ceil(B / 2))
-    compFigure = []
   }
 
   for (const c of chords) {
     const key = keyOf(c.chord!)
     if (c.beat === 0 && compAnticipation === key) continue
     // Leave space on repeated harmony. New changes still have to read with the bass muted.
-    if (B === 4 && m.chords.length === 1 && !m.first && !m.final && compHarmony === key) continue
+    if (c.beat === 0 && !m.first && !m.final && compHarmony === key) continue
     if (hits.some((t) => t >= c.beat - .51 && t < c.beat + c.beats && harmonyAt(t) === c.chord)) continue
-    const push = c.beat > 0 ? swing8(c.beat - 1, tempo) : c.beat
-    const t = rand() < .48 && spaceAt(push) && harmonyAt(push) === c.chord ? push : c.beat
+    // a change the figure missed: push it, land on it, or answer just after it
+    const push = c.beat > 0 ? swing8(c.beat - 1, tempo) : -1
+    const late = c.beats > 1 ? swing8(c.beat, tempo) : -1
+    const r = rand()
+    const t = r < .45 && spaceAt(push) && harmonyAt(push) === c.chord ? push
+      : r > .78 && spaceAt(late) && harmonyAt(late) === c.chord ? late : c.beat
     if (spaceAt(t)) hits.push(t)
   }
 
@@ -587,7 +598,10 @@ function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
     const boundary = m.chords[harmony + 1]?.beat
       ?? (push || !m.blockEnd && m.next && keyOf(m.next) === k ? B + Math.min(.9, B / 4) : B)
     const end = Math.min(boundary, hits[i + 1] ?? Infinity)
-    const length = rand() < (push ? .53 : .19) ? .59 + rand() * 1.17 : .09 + rand() ** 1.8 * (tempo >= 150 ? .28 : .34)
+    const written = rings.get(t)
+    const length = written === 1 ? .1 + rand() ** 1.5 * (tempo >= 150 ? .2 : .26)
+      : written ? written / 2 * (.7 + rand() * .3)
+        : rand() < (push ? .53 : .19) ? .59 + rand() * 1.17 : .09 + rand() ** 1.8 * (tempo >= 150 ? .28 : .34)
     const d = Math.max(.09, Math.min(end - time - .042, length))
     const emphasis = (m.first && t < .1) || push || rand() < .24
     const size = 2 + weightedIndex(COMP_SIZE) + Number(m.rich)
@@ -684,9 +698,8 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
     case 'swing':
     case 'twofeel':
     case 'balladSwing': {
-      // the head of a medium swing goes in two (half notes), walking the bridge and into the solos
-      const inTwo = style.family === 'swing' && (m.role === 'head' || m.role === 'intro') && tempo < 200 && m.section !== 'B' && !m.lastOfChorus
-      if (style.family === 'twofeel' || inTwo) walkingBass(m, notes, 2, tempo, true)
+      // swing walks quarter notes all the way through; only the Two-Feel style plays half notes
+      if (style.family === 'twofeel') walkingBass(m, notes, 2, tempo, true)
       else if (style.family === 'balladSwing') walkingBass(m, notes, B >= 4 && m.barInPhrase % 8 >= 6 ? 1 : 2, tempo)
       else walkingBass(m, notes, 1, tempo, true)
       // comping
@@ -711,7 +724,7 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
           D(b, 'ride', b % 2 === 1 ? 0.85 : 0.7)
           if (b % 2 === 1) {
             // in two the ride drops some skip notes
-            if (!inTwo || rand() < 0.5) D(s8(b), 'ride', 0.5)
+            if (style.family !== 'twofeel' || rand() < 0.5) D(s8(b), 'ride', 0.5)
             D(b, 'hatFoot', 0.7)
           }
           D(b, 'kick', 0.12)

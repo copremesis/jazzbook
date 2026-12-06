@@ -11,7 +11,7 @@ const song = songs.find((s) => s.title.toLowerCase().startsWith(title.toLowerCas
 if (!song) throw new Error('no song ' + title)
 const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
 const nm = (n: number) => NAMES[n % 12] + (Math.floor(n / 12) - 1)
-const perf = buildPerformance(song as never, { ...DEFAULT_SETTINGS, countIn: 'off', style, repeats: +repeats, intro: extra.includes('intro'), trade4: extra.includes('trade') })
+const perf = buildPerformance(song as never, { ...DEFAULT_SETTINGS, countIn: 'off', style, repeats: +repeats, barLength: (Number(process.env.BAR) || 1) as never, embellish: !!process.env.EMB, intro: extra.includes('intro'), trade4: extra.includes('trade') })
 const measures = buildMeasures(parseMusic(song.music))
 const starts = perf.visuals.filter((v) => v.beat === 0 && (v.order >= 0 || v.intro))
 console.log(song.title, '|', perf.style.name, '| tempo', starts[0].tempo)

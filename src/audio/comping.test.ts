@@ -165,12 +165,25 @@ describe('band arrangement', () => {
       const vs = perf.visuals.filter((v) => v.chorus === c && v.order >= 0)
       const [a, b] = [vs[0].time, vs.at(-1)!.time]
       const comp = notes(perf, 'chords').filter((e) => e.time >= a && e.time <= b)
-      return { hits: comp.length, vel: comp.reduce((x, e) => x + (e as unknown as { vel: number }).vel, 0) / comp.length, bass: notes(perf, 'bass').filter((e) => e.time >= a && e.time <= b).length }
+      const beats = vs.filter((v) => v.beat === 0).length * 4
+      return { beats, vel: comp.reduce((x, e) => x + (e as unknown as { vel: number }).vel, 0) / comp.length, bass: notes(perf, 'bass').filter((e) => e.time >= a && e.time <= b).length }
     }
     const head = byChorus(0)
     const solo = byChorus(2)
-    expect(head.bass).toBeLessThan(solo.bass) // in two, then walking
+    // the bass walks quarter notes in the head too
+    expect(head.bass).toBeGreaterThanOrEqual(head.beats - 4)
     expect(head.vel).toBeLessThan(solo.vel)
+  })
+  test('half bars comp with real figures: off the beat, not just on each change', () => {
+    const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 2, barLength: .5, arrange: false })
+    const spb = 60 / perf.visuals[0].tempo
+    const starts = perf.visuals.filter((v) => v.order >= 0).map((v) => v.time)
+    const comp = notes(perf, 'chords')
+    const offbeat = comp.filter((e) => {
+      const beat = (e.time - starts[0]) / spb
+      return Math.abs(beat - Math.round(beat)) > .2
+    })
+    expect(offbeat.length / comp.length).toBeGreaterThan(.25)
   })
   test('an intro plays the last four bars in, and trading fours leaves the drums alone', () => {
     const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 4, intro: true, trade4: true })
