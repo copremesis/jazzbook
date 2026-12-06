@@ -296,6 +296,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
         density: s.comping === 'sparse' ? -1 : s.comping === 'busy' ? 1 : 0,
         twoFeel: s.twoFeel,
         pad: !!inst('pad'),
+        bass: !!inst('bass'),
         blockEnd: ((!!s.loop || forever) && !nextSlot) || final || (nextTrade && !trade),
         role,
         energy: slot.intro ? 0.3 : energyOf(chorus, pos),

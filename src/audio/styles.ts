@@ -146,6 +146,7 @@ export interface MeasureInput {
   density?: number // -1 sparse, 0 normal, 1 busy comping
   twoFeel?: boolean // swing heads in two
   pad: boolean // pad track enabled
+  bass?: boolean // bass track enabled
   blockEnd?: boolean // last bar of a loop block: the next block starts fresh, so nothing is pushed over the bar line
   role?: Role // where the band is in the tune
   energy?: number // 0 quiet .. 1 burning; the band builds through the solos and drops back for the heads
@@ -502,7 +503,8 @@ const RHYTHMS = COMP_RHYTHMS.map((r) => r.split(' ').map((h) => [parseInt(h[0], 
 /** the next two-bar figure: about as busy as the moment wants, sometimes the same one again */
 function chooseRhythm(energy: number, head: boolean, tempo: number, density: number) {
   if (compRhythmIndex >= 0 && rand() < .16) return
-  const target = Math.max(1, 2.4 + energy * 3 - (head ? .6 : 0) - Math.max(0, tempo - 180) / 60 + density * 2.4)
+  const normal = 2.4 + energy * 3 - (head ? .6 : 0) - Math.max(0, tempo - 180) / 60
+  const target = density < 0 ? Math.max(1, normal - 2.4) : normal + density * 2.4
   const weights = RHYTHMS.map((r, i) => (i === compRhythmIndex ? 0 : Math.exp(-((r.length - target) ** 2) / 3)))
   compRhythmIndex = weightedIndex(weights)
   compRhythm = RHYTHMS[compRhythmIndex]
@@ -578,8 +580,8 @@ function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
     // Leave space on repeated harmony. New changes still have to read with the bass muted.
     if (figures && c.beat === 0 && !m.first && !m.final && compHarmony === key) continue
     if (hits.some((t) => t >= c.beat - .51 && t < c.beat + c.beats && harmonyAt(t) === c.chord)) continue
-    // sparse comping lets the bass state some changes alone
-    if (figures && (m.density ?? 0) < 0 && !m.first && rand() < .5) continue
+    // sparse comping lets the bass state some changes alone, when there is a bass
+    if (figures && (m.density ?? 0) < 0 && m.bass !== false && !m.first && rand() < .5) continue
     // a change the figure missed: push it, land on it, or answer just after it
     const push = c.beat > 0 ? swing8(c.beat - 1, tempo) : -1
     const late = c.beats > 1 ? swing8(c.beat, tempo) : -1
@@ -706,7 +708,7 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
     case 'twofeel':
     case 'balladSwing': {
       // swing walks quarter notes all the way through unless asked to take the head in two
-      const inTwo = !!m.twoFeel && style.family === 'swing' && (m.role === 'head' || m.role === 'intro') && tempo < 200 && m.section !== 'B' && !m.lastOfChorus
+      const inTwo = !!m.twoFeel && style.family === 'swing' && (m.role === 'head' || m.role === 'intro') && !m.lastOfChorus
       if (style.family === 'twofeel' || inTwo) walkingBass(m, notes, 2, tempo, true)
       else if (style.family === 'balladSwing') walkingBass(m, notes, B >= 4 && m.barInPhrase % 8 >= 6 ? 1 : 2, tempo)
       else walkingBass(m, notes, 1, tempo, true)
