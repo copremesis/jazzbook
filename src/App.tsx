@@ -135,6 +135,8 @@ export default function App() {
   const [installOpen, setInstallOpen] = useState(false)
   const layout = useLayout()
   const { wide, tier, overlay, closeOverlay } = layout
+  // touch screens get bigger menu rows (index.css)
+  const coarse = matchMedia('(pointer: coarse)').matches
   // a sheet opens on its own: the drawer it was opened from closes behind it
   useEffect(() => {
     if (dialog && dialog !== 'about') closeOverlay()
@@ -1214,7 +1216,7 @@ export default function App() {
       {plMenu && <PlaylistMenu songIds={plMenu.ids} playlists={user.playlists} x={plMenu.x} y={plMenu.y} onClose={() => setPlMenu(null)} onToast={setToast} />}
       {installOpen && <InstallHint onClose={() => setInstallOpen(false)} />}
       {menu && (
-        <div className="menu" style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - (wide ? 230 : 310))), top: Math.max(8, Math.min(menu.y, window.innerHeight - menu.items.length * (wide ? 34 : 46) - 24)) }} onClick={(e) => e.stopPropagation()}>
+        <div className="menu" style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - (coarse ? 260 : 230))), top: Math.max(8, Math.min(menu.y, window.innerHeight - menu.items.length * (coarse ? 46 : 34) - 24)) }} onClick={(e) => e.stopPropagation()}>
           {menu.items.map((it, i) => (
             <Fragment key={it.label}>
               {(it.group || it.sep) && i > 0 && <hr />}

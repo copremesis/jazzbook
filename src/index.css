@@ -2053,7 +2053,7 @@ input.range::-moz-range-thumb {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.18);
 }
 /* phones: a sheet up from the bottom, with a grabber */
-@media (max-width: 599px) {
+@media (max-width: 599px), (max-height: 500px) {
   .sheet-backdrop {
     align-items: flex-end;
   }
@@ -2074,7 +2074,7 @@ input.range::-moz-range-thumb {
   }
 }
 /* tablets: a card in the middle */
-@media (min-width: 600px) and (max-width: 899px) {
+@media (min-width: 600px) and (max-width: 899px) and (min-height: 501px) {
   .sheet-backdrop {
     padding: max(24px, env(safe-area-inset-top)) 24px;
   }
@@ -2116,7 +2116,9 @@ input.range::-moz-range-thumb {
 }
 .sheet a {
   color: var(--accent);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
 }
 .sheet-body h4 {
   margin: 4px 0 0;
@@ -2819,8 +2821,14 @@ input.range::-moz-range-thumb {
     display: none;
   }
 }
-@media (max-width: 599px) {
-  /* a full screen sheet on phones */
+/* iPhone Safari zooms into inputs under 16px */
+@media (max-width: 899px) {
+  .picker-search input {
+    font-size: 16px;
+  }
+}
+@media (max-width: 599px), (max-height: 500px) {
+  /* a full screen sheet on phones, upright or sideways */
   .picker-backdrop {
     align-items: stretch;
   }
@@ -3199,25 +3207,10 @@ button.set-row:active {
 }
 
 /* ---------- touch: 44px targets and readable text on phones and tablets ---------- */
-@media (pointer: coarse) and (max-width: 899px) {
-  .btn {
-    min-height: 44px;
-    padding: 10px 16px;
-    border-radius: 10px;
-    font-size: 16px;
-  }
-  .btn.small {
-    min-height: 36px;
-    padding: 6px 14px;
-    font-size: 15px;
-  }
+@media (pointer: coarse) {
   .btn-icon {
     width: 44px;
     height: 44px;
-  }
-  .btn-icon svg {
-    width: 22px;
-    height: 22px;
   }
   .menu {
     min-width: 230px;
@@ -3231,12 +3224,35 @@ button.set-row:active {
   .menu-label {
     font-size: 13px;
   }
+  .sheet-done {
+    padding: 10px 10px;
+  }
+  .set-row {
+    min-height: 46px;
+    padding: 0 14px;
+  }
+}
+@media (pointer: coarse) and (max-width: 899px) {
+  .btn {
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 16px;
+  }
+  .btn.small {
+    min-height: 36px;
+    padding: 6px 14px;
+    font-size: 15px;
+  }
+  .btn-icon svg {
+    width: 22px;
+    height: 22px;
+  }
   .sheet-head h3 {
     font-size: 17px;
   }
   .sheet-done {
     font-size: 17px;
-    padding: 10px 10px;
   }
   .sheet-body {
     font-size: 15px;
@@ -3249,8 +3265,6 @@ button.set-row:active {
     letter-spacing: 0.02em;
   }
   .set-row {
-    min-height: 46px;
-    padding: 0 14px;
     font-size: 16px;
   }
   .set-row select {
@@ -3277,6 +3291,10 @@ button.set-row:active {
   }
   .prow {
     min-height: 44px;
+  }
+  /* instrument names need more room than the labels */
+  .mixer-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
   .prow-label small {
     font-size: 12px;
