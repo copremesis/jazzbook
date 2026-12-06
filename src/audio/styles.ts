@@ -153,7 +153,7 @@ export interface MeasureInput {
   final?: boolean // last bar before the ending
 }
 
-/** intro: the band plays the last bars in; head: the tune (lighter, a two-feel in medium swing); solo: choruses that build; out: the last head */
+/** intro: the band plays the last bars in; head: the tune (lighter comping); solo: choruses that build; out: the last head */
 export type Role = 'intro' | 'head' | 'solo' | 'out'
 
 let seed = 1
@@ -542,9 +542,10 @@ function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
   const spaceAt = (t: number) => t >= 0 && t < B && t - compLast >= gap && hits.every((h) => Math.abs(h - t) >= gap)
   // pattern hits ring for their written length; added hits get a random one
   const rings = new Map<number, number>()
-  if (B % 2 === 0) {
+  if (B === 2 || B === 4 || B === 8) {
     // Real two-bar figures on a running clock, so half and double bars comp the same way.
-    if (m.first && compClock !== 0) compClock = 0
+    // Sections, choruses and loop passes start a fresh figure.
+    if (m.first || m.barInPhrase === 0) compClock = 0
     const head = m.role === 'head' || m.role === 'intro'
     for (let at = 0; at < B;) {
       if (compClock === 0) chooseRhythm(energy, head, tempo)
@@ -562,7 +563,8 @@ function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
       compClock = (compClock + span) % 8
     }
   } else {
-    // Let written accents give odd and changing meters their shape.
+    // Let written accents give odd and changing meters their shape. The next 4/4 bar starts a figure.
+    compClock = 0
     if (chords.length === 1 && B >= 3 && rand() < .65) hits.push(swing8(1, tempo))
     if (chords.length === 1 && B >= 5) hits.push(Math.ceil(B / 2))
   }
@@ -723,8 +725,7 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
         for (let b = 0; b < B; b++) {
           D(b, 'ride', b % 2 === 1 ? 0.85 : 0.7)
           if (b % 2 === 1) {
-            // in two the ride drops some skip notes
-            if (style.family !== 'twofeel' || rand() < 0.5) D(s8(b), 'ride', 0.5)
+            D(s8(b), 'ride', 0.5)
             D(b, 'hatFoot', 0.7)
           }
           D(b, 'kick', 0.12)

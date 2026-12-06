@@ -303,7 +303,7 @@ export function PlayerPanel(props: PlayerProps) {
       </div>
       <hr />
       <div className="checks">
-        <label className="check" title="A lighter first chorus (in two for medium swing), solos that build, the last head and a final chord">
+        <label className="check" title="A lighter first chorus, solos that build, the last head and a final chord">
           <input type="checkbox" checked={settings.arrange} onChange={(e) => onChange({ arrange: e.target.checked }, true)} />
           Band Arrangement
         </label>
