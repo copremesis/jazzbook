@@ -238,6 +238,16 @@ export function PlayerPanel(props: PlayerProps) {
           ))}
         </div>
       </div>
+      <div className="seg" title="How often the piano plays in the swing styles">
+        <span>Comping</span>
+        <div className="seg-group">
+          {(['sparse', 'normal', 'busy'] as const).map((c) => (
+            <button key={c} className={settings.comping === c ? 'on' : ''} onClick={() => onChange({ comping: c }, true)}>
+              {c[0].toUpperCase() + c.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
       <hr />
       <div className="volume">
         <svg viewBox="0 0 24 24" aria-hidden>
@@ -314,6 +324,10 @@ export function PlayerPanel(props: PlayerProps) {
         <label className="check" title="Four bars you, four bars drums, in the chorus before the last head">
           <input type="checkbox" checked={settings.trade4} disabled={!settings.arrange} onChange={(e) => onChange({ trade4: e.target.checked }, true)} />
           Trade Fours with Drums
+        </label>
+        <label className="check" title="In swing, the bass plays half notes through the head and walks from the solos">
+          <input type="checkbox" checked={settings.twoFeel} disabled={!settings.arrange} onChange={(e) => onChange({ twoFeel: e.target.checked }, true)} />
+          Head in Two
         </label>
       </div>
       <hr />

@@ -25,6 +25,10 @@ export interface PlaySettings {
   style: string // style id ('' = from song)
   barLength: 0.5 | 1 | 2
   rich: boolean
+  /** how often the piano plays in swing styles */
+  comping: 'sparse' | 'normal' | 'busy'
+  /** in swing, the bass plays half notes through the head (band arrangement) and walks from the solos */
+  twoFeel: boolean
   practiceTempo: number // bpm added each chorus
   practiceTranspose: number // semitones added each chorus (0 = off)
   countIn: 'off' | '1' | '2'
@@ -54,6 +58,8 @@ export const DEFAULT_SETTINGS: PlaySettings = {
   style: '',
   barLength: 1,
   rich: false,
+  comping: 'normal',
+  twoFeel: false,
   practiceTempo: 0,
   practiceTranspose: 0,
   countIn: '1',
@@ -287,6 +293,8 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
         first: phrased ? !!m.section || i === 0 || group(slots[i - 1]) !== group(slot) : k === startAt && firstPass === 0,
         lastOfChorus: phrased && newGroup,
         rich: s.rich,
+        density: s.comping === 'sparse' ? -1 : s.comping === 'busy' ? 1 : 0,
+        twoFeel: s.twoFeel,
         pad: !!inst('pad'),
         blockEnd: ((!!s.loop || forever) && !nextSlot) || final || (nextTrade && !trade),
         role,

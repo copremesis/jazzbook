@@ -185,6 +185,18 @@ describe('band arrangement', () => {
     })
     expect(offbeat.length / comp.length).toBeGreaterThan(.25)
   })
+  test('comping density and a head in two follow the settings', () => {
+    const hits = (comping: 'sparse' | 'normal' | 'busy') =>
+      notes(buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 3, comping }), 'chords').length
+    expect(hits('sparse')).toBeLessThan(hits('normal') * .8)
+    expect(hits('busy')).toBeGreaterThan(hits('normal') * 1.2)
+    const bass = (twoFeel: boolean) => {
+      const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 3, twoFeel })
+      const end = perf.visuals.find((v) => v.chorus === 1)!.time
+      return notes(perf, 'bass').filter((e) => e.time < end - .05).length
+    }
+    expect(bass(true)).toBeLessThan(bass(false) * .8)
+  })
   test('an intro plays the last four bars in, and trading fours leaves the drums alone', () => {
     const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 4, intro: true, trade4: true })
     const intro = perf.visuals.filter((v) => v.intro && v.beat === 0)

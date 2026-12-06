@@ -166,6 +166,7 @@ export function mergePrefs(saved: SavedPrefs | undefined): AppPrefs {
     play.click1 = DEFAULT_SETTINGS.click1
     play.click2 = DEFAULT_SETTINGS.click2
   }
+  if (!['sparse', 'normal', 'busy'].includes(play.comping)) play.comping = DEFAULT_SETTINGS.comping
   if (!CLICK_SOUNDS.some((c) => c.id === play.click1)) play.click1 = DEFAULT_SETTINGS.click1
   if (!CLICK_SOUNDS.some((c) => c.id === play.click2)) play.click2 = DEFAULT_SETTINGS.click2
   return { ...DEFAULT_PREFS, ...prefs, play, version: DEFAULT_PREFS.version }
