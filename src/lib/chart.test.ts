@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { buildMeasures, parseMusic, playOrder, serializeMusic, type Measure } from './chart'
+import { buildMeasures, extraGap, parseMusic, playOrder, serializeMusic, type Measure } from './chart'
 import { useSharps } from './chords'
 import { encodeLink, parseLink, type Song } from './ireal'
 import { cellsToText, normalizeChord, textToCells } from './textchart'
@@ -154,5 +154,17 @@ describe('loop playback', () => {
     const { buildPerformance, DEFAULT_SETTINGS } = await play()
     const perf = buildPerformance(byTitle("Ain't She Sweet"), { ...DEFAULT_SETTINGS, countIn: 'off', loop: [2, 3] }, 10_000_001)
     expect(perf.visuals.find((v) => v.order >= 0)?.measure).toBe(3)
+  })
+})
+
+describe('extraGap', () => {
+  test('a section row gets room for its letter box, except the first row', () => {
+    expect(extraGap([{ section: 'A' }], 0)).toBe(0)
+    expect(extraGap([{ section: 'B' }], 3)).toBeCloseTo(0.2)
+    expect(extraGap([{}, {}], 3)).toBe(0)
+  })
+  test('spacer lines add to it', () => {
+    expect(extraGap([{ spacer: 1, section: 'C' }], 2)).toBeCloseTo(0.65)
+    expect(extraGap([{ spacer: 2 }], 0)).toBeCloseTo(0.9)
   })
 })

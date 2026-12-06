@@ -802,12 +802,14 @@ export default function App() {
 
   // the list keeps the width it will have once a song opens and the player docks beside it
   const sidebarPx = layout.sidebarDocked ? (sidebarW.width ?? 220) : 0
+  // the same limit before and after the first song opens, so a resized list doesn't jump
+  const dockedPlayerW = layout.playerDocked ? 'var(--player-w)' : '0px'
   const libraryStyle: CSSProperties | undefined = !wide
     ? undefined
     : libraryW.width
-      ? { flex: '0 1 auto', width: libraryW.width, maxWidth: `calc((100% - ${sidebarPx + (song && layout.playerDocked ? 320 : 0)}px) / 2)` }
+      ? { flex: '0 1 auto', width: libraryW.width, maxWidth: `calc((100% - ${sidebarPx}px - ${dockedPlayerW}) / 2)` }
       : !song && layout.playerDocked
-        ? { flex: '0 1 auto', width: `calc((100% - ${sidebarPx + 320}px) / 3)` }
+        ? { flex: '0 1 auto', width: `calc((100% - ${sidebarPx}px - var(--player-w)) / 3)` }
         : undefined
   const plCount = currentList.songs.length
   // the name field takes the title's place: in the header on wide screens, in the list picker on phones

@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { CELLS_PER_ROW, parseMusic, type Cell } from '../lib/chart'
+import { CELLS_PER_ROW, extraGap, parseMusic, type Cell } from '../lib/chart'
 import { chordParts, displayChord, prettyKey, transposeKey, type Chord, type Spelling } from '../lib/chords'
 import type { Song } from '../lib/ireal'
 import { memorizeStages } from '../lib/memorize'
@@ -171,13 +171,6 @@ function Bar({ kind, side }: { kind: string; side: 'left' | 'right' }) {
 const BAR_ROOM: Record<string, number> = { '}': 0.34, Z: 0.24, ']': 0.2 }
 
 const SECTION_LABEL: Record<string, string> = { i: 'In', v: 'V' }
-
-// space above a row beyond the usual 0.8 cell, in cells: spacer lines, and room for a section box
-// (it rises 0.68 cell above the row) to clear the bar lines of the row before; the first row has none
-function extraGap(row: { spacer?: number; section?: string }[], r: number) {
-  const spacer = row.reduce((m, c) => Math.max(m, c.spacer ?? 0), 0)
-  return 0.45 * spacer + (r > 0 && row.some((c) => c.section) ? 0.2 : 0)
-}
 
 export function ChartView({ song, transpose, notation, showAlt, spelling = 'auto', memorizeChorus = null, memorizeRange, activeCell, activeMeasure, onCellTap, selection, onSelect, onClearSelection, styleLabel, compact }: Props) {
   const cells = useMemo(() => parseMusic(song.music), [song.music])

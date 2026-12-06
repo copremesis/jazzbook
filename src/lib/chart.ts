@@ -494,3 +494,10 @@ export function resolvedChords(measures: Measure[], idx: number): MeasureChord[]
   }
   return m ? m.chords : []
 }
+
+// space above a row beyond the usual 0.8 cell, in cells: spacer lines, and room for a section box
+// (it rises 0.68 cell above the row) to clear the bar lines of the row before; the first row has none
+export function extraGap(row: { spacer?: number; section?: string }[], r: number) {
+  const spacer = row.reduce((m, c) => Math.max(m, c.spacer ?? 0), 0)
+  return 0.45 * spacer + (r > 0 && row.some((c) => c.section) ? 0.2 : 0)
+}

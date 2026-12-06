@@ -19,6 +19,8 @@
 }
 
 :root {
+  /* the player pane: wide enough for instrument names and three-way switches (touch sizes need more) */
+  --player-w: 340px;
   --bg: #1e1e1e;
   --bg2: #262626;
   --pane: #282828;
@@ -168,7 +170,7 @@ svg {
   max-width: 320px;
 }
 .player-pane {
-  width: 320px;
+  width: var(--player-w);
   flex: none;
   background: var(--pane);
   border-left: 1px solid #141414;
@@ -1635,7 +1637,7 @@ svg.bar.repeat-close {
 
 /* ---------- player: transport on top, then labeled rows in named groups ---------- */
 .player {
-  --label-w: 112px;
+  --label-w: 124px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -2119,8 +2121,7 @@ input.range::-moz-range-thumb {
 /* wide screens: the controls stay together instead of spreading over the whole width */
 @media (min-width: 600px) {
   .mobile-player {
-    padding-left: 20px;
-    padding-right: 20px;
+    --bar-pad: 20px;
   }
   .mobile-player .steppers {
     flex: 0 1 420px;
@@ -2801,38 +2802,23 @@ input.range::-moz-range-thumb {
   top: 0;
   bottom: 0;
   z-index: 25;
-  width: 320px;
+  width: calc(var(--player-w) + env(safe-area-inset-right));
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 0;
+  padding: 0 env(safe-area-inset-right) 0 0;
   box-shadow: -8px 0 30px rgba(0, 0, 0, 0.35);
   animation: slide-in-right 0.18s ease;
-}
-/* touch sizes need a wider pane, or the segmented controls run out of room */
-@media (pointer: coarse) {
-  .player-pane.overlay {
-    width: 360px;
-  }
-  /* the docked pane stays 320px: slightly tighter segments so three labels fit */
-  .player-pane .seg-group button {
-    font-size: 13px;
-    padding-inline: 3px;
-  }
-  .player-pane select.popup {
-    font-size: 15px;
-  }
 }
 .player-pane.overlay .pane-head {
   flex: none;
   padding-top: max(10px, env(safe-area-inset-top));
-  padding-right: max(8px, env(safe-area-inset-right));
 }
 .player-pane.overlay .pane-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px max(20px, env(safe-area-inset-right)) 40px 20px;
+  padding: 14px 20px 40px;
 }
 @keyframes fade-in {
   from {
@@ -3508,7 +3494,7 @@ button.set-row:active {
   }
   /* the player sheet: one slider column for every row, rows without cards */
   .player .prow:not(.stack) {
-    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   }
   .player .checks {
     background: none;
@@ -3684,9 +3670,15 @@ button.set-row:active {
 }
 
 /* ---------- sideways phones: keep clear of the notch, give the chart the height ---------- */
-.app {
+.app,
+.app.narrow .chart-pane {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
+}
+/* the bottom bar spans the pane edge to edge; its controls stay clear of the notch */
+.mobile-player {
+  padding-left: max(var(--bar-pad, 12px), env(safe-area-inset-left));
+  padding-right: max(var(--bar-pad, 12px), env(safe-area-inset-right));
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .app.narrow .brand {
@@ -3725,5 +3717,11 @@ button.set-row:active {
 @media (max-height: 500px) and (orientation: landscape) {
   .sheet .player .transport {
     position: static;
+  }
+}
+
+@media (pointer: coarse) {
+  :root {
+    --player-w: 360px;
   }
 }
