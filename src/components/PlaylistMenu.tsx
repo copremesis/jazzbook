@@ -65,7 +65,7 @@ export function PlaylistMenu({ songIds, playlists, x, y, onClose, onToast }: Pro
     <>
       <div className="popover-catcher" onClick={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())} />
       <div className="menu pl-menu" ref={ref} style={pos} role="menu" aria-label="Add to playlist" onClick={(e) => e.stopPropagation()}>
-        <div className="menu-label">{songIds.length === 1 ? 'Add to playlist' : `Add ${count(songIds.length)} to playlist`}</div>
+        <div className="menu-label">{songIds.length === 1 ? 'Add to Playlist' : `Add ${count(songIds.length)} to Playlist`}</div>
         {playlists.map((p) => {
           const n = songIds.filter((s) => p.songs.includes(s)).length
           const state = n === 0 ? 'none' : n === songIds.length ? 'all' : 'some'

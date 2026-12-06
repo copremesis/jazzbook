@@ -17,7 +17,8 @@ interface Props {
 const ROOTS = ['C', 'D', 'E', 'F', 'G', 'A', 'B']
 const ACC = ['b', '#']
 const QUALS = ['maj7', 'm7', '7', 'm7b5', 'dim7', '6', 'm6', 'sus', '7sus', '9', '13', '7b9', '7#9', '7#11', '7alt', 'maj7#11', 'mMaj7', '+', 'm', '69', 'add9', '/']
-const MARKS: [string, string][] = [
+// what it types, its tooltip, and a label when the typed text is not a good one
+const MARKS: [string, string, string?][] = [
   ['|', 'bar'],
   ['||', 'double bar'],
   ['|]', 'final bar'],
@@ -36,9 +37,9 @@ const MARKS: [string, string][] = [
   ['4/4', '4/4 time'],
   ['Q', 'coda'],
   ['S', 'segno'],
-  ['"D.C. al Coda"', 'D.C. al Coda'],
-  ['"D.S. al Coda"', 'D.S. al Coda'],
-  ['"Fine"', 'Fine'],
+  ['"D.C. al Coda"', 'D.C. al Coda', 'D.C. al Coda'],
+  ['"D.S. al Coda"', 'D.S. al Coda', 'D.S. al Coda'],
+  ['"Fine"', 'Fine', 'Fine'],
   ['⏎', 'new line'],
 ]
 
@@ -153,7 +154,7 @@ export function Editor({ song, onSave, onCancel, notation, spelling }: Props) {
                 </button>
               ))}
               {ACC.map((r) => (
-                <button key={r} className="kp" onClick={() => insert(r, true)}>
+                <button key={r} className="kp acc" onClick={() => insert(r, true)}>
                   {r === 'b' ? '♭' : '♯'}
                 </button>
               ))}
@@ -166,9 +167,9 @@ export function Editor({ song, onSave, onCancel, notation, spelling }: Props) {
               ))}
             </div>
             <div className="keypad-row wrap">
-              {MARKS.map(([m, title]) => (
-                <button key={m} className="kp kp-mark" title={title} onClick={() => insert(m)}>
-                  {m}
+              {MARKS.map(([m, title, label]) => (
+                <button key={m} className={`kp kp-mark${m === '⏎' ? ' kp-enter' : ''}`} title={title} aria-label={m === '⏎' ? 'New line' : undefined} onClick={() => insert(m)}>
+                  {label ?? m}
                 </button>
               ))}
             </div>

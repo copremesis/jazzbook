@@ -20,6 +20,8 @@ interface Props {
   multi?: Set<string>
   onSelect: (id: string, mods: SelectMods) => void
   onContext: (song: Song, x: number, y: number) => void
+  /** the row whose menu is open */
+  menuFor?: string
   query: string
   empty?: ReactNode
   /** shown when a search finds nothing */
@@ -93,7 +95,7 @@ function useRowHeight() {
   return row
 }
 
-export function SongList({ songs, sort, onSort, selected, multi, onSelect, onContext, query, empty, searchEmpty, editable, dragIds, foot }: Props) {
+export function SongList({ songs, sort, onSort, selected, multi, onSelect, onContext, menuFor, query, empty, searchEmpty, editable, dragIds, foot }: Props) {
   const list = useMemo(() => {
     const f = filterSongs(songs, query)
     return sort ? sortSongs(f, sort) : f
@@ -210,7 +212,7 @@ export function SongList({ songs, sort, onSort, selected, multi, onSelect, onCon
                 key={s.id}
                 role="option"
                 aria-selected={on}
-                className={`list-row${on ? ' selected' : ''}${selected === s.id && multi?.size ? ' current' : ''}${i % 2 ? ' odd' : ''}${drag === i ? ' dragging' : ''}${dropAt === i && drag !== i ? (drag !== null && drag < i ? ' drop-after' : ' drop-before') : ''}${lift?.from === i ? ' lifted' : ''}`}
+                className={`list-row${on ? ' selected' : ''}${selected === s.id && multi?.size ? ' current' : ''}${i % 2 ? ' odd' : ''}${drag === i ? ' dragging' : ''}${dropAt === i && drag !== i ? (drag !== null && drag < i ? ' drop-after' : ' drop-before') : ''}${lift?.from === i ? ' lifted' : ''}${menuFor === s.id ? ' menu-open' : ''}`}
                 style={{ top: topOf(i) }}
                 onClick={(e) => onSelect(s.id, { toggle: e.metaKey || e.ctrlKey, range: e.shiftKey })}
                 onContextMenu={(e) => {

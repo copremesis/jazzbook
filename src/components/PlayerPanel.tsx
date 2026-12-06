@@ -356,7 +356,7 @@ export function PlayerPanel(props: PlayerProps) {
         </div>
       </Group>
       <Group title="Practice">
-        <Row label="Speed up" sub={settings.practiceTempo ? `+${settings.practiceTempo} bpm a chorus` : 'Off'}>
+        <Row label="Speed up" sub={settings.practiceTempo ? `+${settings.practiceTempo} bpm a chorus` : undefined}>
           <Range label="Speed up each chorus" min={0} max={20} step={1} value={settings.practiceTempo} onChange={(v) => onChange({ practiceTempo: v }, true)} />
         </Row>
         <Row label="Change key" sub={settings.practiceTranspose ? 'Each chorus' : undefined}>

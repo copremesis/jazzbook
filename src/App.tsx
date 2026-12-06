@@ -92,6 +92,8 @@ function useRoute(): [Route, (r: Partial<Route>, replace?: boolean) => void] {
 interface Menu {
   x: number
   y: number
+  /** the song row the menu belongs to: it stays highlighted while the menu is open */
+  songId?: string
   /** `group`: a heading (and a line, past the first) above the item; `sep`: just the line */
   items: { label: string; action: () => void; danger?: boolean; group?: string; sep?: boolean }[]
 }
@@ -580,7 +582,7 @@ export default function App() {
       setMenu({ x, y, items })
       return
     }
-    setMenu({ x, y, items: songItems(s, x, y) })
+    setMenu({ x, y, songId: s.id, items: songItems(s, x, y) })
   }
 
   // ---- playlists ----
@@ -904,7 +906,7 @@ export default function App() {
       <button className="btn primary big" onClick={() => setPicker(userPl.id)}>
         Add Songs
       </button>
-      {wide && <p className="muted small">You can also drag songs onto a playlist in the sidebar, or right-click a song.</p>}
+      {wide && <p className="muted small">{layout.sidebarDocked ? 'You can also drag songs onto a playlist in the sidebar, or right-click a song.' : 'You can also right-click a song in any list to add it.'}</p>}
     </div>
   ) : route.list === 'trash' ? (
     <EmptyState icon="trash" title="Trash is empty" text="Songs you move to the Trash wait here until you delete them for good." />
@@ -1030,7 +1032,7 @@ export default function App() {
             )}
           </div>
           {plHead}
-          {(!wide || !layout.sidebarDocked) && (
+          {(!wide || !layout.sidebarDocked) && !(currentList.pl && plCount === 0 && !query) && (
             <div className="search mobile">
               <input type="search" placeholder={wide ? 'Search' : 'Search songs, composers, styles'} value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search songs" />
             </div>
@@ -1043,6 +1045,7 @@ export default function App() {
             multi={multi}
             onSelect={pickSong}
             onContext={songMenu}
+            menuFor={menu?.songId}
             query={query}
             empty={emptyList}
             searchEmpty={
