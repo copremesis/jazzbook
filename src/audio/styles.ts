@@ -701,7 +701,7 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
     case 'swing':
     case 'twofeel':
     case 'balladSwing': {
-      // swing walks quarter notes all the way through; only the Two-Feel style plays half notes
+      // medium and up-tempo swing walk quarter notes all the way through, the head included
       if (style.family === 'twofeel') walkingBass(m, notes, 2, tempo, true)
       else if (style.family === 'balladSwing') walkingBass(m, notes, B >= 4 && m.barInPhrase % 8 >= 6 ? 1 : 2, tempo)
       else walkingBass(m, notes, 1, tempo, true)
