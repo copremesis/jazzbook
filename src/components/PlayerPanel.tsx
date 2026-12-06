@@ -377,7 +377,7 @@ export function PlayerPanel(props: PlayerProps) {
             <option value="2">2 bars</option>
           </select>
         </Row>
-        <Row label="Volume">
+        <Row label="Count-in volume">
           <Range label="Count-in volume" value={settings.countInVolume} onChange={(v) => onChange({ countInVolume: v }, false)} />
         </Row>
         <Row label="Beat 1">

@@ -243,10 +243,12 @@ function CameraPreview({ stream }: { stream: MediaStream }) {
 function VideoToggle() {
   const u = useUi()
   return (
-    <label className="check rec-check">
-      <input type="checkbox" checked={u.prefs.video} onChange={(e) => setUi({ prefs: { ...u.prefs, video: e.target.checked } })} />
-      Record video too (front camera)
-    </label>
+    <div className="checks">
+      <label className="check rec-check">
+        <input type="checkbox" checked={u.prefs.video} onChange={(e) => setUi({ prefs: { ...u.prefs, video: e.target.checked } })} />
+        <span>Record video too (front camera)</span>
+      </label>
+    </div>
   )
 }
 
@@ -272,8 +274,8 @@ function SetupSheet({ onClose, start }: { onClose: () => void; start: (video: bo
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet rec-setup" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Record yourself">
         <div className="sheet-head">
-          <h3>Record yourself</h3>
-          <button className="btn" onClick={onClose}>
+          <h3>Record Yourself</h3>
+          <button className="sheet-done" onClick={onClose}>
             Cancel
           </button>
         </div>
@@ -295,7 +297,7 @@ function SetupSheet({ onClose, start }: { onClose: () => void; start: (video: bo
               start(u.prefs.video)
             }}
           >
-            Start recording
+            Start Recording
           </button>
         </div>
       </div>
@@ -497,7 +499,7 @@ function TakesPanel({ songId, title, onClose }: { songId: string; title: string;
           <h3>
             Takes <span className="muted rec-title">{title}</span>
           </h3>
-          <button className="btn" onClick={onClose}>
+          <button className="sheet-done" onClick={onClose}>
             Done
           </button>
         </div>

@@ -83,7 +83,7 @@ export function PlaylistMenu({ songIds, playlists, x, y, onClose, onToast }: Pro
                 {state === 'all' ? '✓' : state === 'some' ? '–' : ''}
               </span>
               <span className="menu-text">{p.name}</span>
-              <small>{p.songs.length}</small>
+              {p.songs.length > 0 && <small>{p.songs.length}</small>}
             </button>
           )
         })}
@@ -115,7 +115,7 @@ export function PlaylistMenu({ songIds, playlists, x, y, onClose, onToast }: Pro
             <span className="menu-check" aria-hidden>
               +
             </span>
-            <span className="menu-text">New playlist…</span>
+            <span className="menu-text">New Playlist…</span>
           </button>
         )}
       </div>

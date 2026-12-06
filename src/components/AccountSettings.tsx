@@ -233,7 +233,7 @@ function Account() {
             Privacy
           </a>
         </p>
-        <button className="btn primary wide" disabled={acc.status === 'loading'} onClick={() => void signIn()}>
+        <button className="btn wide" disabled={acc.status === 'loading'} onClick={() => void signIn()}>
           {acc.status === 'loading' ? 'Loading…' : 'Sign In to Sync'}
         </button>
         {acc.error && <p className="account-error">{acc.error}</p>}

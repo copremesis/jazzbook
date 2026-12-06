@@ -829,7 +829,7 @@ export default function App() {
         </small>
         {currentList.pl.note && <small className="pl-note">{currentList.pl.note}</small>}
       </div>
-      {(plCount > 0 || (wide && userPl)) && <div className="pl-actions">
+      {(plCount > 0 || (wide && userPl)) && <div className={`pl-actions${plCount ? '' : ' only-more'}`}>
         {!plCount ? null : userPl ? (
           <button className="btn primary pl-act" onClick={() => setPicker(userPl.id)}>
             <svg viewBox="0 0 24 24" aria-hidden>
@@ -895,7 +895,7 @@ export default function App() {
   ) : route.list === 'mine' ? (
     <EmptyState icon="mine" title="No songs of your own yet" text="Write a chart with the + button, or import one." />
   ) : route.list === 'favorites' ? (
-    <EmptyState icon="favorites" title="No favorites yet" text="Tap the heart on a song to keep it here." />
+    <EmptyState icon="favorites" title="No favorites yet" text="Use the heart on a song to keep it here." />
   ) : route.list === 'viewed' ? (
     <EmptyState icon="viewed" title="Nothing viewed yet" text="Songs you open show up here, newest first." />
   ) : route.list === 'imported' ? (
@@ -1029,7 +1029,7 @@ export default function App() {
             empty={emptyList}
             searchEmpty={
               <EmptyState icon="search" title={`No matches for “${query.trim()}”`} text="Try part of a title, a composer or a style.">
-                <button className="btn" onClick={() => setQuery('')}>
+                <button className="btn big" onClick={() => setQuery('')}>
                   Clear Search
                 </button>
               </EmptyState>
@@ -1291,7 +1291,7 @@ function modalOpen(): boolean {
   return !!document.querySelector(MODAL)
 }
 
-function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+function Sheet({ title, onClose, children, close = 'Done' }: { title: string; onClose: () => void; children: React.ReactNode; close?: string }) {
   // Esc closes the sheet, unless the sign-in window is open over it
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -1306,7 +1306,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
         <div className="sheet-head">
           <h3>{title}</h3>
           <button className="sheet-done" onClick={onClose}>
-            Done
+            {close}
           </button>
         </div>
         <div className="sheet-body">{children}</div>
@@ -1340,7 +1340,7 @@ function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported
     else onImported(all, n)
   }
   return (
-    <Sheet title="Import" onClose={onClose}>
+    <Sheet title="Import" onClose={onClose} close="Cancel">
       <p className="muted">Paste chord chart links (irealb://…) from forums, emails or exported playlists, or open a saved .html/.txt file. Everything stays on this device.</p>
       <textarea className="import-text" value={text} onChange={(e) => setText(e.target.value)} placeholder="irealb://…" />
       {err && <div className="editor-errors">{err}</div>}

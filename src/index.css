@@ -270,9 +270,15 @@ svg {
   border: 0;
   background: none;
   color: var(--muted);
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1;
+  height: 14px;
+  display: grid;
+  place-items: center;
   padding: 0 4px;
+}
+.nav-title {
+  min-height: 14px;
 }
 .nav-item {
   display: flex;
@@ -649,7 +655,8 @@ svg {
   cursor: grabbing;
 }
 .list-row:hover .row-more,
-.list-row.selected .row-more,
+.list-row.selected.current .row-more,
+.list-row.selected:not(.current) .row-more:focus-visible,
 .list-row:hover .row-remove,
 .list-row:hover .col-handle {
   opacity: 1;
@@ -668,7 +675,7 @@ svg {
 .list-foot {
   font-size: 12px;
   color: var(--muted);
-  padding: 6px 12px;
+  padding: 6px 18px;
   border-top: 1px solid var(--line);
   padding-bottom: max(6px, env(safe-area-inset-bottom));
   min-height: 29px;
@@ -787,7 +794,29 @@ svg {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 2px 16px 12px;
+  padding: 2px 18px 12px;
+}
+/* an empty own playlist: its one ⋯ button beside the title */
+.pl-head:has(.only-more) {
+  flex-direction: row;
+  align-items: flex-start;
+}
+.pl-head:has(.only-more) .pl-title {
+  flex: 1;
+}
+.songlist.empty .list-foot.plain {
+  display: none;
+}
+.songlist.empty .list-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.songlist.empty .pl-empty {
+  padding-bottom: 12vh;
+}
+.pl-empty .btn:not(.primary) {
+  color: var(--text);
 }
 .pl-title {
   min-width: 0;
@@ -925,15 +954,15 @@ svg {
 }
 .chart {
   /* 16 cells plus a left gutter for section labels and time signatures */
-  --wcell: calc(min(100cqw, 900px) / 17.2);
+  --wcell: calc(min(100cqw, 900px) / 17.5);
   --cell: var(--wcell);
   --head-font: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-  width: calc(var(--cell) * 17.2);
+  width: calc(var(--cell) * 17.5);
   max-width: 100%;
   margin: 0 auto;
   background: var(--paper);
   color: var(--ink);
-  padding: calc(var(--cell) * 0.45) calc(var(--cell) * 0.4) calc(var(--cell) * 0.8) calc(var(--cell) * 0.8);
+  padding: calc(var(--cell) * 0.45) calc(var(--cell) * 0.4) calc(var(--cell) * 0.8) calc(var(--cell) * 1.1);
   border-radius: 6px;
   font-family: var(--chord-font);
   font-stretch: 90%;
@@ -942,15 +971,31 @@ svg {
   print-color-adjust: exact;
 }
 .chart.compact {
-  --cell: calc(100cqw / 17.2);
+  --cell: calc(100cqw / 17.5);
 }
 /* rows times their height, plus the title block; never smaller than about 3/4 of the full width size */
 .app.wide .chart-scroll:not(:has(.diagrams)) .chart:not(.compact) {
   --hcell: calc((100cqh - 6px) / (var(--rows, 8) * 2.52 + var(--extra, 0) + 3.2));
-  --cell: max(calc(var(--wcell) * 0.72), min(var(--wcell), var(--hcell)));
+  --cell: max(24px, min(var(--wcell), var(--hcell)));
+  /* the paper keeps its width from song to song: bars stay wide, chords and rows shrink */
+  width: calc(var(--wcell) * 17.5);
 }
 [data-theme='light'] .chart-pane {
   background: var(--pane);
+}
+[data-theme='light'] .sidebar .search input {
+  background-color: #fff;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+[data-theme='light'] .updown,
+[data-theme='light'] .seg-group {
+  box-shadow: 0 0 0 1px var(--line);
+}
+.set-row + .set-row {
+  border-top: 1px solid var(--line);
+}
+:root:not([data-theme='light']) .set-row + .set-row {
+  border-top-color: rgba(255, 255, 255, 0.08);
 }
 [data-theme='light'] .chart {
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.08);
@@ -960,7 +1005,7 @@ svg {
   grid-template-columns: 1fr auto 1fr;
   grid-template-rows: auto auto;
   align-items: end;
-  margin-left: calc(var(--cell) * -0.4);
+  margin-left: calc(var(--cell) * -0.84);
   column-gap: 8px;
   row-gap: calc(var(--cell) * 0.1);
   font-family: var(--head-font);
@@ -1203,7 +1248,7 @@ svg {
   gap: calc(var(--cell) * 0.045);
 }
 .bar.final i:first-child {
-  width: calc(var(--cell) * 0.1);
+  width: calc(var(--cell) * 0.14);
 }
 svg.bar {
   width: calc(var(--cell) * 0.3);
@@ -1260,10 +1305,13 @@ svg.bar.repeat-close {
   font-size: calc(var(--cell) * 0.6);
 }
 .cell.first .time {
-  left: calc(var(--cell) * -0.68);
+  left: calc(var(--cell) * -0.84);
 }
 .cell.first .time.wide {
-  left: calc(var(--cell) * -0.72);
+  left: calc(var(--cell) * -0.86);
+}
+.cell.first .section {
+  left: calc(var(--cell) * -0.84);
 }
 /* mid-row time changes sit inside the bar, a little smaller */
 .cell:not(.first) .time {
@@ -1627,6 +1675,20 @@ svg.bar.repeat-close {
 .stepper.key {
   grid-template-columns: auto;
   grid-template-areas: 'num' 'label';
+  grid-template-rows: 32px auto;
+}
+@media (pointer: coarse) {
+  .stepper.key {
+    grid-template-rows: 40px auto;
+  }
+}
+.mobile-player .stepper.key {
+  grid-template-rows: 42px auto;
+}
+@media (max-width: 599px) {
+  .mobile-player .stepper.key {
+    grid-template-rows: 48px auto;
+  }
 }
 .stepper small {
   grid-area: label;
@@ -1966,7 +2028,8 @@ input.range::-moz-range-thumb {
     display: none;
   }
   .mobile-player .updown button {
-    width: 28px;
+    width: 34px;
+    height: 24px;
   }
 }
 /* wide screens: the controls stay together instead of spreading over the whole width */
@@ -2259,10 +2322,14 @@ input.range::-moz-range-thumb {
   gap: 5px;
 }
 .keypad-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   flex-shrink: 0;
   gap: 4px;
+}
+.keypad-row .kp {
+  flex: 1 0 auto;
+  white-space: nowrap;
 }
 .keypad-row.wrap {
   flex-wrap: wrap;
@@ -2364,7 +2431,8 @@ input.range::-moz-range-thumb {
   }
   .chart,
   .app.wide .chart-scroll:not(:has(.diagrams)) .chart:not(.compact) {
-    --cell: calc(7.2in / 17.2);
+    --cell: calc(7.2in / 17.5);
+    width: calc(var(--cell) * 17.5);
     max-width: none;
     box-shadow: none;
   }
@@ -2445,6 +2513,7 @@ input.range::-moz-range-thumb {
   flex: none;
 }
 .install-head h3 {
+  text-wrap: balance;
   margin: 0 0 2px;
   font-size: 16px;
 }
@@ -3079,10 +3148,33 @@ kbd {
 .app.narrow .library:has(.pl-head) .list-foot.plain {
   display: none;
 }
-.app.narrow .topbar,
+.app.narrow .topbar {
+  padding-left: 16px;
+  padding-right: 6px;
+}
 .app.narrow .search.mobile {
   padding-left: 16px;
-  padding-right: 10px;
+  padding-right: 16px;
+}
+.app.narrow .list-foot {
+  padding-inline: 16px;
+}
+.app.narrow .chart-toolbar {
+  padding-inline: 2px;
+}
+@media (min-width: 600px) {
+  .app.narrow .list-row {
+    left: 16px;
+    right: 16px;
+  }
+  .app.narrow .list-head {
+    margin: 0 16px;
+  }
+}
+@media (min-width: 600px) and (max-width: 899px) {
+  .sheet-backdrop {
+    background: rgba(0, 0, 0, 0.6);
+  }
 }
 .app.narrow .pl-head {
   padding-left: 16px;
@@ -3114,7 +3206,7 @@ kbd {
 
 /* ---------- settings ---------- */
 .set-title {
-  margin: 8px 0 -2px;
+  margin: 18px 0 -2px;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -3232,17 +3324,70 @@ button.set-row:active {
     padding: 0 14px;
   }
 }
+@media (pointer: coarse) {
+  .btn {
+    min-height: 40px;
+    padding: 8px 16px;
+    border-radius: 10px;
+  }
+  .btn.small {
+    min-height: 34px;
+    padding: 6px 14px;
+  }
+  select.popup {
+    min-height: 34px;
+    border-radius: 8px;
+  }
+  .seg-group button {
+    padding: 6px 4px;
+  }
+  input.range {
+    height: 34px;
+  }
+  input.range::-webkit-slider-thumb {
+    width: 26px;
+    height: 26px;
+    margin-top: -11px;
+  }
+  input.range::-moz-range-thumb {
+    width: 26px;
+    height: 26px;
+  }
+  .list-head .col + .col::before {
+    display: none;
+  }
+}
 @media (pointer: coarse) and (max-width: 899px) {
   .btn {
     min-height: 44px;
     padding: 10px 16px;
-    border-radius: 10px;
     font-size: 16px;
   }
   .btn.small {
     min-height: 36px;
-    padding: 6px 14px;
     font-size: 15px;
+  }
+  .sheet-body > p.muted:not(.small) {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .set-row.check {
+    font-size: 16px;
+  }
+  /* the player sheet: one slider column for every row, rows without cards */
+  .player .prow:not(.stack) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .player .checks {
+    background: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .player .checks .check {
+    padding: 0;
+  }
+  .player .checks .check + .check {
+    border-top: 0;
   }
   .btn-icon svg {
     width: 22px;
@@ -3292,10 +3437,7 @@ button.set-row:active {
   .prow {
     min-height: 44px;
   }
-  /* instrument names need more room than the labels */
-  .mixer-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
+
   .prow-label small {
     font-size: 12px;
   }
@@ -3338,11 +3480,11 @@ button.set-row:active {
   .set-row.check {
     justify-content: space-between;
     min-height: 46px;
-    font-size: 16px;
   }
   .checks .check {
     flex-direction: row-reverse;
     padding: 0 14px;
+    font-size: inherit;
   }
   .checks .check + .check {
     border-top: 1px solid var(--line);

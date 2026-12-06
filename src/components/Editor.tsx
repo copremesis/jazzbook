@@ -94,7 +94,7 @@ export function Editor({ song, onSave, onCancel, notation, spelling }: Props) {
         <button className="btn" onClick={() => (!dirty || confirm('Discard your changes?')) && onCancel()}>
           Cancel
         </button>
-        <div className="editor-title">{song.music ? 'Edit chart' : 'New chart'}</div>
+        <div className="editor-title">{song.music ? 'Edit Chart' : 'New Chart'}</div>
         <button className="btn primary" onClick={save} disabled={!dirty && !!song.music}>
           Save
         </button>

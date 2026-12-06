@@ -245,7 +245,7 @@ export function ChartView({ song, transpose, notation, showAlt, spelling = 'auto
       const items: { cell: HTMLElement; el: HTMLElement; span: number; left: () => number }[] = []
       root.querySelectorAll<HTMLElement>('.cell[data-span]').forEach((cell) => {
         const el = cell.querySelector<HTMLElement>(':scope > .chord, :scope > .nc')
-        if (el) items.push({ cell, el, span: Number(cell.dataset.span) * 0.96 - 0.1 - Number(cell.dataset.bar ?? 0), left: () => el.offsetLeft })
+        if (el) items.push({ cell, el, span: Number(cell.dataset.span) - 0.32 - Number(cell.dataset.bar ?? 0), left: () => el.offsetLeft })
       })
       root.querySelectorAll<HTMLElement>('.cell[data-altspan]').forEach((cell) => {
         const box = cell.querySelector<HTMLElement>(':scope > .alt')
