@@ -619,7 +619,7 @@ export default function App() {
       })
     }
     items.push({
-      label: p.builtin ? 'Duplicate to My Playlists' : 'Duplicate',
+      label: p.builtin ? 'Copy to My Playlists' : 'Duplicate',
       action: () => {
         const id = duplicatePlaylist(p)
         openList(`pl:${id}`)
@@ -906,7 +906,7 @@ export default function App() {
       <button className="btn primary big" onClick={() => setPicker(userPl.id)}>
         Add Songs
       </button>
-      {wide && <p className="muted small">{layout.sidebarDocked ? 'You can also drag songs onto a playlist in the sidebar, or right-click a song.' : 'You can also right-click a song in any list to add it.'}</p>}
+      {wide && <p className="muted small">{layout.sidebarDocked ? 'You can also drag songs onto a playlist in the sidebar, or right-click a song.' : `You can also ${matchMedia('(pointer: coarse)').matches ? 'touch and hold' : 'right-click'} a song in any list to add it.`}</p>}
     </div>
   ) : route.list === 'trash' ? (
     <EmptyState icon="trash" title="Trash is empty" text="Songs you move to the Trash wait here until you delete them for good." />
@@ -1024,7 +1024,9 @@ export default function App() {
                   items.push({ label: 'Import Songs…', action: () => setDialog('import'), group: pl ? 'Jazzbook' : undefined }, { label: 'New Playlist', action: () => newPlaylist() })
                   if (!user.playlists.length) items.push({ label: `Start “${SUGGESTED_PLAYLIST}”`, action: () => newPlaylist(SUGGESTED_PLAYLIST, false) })
                   items.push({ label: 'Settings', action: () => setDialog('settings'), sep: true })
-                  setMenu({ x: e.clientX, y: e.clientY, items })
+                  // just under the button, right edges lined up (the menu measures itself and stays on screen)
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setMenu({ x: r.right - 230, y: r.bottom + 4, items })
                 }}
               >
                 <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
@@ -1203,7 +1205,22 @@ export default function App() {
         <>
           {overlay === 'player' && <div className="overlay-backdrop" onClick={closeOverlay} />}
           <aside className={`player-pane${overlay === 'player' ? ' overlay' : ''}`} aria-label="Player">
-            <PlayerPanel song={song} settings={settings} onChange={changeSettings} onPlay={() => play()} onStop={stop} playing={ps.playing} loading={ps.loading} visual={visual} full={tier === 'xl'} />
+            {overlay === 'player' ? (
+              // over the chart it covers its own toolbar button, so it gets a header with Done
+              <>
+                <div className="sheet-head pane-head">
+                  <h3>Player</h3>
+                  <button className="sheet-done" onClick={closeOverlay}>
+                    Done
+                  </button>
+                </div>
+                <div className="pane-body">
+                  <PlayerPanel song={song} settings={settings} onChange={changeSettings} onPlay={() => play()} onStop={stop} playing={ps.playing} loading={ps.loading} visual={visual} />
+                </div>
+              </>
+            ) : (
+              <PlayerPanel song={song} settings={settings} onChange={changeSettings} onPlay={() => play()} onStop={stop} playing={ps.playing} loading={ps.loading} visual={visual} full={tier === 'xl'} />
+            )}
           </aside>
         </>
       )}
