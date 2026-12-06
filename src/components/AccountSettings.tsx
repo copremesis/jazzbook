@@ -228,13 +228,13 @@ function Account() {
       <>
         {acc.notice && <p className="account-notice">{acc.notice}</p>}
         <p className="muted">
-          Optional. Sign in to sync your songs and edits, favorites, playlists, per-song tempo, key, style and choruses, Last Viewed history, trash and deleted songs, and chart and player settings across your devices, with the time of each change. Recordings, theme and sort order stay on this device. Everything works without an account.{' '}
+          Optional. Keeps your songs, edits, playlists, favorites, history and settings the same on all your devices. Recordings, theme and sort order stay on this device.{' '}
           <a href="/privacy/" target="_blank" rel="noreferrer">
             Privacy
           </a>
         </p>
-        <button className="btn wide" disabled={acc.status === 'loading'} onClick={() => void signIn()}>
-          {acc.status === 'loading' ? 'Loading…' : 'Sign in to sync'}
+        <button className="btn primary wide" disabled={acc.status === 'loading'} onClick={() => void signIn()}>
+          {acc.status === 'loading' ? 'Loading…' : 'Sign In to Sync'}
         </button>
         {acc.error && <p className="account-error">{acc.error}</p>}
       </>
@@ -289,7 +289,7 @@ function Account() {
       ) : (
         <>
           <button className="btn wide" onClick={() => setBox('signout')}>
-            Sign out
+            Sign Out
           </button>
           <button className="link account-delete" onClick={() => setBox('delete')}>
             Delete my synced data…
@@ -320,10 +320,10 @@ function BackupSection({ onToast }: { onToast: (s: string) => void }) {
       <p className="muted">Save all your songs, edits, playlists, favorites and settings to a file, and restore them on any device. Works without an account.</p>
       <div className="two">
         <button className="btn" onClick={() => void downloadBackup()}>
-          Back up my data
+          Back Up My Data
         </button>
         <label className="btn file">
-          Restore from file…
+          Restore from File…
           <input
             type="file"
             accept=".json,application/json"
@@ -369,10 +369,9 @@ function BackupSection({ onToast }: { onToast: (s: string) => void }) {
 export function AccountSettings({ onToast }: { onToast: (s: string) => void }) {
   return (
     <>
-      <h4>Account and sync</h4>
+      <h4 className="set-title">Account and sync</h4>
       <Account />
-      <hr />
-      <h4>Backup</h4>
+      <h4 className="set-title">Backup</h4>
       <BackupSection onToast={onToast} />
     </>
   )

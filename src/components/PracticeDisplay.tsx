@@ -30,8 +30,8 @@ export const LiveVoicing = memo(function LiveVoicing({ playing, musicKey, spelli
   return (
     <section className="live-voicing" aria-label="Live voicing">
       <div className="voicing-notes">
-        <span><b>Chords</b> {chords.length ? chords.map(name).join(' ') : '·'}</span>
-        <span className="voicing-bass"><b>Bass</b> {bass === null ? '·' : name(bass)}</span>
+        <span><b>Chords</b> {chords.length ? chords.map(name).join(' ') : <i className="none">–</i>}</span>
+        <span className="voicing-bass"><b>Bass</b> {bass === null ? <i className="none">–</i> : name(bass)}</span>
       </div>
       <Keyboard chords={chords} bass={bass} lo={24} hi={84} />
     </section>

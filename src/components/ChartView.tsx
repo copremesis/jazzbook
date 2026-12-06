@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { CELLS_PER_ROW, parseMusic, type Cell } from '../lib/chart'
 import { chordParts, displayChord, transposeKey, type Chord, type Spelling } from '../lib/chords'
 import type { Song } from '../lib/ireal'
@@ -245,15 +245,26 @@ export function ChartView({ song, transpose, notation, showAlt, spelling = 'auto
       const items: { cell: HTMLElement; el: HTMLElement; span: number; left: () => number }[] = []
       root.querySelectorAll<HTMLElement>('.cell[data-span]').forEach((cell) => {
         const el = cell.querySelector<HTMLElement>(':scope > .chord, :scope > .nc')
-        if (el) items.push({ cell, el, span: Number(cell.dataset.span) * 0.96 - Number(cell.dataset.bar ?? 0), left: () => el.offsetLeft })
+        if (el) items.push({ cell, el, span: Number(cell.dataset.span) * 0.96 - 0.1 - Number(cell.dataset.bar ?? 0), left: () => el.offsetLeft })
       })
       root.querySelectorAll<HTMLElement>('.cell[data-altspan]').forEach((cell) => {
         const box = cell.querySelector<HTMLElement>(':scope > .alt')
         const el = box?.querySelector<HTMLElement>(':scope > .chord')
         if (box && el) items.push({ cell, el, span: Number(cell.dataset.altspan) * 0.92, left: () => box.offsetLeft })
       })
-      for (const { el } of items) el.style.transform = ''
-      const scales = items.map(({ cell, el, span, left }) => (span * cell.offsetWidth - left()) / el.offsetWidth)
+      for (const { el } of items) {
+        el.style.transform = ''
+        el.classList.remove('narrow')
+      }
+      const room = (n: number) => {
+        const { cell, el, span, left } = items[n]
+        return (span * cell.offsetWidth - left()) / el.offsetWidth
+      }
+      let scales = items.map((_, n) => room(n))
+      // too wide: first the font's own condensed width, then squeeze what is still over
+      const tight = items.flatMap((_, n) => (scales[n] < 1 ? [n] : []))
+      for (const n of tight) items[n].el.classList.add('narrow')
+      if (tight.length) scales = items.map((_, n) => (tight.includes(n) ? room(n) : scales[n]))
       items.forEach(({ el }, n) => {
         const s = scales[n]
         // below about half width a chord stops being readable, so it may run over a little instead
@@ -360,7 +371,7 @@ export function ChartView({ song, transpose, notation, showAlt, spelling = 'auto
   }
 
   return (
-    <div className={`chart${compact ? ' compact' : ''}`}>
+    <div className={`chart${compact ? ' compact' : ''}`} style={{ '--rows': rows.length, '--extra': rows.reduce((a, row) => a + 0.45 * row.reduce((m, c) => Math.max(m, c.spacer ?? 0), 0), 0) } as CSSProperties}>
       <header className="chart-head">
         <div className="chart-style">{styleLabel ? `(${styleLabel})` : ''}</div>
         <h1 className="chart-title">{song.title}</h1>

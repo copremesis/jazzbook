@@ -208,7 +208,7 @@ export function Editor({ song, onSave, onCancel, notation, spelling }: Props) {
           </details>
         </div>
         <div className="editor-preview">
-          <ChartView song={preview} transpose={0} notation={notation} spelling={spelling} showAlt activeCell={null} activeMeasure={null} compact />
+          <ChartView song={preview} transpose={0} notation={notation} spelling={spelling} showAlt activeCell={null} activeMeasure={null} styleLabel={preview.style} compact />
         </div>
       </div>
     </div>

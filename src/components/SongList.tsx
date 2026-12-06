@@ -21,6 +21,8 @@ interface Props {
   onContext: (song: Song, x: number, y: number) => void
   query: string
   empty?: ReactNode
+  /** shown when a search finds nothing */
+  searchEmpty?: ReactNode
   /** a user playlist: rows get a drag handle and a remove button */
   editable?: {
     onMove: (fromId: string, toId: string) => void
@@ -74,18 +76,26 @@ export function rankSongs(songs: Song[], query: string): Song[] {
     .map((x) => x[2])
 }
 
+// phones: two-line rows; other touch screens: one roomy line; a mouse: compact table rows (match index.css)
+const PHONE = '(max-width: 599px)'
+const TOUCH = '(pointer: coarse)'
+const rowHeight = () => (matchMedia(PHONE).matches ? 52 : matchMedia(TOUCH).matches ? 44 : 25)
+
 function useRowHeight() {
-  const [row, setRow] = useState(() => (matchMedia('(max-width: 899px)').matches ? 52 : 25))
+  const [row, setRow] = useState(rowHeight)
   useEffect(() => {
-    const mq = matchMedia('(max-width: 899px)')
-    const h = () => setRow(mq.matches ? 52 : 25)
-    mq.addEventListener('change', h)
-    return () => mq.removeEventListener('change', h)
+    const mqs = [matchMedia(PHONE), matchMedia(TOUCH)]
+    const h = () => setRow(rowHeight())
+    mqs.forEach((m) => m.addEventListener('change', h))
+    return () => mqs.forEach((m) => m.removeEventListener('change', h))
   }, [])
   return row
 }
 
-export function SongList({ songs, sort, onSort, selected, multi, onSelect, onContext, query, empty, editable, dragIds, foot }: Props) {
+/** "Bb-" as "B♭m" */
+const prettyKey = (k: string) => k.replace('-', 'm').replace('b', '♭').replace('#', '♯')
+
+export function SongList({ songs, sort, onSort, selected, multi, onSelect, onContext, query, empty, searchEmpty, editable, dragIds, foot }: Props) {
   const list = useMemo(() => {
     const f = filterSongs(songs, query)
     return sort ? sortSongs(f, sort) : f
@@ -193,7 +203,7 @@ export function SongList({ songs, sort, onSort, selected, multi, onSelect, onCon
         <span className="row-more" />
       </div>
       <div className="list-body" ref={ref} onScroll={(e) => setScroll(e.currentTarget.scrollTop)} role="listbox" aria-label="Songs" aria-multiselectable={!!multi}>
-        {!list.length && (typeof empty === 'string' || !empty ? <div className="list-empty">{empty ?? 'No songs'}</div> : empty)}
+        {!list.length && (query.trim() && songs.length && searchEmpty ? searchEmpty : typeof empty === 'string' || !empty ? <div className="list-empty">{empty ?? 'No songs'}</div> : empty)}
         <div style={{ height: list.length * ROW, position: 'relative' }}>
           {shown.map(([s, i]) => {
             const on = multi?.size ? multi.has(s.id) : selected === s.id
@@ -271,7 +281,7 @@ export function SongList({ songs, sort, onSort, selected, multi, onSelect, onCon
                 <span className="col col-title">{s.title}</span>
                 <span className="col col-composer">{s.composer}</span>
                 <span className="col col-style">{s.style}</span>
-                <span className="col col-key">{s.key.replace('-', 'm')}</span>
+                <span className="col col-key">{prettyKey(s.key)}</span>
                 {editable && (
                   <button
                     className="row-remove"
@@ -296,14 +306,18 @@ export function SongList({ songs, sort, onSort, selected, multi, onSelect, onCon
                     onContext(s, r.left, r.bottom)
                   }}
                 >
-                  ⋯
+                  <svg viewBox="0 0 24 24" aria-hidden>
+                    <circle cx="5" cy="12" r="1.8" />
+                    <circle cx="12" cy="12" r="1.8" />
+                    <circle cx="19" cy="12" r="1.8" />
+                  </svg>
                 </button>
               </div>
             )
           })}
         </div>
       </div>
-      <div className="list-foot">{foot ?? `${list.length} song${list.length === 1 ? '' : 's'}`}</div>
+      <div className="list-foot">{foot ?? (query.trim() ? `${list.length.toLocaleString()} of ${songs.length.toLocaleString()} songs` : `${list.length.toLocaleString()} song${list.length === 1 ? '' : 's'}`)}</div>
     </div>
   )
 }

@@ -113,6 +113,40 @@ export interface PlayerProps {
   full?: boolean
 }
 
+/** one labeled row of the player: the label on the left, the control filling the rest */
+function Row({ label, sub, children, title, stack }: { label: React.ReactNode; sub?: string; children: React.ReactNode; title?: string; stack?: boolean }) {
+  return (
+    <div className={`prow${stack ? ' stack' : ''}`} title={title}>
+      <span className="prow-label">
+        {label}
+        {sub && <small>{sub}</small>}
+      </span>
+      {children}
+    </div>
+  )
+}
+
+function Group({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="pgroup">
+      <h4>
+        {title}
+        {action}
+      </h4>
+      {children}
+    </section>
+  )
+}
+
+function Check({ checked, onChange, children, title, disabled }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode; title?: string; disabled?: boolean }) {
+  return (
+    <label className="check" title={title}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>{children}</span>
+    </label>
+  )
+}
+
 export function Transport({ song, settings, onChange, onPlay, onStop, playing, loading, visual }: PlayerProps) {
   const tempo = effectiveTempo(song, settings)
   const key = transposeKey(song.key || 'C', settings.transpose)
@@ -122,50 +156,44 @@ export function Transport({ song, settings, onChange, onPlay, onStop, playing, l
   return (
     <div className="transport">
       <div className="transport-buttons">
-        <button className="tp-stop" onClick={onStop} disabled={!playing} aria-label="Stop">
-          <svg viewBox="0 0 24 24">
-            <rect x="5" y="5" width="14" height="14" rx="2" />
-          </svg>
-        </button>
-        <button className={`tp-play${playing ? ' on' : ''}`} onClick={playing ? onStop : onPlay} aria-label={playing ? 'Stop' : 'Play'}>
+        <div className="chorus-info">{playing && visual ? (visual.intro ? 'Intro' : visual.order < 0 ? `Count-in ${visual.beat + 1}` : visual.loop ? `Loop ${visual.chorus + 1}` : `Chorus ${visual.chorus + 1}${settings.repeats ? `/${settings.repeats}` : ''}${visual.trade ? ' · Drums' : ''}`) : ''}</div>
+        <button className={`tp-play${playing ? ' on' : ''}`} onClick={playing ? onStop : onPlay} aria-label={playing ? 'Stop' : 'Play'} title={playing ? 'Stop (Space)' : 'Play (Space)'}>
           {loading ? (
             <span className="spinner" />
           ) : playing ? (
             <svg viewBox="0 0 24 24">
-              <rect x="5" y="5" width="14" height="14" rx="2" />
+              <rect x="6" y="6" width="12" height="12" rx="1.5" />
             </svg>
           ) : (
             <svg viewBox="0 0 24 24">
-              <path d="M6 3.5v17l15-8.5z" />
+              <path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.9-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7z" />
             </svg>
           )}
         </button>
-        <div className="chorus-info">{playing && visual ? (visual.intro ? 'Intro' : visual.order < 0 ? `Count-in ${visual.beat + 1}` : visual.loop ? `Loop ${visual.chorus + 1}` : `Chorus ${visual.chorus + 1}${settings.repeats ? `/${settings.repeats}` : ''}${visual.trade ? ' · Drums' : ''}`) : ''}</div>
         <RecordControls song={song} settings={settings} onPlay={onPlay} />
       </div>
       <div className="steppers">
         <div className="stepper">
-          <span className="stepper-value">
-            <b title={settings.repeats ? undefined : 'Until stopped'}>{settings.repeats || '∞'}</b>
-            {/* past 99 (or one more than you need) it plays until stopped */}
-            <UpDown
-              up="More repeats"
-              down="Fewer repeats"
-              onUp={() => onChange({ repeats: settings.repeats && settings.repeats < 99 ? settings.repeats + 1 : 0 }, true)}
-              onDown={() => onChange({ repeats: settings.repeats ? Math.max(1, settings.repeats - 1) : 99 }, true)}
-            />
-          </span>
+          <b className="stepper-num" title={settings.repeats ? undefined : 'Until stopped'}>{settings.repeats || '∞'}</b>
+          {/* past 99 (or one more than you need) it plays until stopped */}
+          <UpDown
+            up="More repeats"
+            down="Fewer repeats"
+            onUp={() => onChange({ repeats: settings.repeats && settings.repeats < 99 ? settings.repeats + 1 : 0 }, true)}
+            onDown={() => onChange({ repeats: settings.repeats ? Math.max(1, settings.repeats - 1) : 99 }, true)}
+          />
           <small>Repeats</small>
         </div>
         <div className="stepper">
-          <span className="stepper-value">
+          <span className="stepper-num">
             <TempoInput value={shownTempo} onCommit={(v) => onChange({ tempo: v }, true)} />
-            <UpDown up="Faster" down="Slower" onUp={() => onChange({ tempo: Math.min(400, tempo + 5) }, true)} onDown={() => onChange({ tempo: Math.max(20, tempo - 5) }, true)} />
           </span>
+          <UpDown up="Faster" down="Slower" onUp={() => onChange({ tempo: Math.min(400, tempo + 5) }, true)} onDown={() => onChange({ tempo: Math.max(20, tempo - 5) }, true)} />
           <small>Tempo</small>
         </div>
-        <label className="stepper">
+        <label className="stepper key">
           <select
+            className="stepper-num"
             value={keys.find((k) => keyRoot(k).pc === keyRoot(key).pc) ?? ''}
             onChange={(e) => {
               const target = e.target.value
@@ -177,7 +205,7 @@ export function Transport({ song, settings, onChange, onPlay, onStop, playing, l
           >
             {keys.map((k) => (
               <option key={k} value={k}>
-                {k.replace('-', 'm')}
+                {prettyKey(k)}
               </option>
             ))}
           </select>
@@ -186,6 +214,11 @@ export function Transport({ song, settings, onChange, onPlay, onStop, playing, l
       </div>
     </div>
   )
+}
+
+/** "Bb-" as "B♭m", for keys shown as text */
+export function prettyKey(k: string): string {
+  return k.replace('-', 'm').replace('b', '♭').replace('#', '♯')
 }
 
 export function PlayerPanel(props: PlayerProps) {
@@ -202,211 +235,196 @@ export function PlayerPanel(props: PlayerProps) {
     if (t === 'pad') return style.pad || 'off'
     return 'kit'
   }
-  const transposeName = PRACTICE_TRANSPOSE.find((p) => p.v === settings.practiceTranspose)?.n ?? 'Off'
   return (
     <div className="player">
       <Transport {...props} />
-      <label className="style-pick">
-        <select
-          value={settings.style || ''}
-          onChange={(e) => onChange({ style: e.target.value, instruments: { chords: '', pad: '', bass: '', drums: settings.instruments.drums === 'off' ? 'off' : '' } }, true)}
-        >
-          <optgroup label="Song default">
-            <option value="">
-              {songStyle.group} - {songStyle.name}
-            </option>
-          </optgroup>
-          {groups.map((g) => (
-            <optgroup key={g} label={g}>
-              {STYLES.filter((s) => s.group === g).map((s) => (
-                <option key={s.id} value={s.id}>
-                  {g} - {s.name}
-                </option>
-              ))}
+      <Group title="Band">
+        <Row label="Style" sub={settings.style ? undefined : 'song default'} stack>
+          <select
+            className="popup"
+            aria-label="Style"
+            value={settings.style || ''}
+            onChange={(e) => onChange({ style: e.target.value, instruments: { chords: '', pad: '', bass: '', drums: settings.instruments.drums === 'off' ? 'off' : '' } }, true)}
+          >
+            <optgroup label="Song default">
+              <option value="">
+                {songStyle.group} · {songStyle.name}
+              </option>
             </optgroup>
-          ))}
-        </select>
-        <small>{settings.style ? 'Style' : 'Style (song default)'}</small>
-      </label>
-      <div className="seg">
-        <span>Bar Length</span>
-        <div className="seg-group">
-          {([0.5, 1, 2] as const).map((b) => (
-            <button key={b} className={settings.barLength === b ? 'on' : ''} onClick={() => onChange({ barLength: b }, true)}>
-              {b === 0.5 ? 'Half' : b === 1 ? 'Normal' : 'Double'}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="seg" title="How often the piano plays in the swing styles">
-        <span>Comping</span>
-        <div className="seg-group">
-          {(['sparse', 'normal', 'busy'] as const).map((c) => (
-            <button key={c} className={settings.comping === c ? 'on' : ''} onClick={() => onChange({ comping: c }, true)}>
-              {c[0].toUpperCase() + c.slice(1)}
-            </button>
-          ))}
-        </div>
-      </div>
-      <hr />
-      <div className="volume">
-        <svg viewBox="0 0 24 24" aria-hidden>
-          <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
-          <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-        <Range label="Volume" value={settings.master} onChange={(v) => onChange({ master: v }, false)} />
-      </div>
-      <small className="under">Volume</small>
-      {TRACKS.map((t) => (
-        <div className={`mixer-row${instFor(t.id) === 'off' ? ' off' : ''}`} key={t.id}>
-          <select className="popup" value={instFor(t.id)} onChange={(e) => onChange({ instruments: { ...settings.instruments, [t.id]: e.target.value } }, true)} aria-label={t.name}>
-            {t.id === 'drums' ? (
-              <option value="kit">Drums</option>
-            ) : (
-              Object.entries(INSTRUMENTS)
-                .filter(([, d]) => d.tracks.includes(t.id))
-                .map(([id, d]) => (
-                  <option key={id} value={id}>
-                    {d.name}
+            {groups.map((g) => (
+              <optgroup key={g} label={g}>
+                {STYLES.filter((s) => s.group === g).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {g} · {s.name}
                   </option>
-                ))
-            )}
-            <option value="off">{t.name}: Off</option>
+                ))}
+              </optgroup>
+            ))}
           </select>
-          <Range label={`${t.name} volume`} value={settings.volumes[t.id]} onChange={(v) => onChange({ volumes: { ...settings.volumes, [t.id]: v } }, false)} />
-        </div>
-      ))}
-      <div className="slider-row">
-        <span>Reverb:</span>
-        <Range label="Reverb" max={0.8} value={settings.reverb} onChange={(v) => onChange({ reverb: v }, false)} />
-      </div>
-      <button
-        className="btn small center"
-        onClick={() =>
-          onChange(
-            {
-              instruments: { chords: '', pad: '', bass: '', drums: '' },
-              volumes: { chords: 0.75, pad: 0.6, bass: 0.85, drums: 0.7 },
-              reverb: 0.2,
-              style: '',
-              barLength: 1,
-            },
-            true,
-          )
+        </Row>
+        <Row label="Bar length">
+          <div className="seg-group">
+            {([0.5, 1, 2] as const).map((b) => (
+              <button key={b} className={settings.barLength === b ? 'on' : ''} onClick={() => onChange({ barLength: b }, true)}>
+                {b === 0.5 ? 'Half' : b === 1 ? 'Normal' : 'Double'}
+              </button>
+            ))}
+          </div>
+        </Row>
+        <Row label="Comping" title="How often the piano plays in the swing styles">
+          <div className="seg-group">
+            {(['sparse', 'normal', 'busy'] as const).map((c) => (
+              <button key={c} className={settings.comping === c ? 'on' : ''} onClick={() => onChange({ comping: c }, true)}>
+                {c[0].toUpperCase() + c.slice(1)}
+              </button>
+            ))}
+          </div>
+        </Row>
+      </Group>
+      <Group
+        title="Mix"
+        action={
+          <button
+            className="link"
+            onClick={() =>
+              onChange(
+                {
+                  instruments: { chords: '', pad: '', bass: '', drums: '' },
+                  volumes: { chords: 0.75, pad: 0.6, bass: 0.85, drums: 0.7 },
+                  reverb: 0.2,
+                  style: '',
+                  barLength: 1,
+                },
+                true,
+              )
+            }
+          >
+            Reset
+          </button>
         }
       >
-        Reset Instruments
-      </button>
-      <div className="checks">
-        <label className="check">
-          <input type="checkbox" checked={settings.rich} onChange={(e) => onChange({ rich: e.target.checked }, true)} />
-          Embellished Chords
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={settings.metronome} onChange={(e) => onChange({ metronome: e.target.checked }, true)} />
-          Metronome Click
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={settings.repeats === 0} onChange={(e) => onChange({ repeats: e.target.checked ? 0 : 3 }, true)} />
-          Play Until Stopped
-        </label>
-      </div>
-      <hr />
-      <div className="checks">
-        <label className="check" title="A lighter first chorus, solos that build, the last head and a final chord">
-          <input type="checkbox" checked={settings.arrange} onChange={(e) => onChange({ arrange: e.target.checked }, true)} />
-          Band Arrangement
-        </label>
-        <label className="check" title="The band plays the last four bars in before the head">
-          <input type="checkbox" checked={settings.intro} onChange={(e) => onChange({ intro: e.target.checked }, false)} />
-          Intro
-        </label>
-        <label className="check" title="Four bars you, four bars drums, in the chorus before the last head">
-          <input type="checkbox" checked={settings.trade4} disabled={!settings.arrange} onChange={(e) => onChange({ trade4: e.target.checked }, true)} />
-          Trade Fours with Drums
-        </label>
-        <label className="check" title="In swing, the bass plays half notes through the head and walks from the solos">
-          <input type="checkbox" checked={settings.twoFeel} disabled={!settings.arrange} onChange={(e) => onChange({ twoFeel: e.target.checked }, true)} />
-          Head in Two
-        </label>
-      </div>
-      <hr />
-      <div className="slider-block">
-        <span>Practice Tempo: {settings.practiceTempo ? `+${settings.practiceTempo} bpm each chorus` : 'Off'}</span>
-        <Range label="Practice tempo" min={0} max={20} step={1} value={settings.practiceTempo} onChange={(v) => onChange({ practiceTempo: v }, true)} />
-        <span className="ticks" aria-hidden>
-          {Array.from({ length: 21 }, (_, i) => (
-            <i key={i} />
-          ))}
-        </span>
-      </div>
-      <div className="slider-block">
-        <span>Practice Transposition: {transposeName}</span>
-        <select className="popup" value={settings.practiceTranspose} onChange={(e) => onChange({ practiceTranspose: Number(e.target.value) }, true)} aria-label="Practice transposition">
-          {PRACTICE_TRANSPOSE.map((p) => (
-            <option key={p.v} value={p.v}>
-              {p.v ? `${p.n} each chorus` : p.n}
-            </option>
-          ))}
-        </select>
-      </div>
-      <hr />
-      <div className="form-row">
-        <span>Count-In Duration:</span>
-        <select className="popup" value={settings.countIn} onChange={(e) => onChange({ countIn: e.target.value as PlaySettings['countIn'] }, false)} aria-label="Count-in duration">
-          <option value="off">Off</option>
-          <option value="1">1 bar</option>
-          <option value="2">2 bars</option>
-        </select>
-      </div>
-      <div className="slider-row">
-        <span>Count-In Volume:</span>
-        <Range label="Count-in volume" value={settings.countInVolume} onChange={(v) => onChange({ countInVolume: v }, false)} />
-      </div>
-      <div className="two">
-        <label className="field">
-          <select className="popup" value={settings.click1} onChange={(e) => onChange({ click1: e.target.value as ClickSound }, false)}>
+        <Row label="Volume">
+          <Range label="Volume" value={settings.master} onChange={(v) => onChange({ master: v }, false)} />
+        </Row>
+        {TRACKS.map((t) => (
+          <div className={`prow mixer-row${instFor(t.id) === 'off' ? ' off' : ''}`} key={t.id}>
+            <select className="popup" value={instFor(t.id)} onChange={(e) => onChange({ instruments: { ...settings.instruments, [t.id]: e.target.value } }, true)} aria-label={t.name}>
+              {t.id === 'drums' ? (
+                <option value="kit">Drums</option>
+              ) : (
+                Object.entries(INSTRUMENTS)
+                  .filter(([, d]) => d.tracks.includes(t.id))
+                  .map(([id, d]) => (
+                    <option key={id} value={id}>
+                      {d.name}
+                    </option>
+                  ))
+              )}
+              <option value="off">{t.name}: Off</option>
+            </select>
+            <Range label={`${t.name} volume`} value={settings.volumes[t.id]} onChange={(v) => onChange({ volumes: { ...settings.volumes, [t.id]: v } }, false)} />
+          </div>
+        ))}
+        <Row label="Reverb">
+          <Range label="Reverb" max={0.8} value={settings.reverb} onChange={(v) => onChange({ reverb: v }, false)} />
+        </Row>
+      </Group>
+      <Group title="Playback">
+        <div className="checks">
+          <Check checked={settings.rich} onChange={(v) => onChange({ rich: v }, true)}>
+            Embellished chords
+          </Check>
+          <Check checked={settings.metronome} onChange={(v) => onChange({ metronome: v }, true)}>
+            Metronome click
+          </Check>
+          <Check checked={settings.repeats === 0} onChange={(v) => onChange({ repeats: v ? 0 : 3 }, true)}>
+            Play until stopped
+          </Check>
+        </div>
+      </Group>
+      <Group title="Arrangement">
+        <div className="checks">
+          <Check checked={settings.arrange} onChange={(v) => onChange({ arrange: v }, true)} title="A lighter first chorus, solos that build, the last head and a final chord">
+            Band arrangement
+          </Check>
+          <Check checked={settings.intro} onChange={(v) => onChange({ intro: v }, false)} title="The band plays the last four bars in before the head">
+            Intro
+          </Check>
+          <Check checked={settings.trade4} disabled={!settings.arrange} onChange={(v) => onChange({ trade4: v }, true)} title="Four bars you, four bars drums, in the chorus before the last head">
+            Trade fours with drums
+          </Check>
+          <Check checked={settings.twoFeel} disabled={!settings.arrange} onChange={(v) => onChange({ twoFeel: v }, true)} title="In swing, the bass plays half notes through the head and walks from the solos">
+            Head in two
+          </Check>
+        </div>
+      </Group>
+      <Group title="Practice">
+        <Row label="Speed up" sub={settings.practiceTempo ? `+${settings.practiceTempo} bpm a chorus` : 'Off'}>
+          <Range label="Practice tempo" min={0} max={20} step={1} value={settings.practiceTempo} onChange={(v) => onChange({ practiceTempo: v }, true)} />
+        </Row>
+        <Row label="Change key" sub={settings.practiceTranspose ? 'Each chorus' : undefined}>
+          <select className="popup" value={settings.practiceTranspose} onChange={(e) => onChange({ practiceTranspose: Number(e.target.value) }, true)} aria-label="Practice transposition">
+            {PRACTICE_TRANSPOSE.map((p) => (
+              <option key={p.v} value={p.v}>
+                {p.n}
+              </option>
+            ))}
+          </select>
+        </Row>
+      </Group>
+      <Group title="Count-in and click">
+        <Row label="Length">
+          <select className="popup" value={settings.countIn} onChange={(e) => onChange({ countIn: e.target.value as PlaySettings['countIn'] }, false)} aria-label="Count-in duration">
+            <option value="off">Off</option>
+            <option value="1">1 bar</option>
+            <option value="2">2 bars</option>
+          </select>
+        </Row>
+        <Row label="Volume">
+          <Range label="Count-in volume" value={settings.countInVolume} onChange={(v) => onChange({ countInVolume: v }, false)} />
+        </Row>
+        <Row label="Beat 1">
+          <select className="popup" aria-label="Click 1" value={settings.click1} onChange={(e) => onChange({ click1: e.target.value as ClickSound }, false)}>
             {CLICK_SOUNDS.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
           </select>
-          <small>Click 1</small>
-        </label>
-        <label className="field">
-          <select className="popup" value={settings.click2} onChange={(e) => onChange({ click2: e.target.value as ClickSound }, false)}>
+        </Row>
+        <Row label="Other beats">
+          <select className="popup" aria-label="Click 2" value={settings.click2} onChange={(e) => onChange({ click2: e.target.value as ClickSound }, false)}>
             {CLICK_SOUNDS.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
           </select>
-          <small>Click 2</small>
-        </label>
-      </div>
-      <hr />
-      <div className="two">
-        <button
-          className="btn small"
-          disabled={!!exporting}
-          onClick={async () => {
-            setExporting('Rendering…')
-            try {
-              download(await renderWav(song, settings), `${song.title}.wav`)
-            } catch {
-              alert('Audio export failed. Try fewer repeats, or check your connection for the sounds.')
-            } finally {
-              setExporting('')
-            }
-          }}
-        >
-          {exporting || 'Export Audio'}
-        </button>
-        <button className="btn small" onClick={() => download(renderMidi(song, settings), `${song.title}.mid`)}>
-          Export MIDI
-        </button>
-      </div>
+        </Row>
+      </Group>
+      <Group title="Export">
+        <div className="two">
+          <button
+            className="btn"
+            disabled={!!exporting}
+            onClick={async () => {
+              setExporting('Rendering…')
+              try {
+                download(await renderWav(song, settings), `${song.title}.wav`)
+              } catch {
+                alert('Audio export failed. Try fewer repeats, or check your connection for the sounds.')
+              } finally {
+                setExporting('')
+              }
+            }}
+          >
+            {exporting || 'Audio (WAV)'}
+          </button>
+          <button className="btn" onClick={() => download(renderMidi(song, settings), `${song.title}.mid`)}>
+            MIDI
+          </button>
+        </div>
+      </Group>
     </div>
   )
 }

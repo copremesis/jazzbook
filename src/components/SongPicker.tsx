@@ -214,7 +214,7 @@ export function SongPicker({ playlist, songs, favorites, viewed, onClose }: Prop
                     <b>{s.title}</b>
                     <small>{[s.composer, s.style].filter(Boolean).join(' · ')}</small>
                   </span>
-                  <span className="pick-key">{s.key.replace('-', 'm')}</span>
+                  <span className="pick-key">{s.key.replace('-', 'm').replace('b', '♭').replace('#', '♯')}</span>
                 </div>
               )
             })}
