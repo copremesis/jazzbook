@@ -144,7 +144,9 @@ export default function App() {
   // the record setup replaces the player sheet instead of stacking on top of it
   const recordSetup = useRecordSetupOpen()
   useEffect(() => {
-    if (recordSetup && overlay === 'player') closeOverlay()
+    if (!recordSetup) return
+    if (overlay === 'player') closeOverlay()
+    setDialog((d) => (d === 'about' ? null : d))
   }, [recordSetup, overlay, closeOverlay])
   // the docked sidebar and the song list are as wide as the user drags them
   const sidebarW = usePaneWidth('sidebar', 180, 380)

@@ -2802,6 +2802,12 @@ input.range::-moz-range-thumb {
   box-shadow: -8px 0 30px rgba(0, 0, 0, 0.35);
   animation: slide-in-right 0.18s ease;
 }
+/* touch sizes need a wider pane, or the segmented controls run out of room */
+@media (pointer: coarse) {
+  .player-pane.overlay {
+    width: 360px;
+  }
+}
 .player-pane.overlay .pane-head {
   flex: none;
   padding-top: max(10px, env(safe-area-inset-top));
@@ -3487,7 +3493,7 @@ button.set-row:active {
   }
   /* the player sheet: one slider column for every row, rows without cards */
   .player .prow:not(.stack) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
   }
   .player .checks {
     background: none;
