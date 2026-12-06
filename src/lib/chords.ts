@@ -101,6 +101,11 @@ export function prettyNote(n: string): string {
   return n.replace('b', '♭').replace('#', '♯')
 }
 
+/** a key as text: "Bb-" as "B♭m" */
+export function prettyKey(k: string): string {
+  return prettyNote(k.replace('-', 'm'))
+}
+
 export function chordParts(c: Chord): ChordParts {
   return {
     root: c.root === 'W' ? '' : c.root[0],

@@ -516,9 +516,9 @@ export default function App() {
     if (!toolbar) {
       if (wide) items.push({ label: 'Open', action: () => go({ song: s.id, edit: false }) })
       items.push({ label: 'Add to Playlist…', action: () => setPlMenu({ ids: [s.id], x, y }) })
-      if (userPl) items.push({ label: 'Remove from This Playlist', action: () => removeSongs([s.id]) })
-      items.push({ label: user.favorites[s.id] ? 'Remove from Favorites' : 'Add to Favorites', action: () => toggleFavorite(s.id) })
     }
+    if (userPl?.songs.includes(s.id)) items.push({ label: 'Remove from This Playlist', action: () => removeSongs([s.id]) })
+    if (!toolbar) items.push({ label: user.favorites[s.id] ? 'Remove from Favorites' : 'Add to Favorites', action: () => toggleFavorite(s.id) })
     items.push(
       { label: 'Edit Chart', action: () => go({ song: s.id, edit: true }), sep: items.length > 0 },
       {
@@ -827,8 +827,8 @@ export default function App() {
         </small>
         {currentList.pl.note && <small className="pl-note">{currentList.pl.note}</small>}
       </div>
-      {(plCount > 0 || !userPl) && <div className="pl-actions">
-        {userPl ? (
+      {(plCount > 0 || (wide && userPl)) && <div className="pl-actions">
+        {!plCount ? null : userPl ? (
           <button className="btn primary pl-act" onClick={() => setPicker(userPl.id)}>
             <svg viewBox="0 0 24 24" aria-hidden>
               <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
@@ -852,12 +852,12 @@ export default function App() {
             Copy to My Playlists
           </button>
         )}
-        <button className="btn pl-act" title="Copy a link to this playlist" onClick={() => copyShare(playlistSongs(currentList.pl!), currentList.pl!.name)}>
+        {plCount > 0 && <button className="btn pl-act" title="Copy a link to this playlist" onClick={() => copyShare(playlistSongs(currentList.pl!), currentList.pl!.name)}>
           <svg viewBox="0 0 24 24" aria-hidden>
             <path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           </svg>
           Share
-        </button>
+        </button>}
         {/* your own playlist: rename, duplicate and delete (phones have these in the top bar's menu) */}
         {wide && userPl && (
           <button
@@ -868,7 +868,7 @@ export default function App() {
               e.stopPropagation()
               const r = e.currentTarget.getBoundingClientRect()
               // Add Songs and Share are the buttons beside it
-              playlistMenu(userPl, r.right - 220, r.bottom + 4, ['Add Songs…', 'Copy Share Link'])
+              playlistMenu(userPl, r.right - 220, r.bottom + 4, plCount ? ['Add Songs…', 'Copy Share Link'] : [])
             }}
           >
             <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
@@ -938,7 +938,7 @@ export default function App() {
         </>
       )}
       {showList && (
-        <section className="library" style={wide && libraryW.width ? { flex: '0 1 auto', width: libraryW.width, maxWidth: `calc((100% - ${(layout.sidebarDocked ? (sidebarW.width ?? 220) : 0) + (song && layout.playerDocked ? 300 : 0)}px) / 2)` } : undefined}>
+        <section className="library" style={wide && libraryW.width ? { flex: '0 1 auto', width: libraryW.width, maxWidth: `calc((100% - ${(layout.sidebarDocked ? (sidebarW.width ?? 220) : 0) + (song && layout.playerDocked ? 320 : 0)}px) / 2)` } : undefined}>
           {!wide && <Brand />}
           <div className="topbar">
             {wide ? (

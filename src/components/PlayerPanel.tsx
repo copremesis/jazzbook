@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { CLICK_SOUNDS, type ClickSound } from '../audio/drums'
 import { effectiveTempo, INSTRUMENTS, player, RANDOM_KEY, renderMidi, renderWav, resolveStyle, type PlaySettings, type Visual } from '../audio/engine'
 import { STYLES, styleFor, type Track } from '../audio/styles'
-import { MAJOR_KEYS, MINOR_KEYS, keyRoot, transposeKey } from '../lib/chords'
+import { MAJOR_KEYS, MINOR_KEYS, keyRoot, prettyKey, transposeKey } from '../lib/chords'
 import type { Song } from '../lib/ireal'
 import { RecordControls } from './Record'
 
@@ -216,11 +216,6 @@ export function Transport({ song, settings, onChange, onPlay, onStop, playing, l
   )
 }
 
-/** "Bb-" as "B♭m", for keys shown as text */
-export function prettyKey(k: string): string {
-  return k.replace('-', 'm').replace('b', '♭').replace('#', '♯')
-}
-
 export function PlayerPanel(props: PlayerProps) {
   const { song, settings, onChange } = props
   const style = resolveStyle(song, settings)
@@ -360,10 +355,10 @@ export function PlayerPanel(props: PlayerProps) {
       </Group>
       <Group title="Practice">
         <Row label="Speed up" sub={settings.practiceTempo ? `+${settings.practiceTempo} bpm a chorus` : 'Off'}>
-          <Range label="Practice tempo" min={0} max={20} step={1} value={settings.practiceTempo} onChange={(v) => onChange({ practiceTempo: v }, true)} />
+          <Range label="Speed up each chorus" min={0} max={20} step={1} value={settings.practiceTempo} onChange={(v) => onChange({ practiceTempo: v }, true)} />
         </Row>
         <Row label="Change key" sub={settings.practiceTranspose ? 'Each chorus' : undefined}>
-          <select className="popup" value={settings.practiceTranspose} onChange={(e) => onChange({ practiceTranspose: Number(e.target.value) }, true)} aria-label="Practice transposition">
+          <select className="popup" value={settings.practiceTranspose} onChange={(e) => onChange({ practiceTranspose: Number(e.target.value) }, true)} aria-label="Change key each chorus">
             {PRACTICE_TRANSPOSE.map((p) => (
               <option key={p.v} value={p.v}>
                 {p.n}
@@ -374,7 +369,7 @@ export function PlayerPanel(props: PlayerProps) {
       </Group>
       <Group title="Count-in and click">
         <Row label="Length">
-          <select className="popup" value={settings.countIn} onChange={(e) => onChange({ countIn: e.target.value as PlaySettings['countIn'] }, false)} aria-label="Count-in duration">
+          <select className="popup" value={settings.countIn} onChange={(e) => onChange({ countIn: e.target.value as PlaySettings['countIn'] }, false)} aria-label="Count-in length">
             <option value="off">Off</option>
             <option value="1">1 bar</option>
             <option value="2">2 bars</option>
@@ -384,7 +379,7 @@ export function PlayerPanel(props: PlayerProps) {
           <Range label="Count-in volume" value={settings.countInVolume} onChange={(v) => onChange({ countInVolume: v }, false)} />
         </Row>
         <Row label="Beat 1">
-          <select className="popup" aria-label="Click 1" value={settings.click1} onChange={(e) => onChange({ click1: e.target.value as ClickSound }, false)}>
+          <select className="popup" aria-label="Beat 1 sound" value={settings.click1} onChange={(e) => onChange({ click1: e.target.value as ClickSound }, false)}>
             {CLICK_SOUNDS.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -393,7 +388,7 @@ export function PlayerPanel(props: PlayerProps) {
           </select>
         </Row>
         <Row label="Other beats">
-          <select className="popup" aria-label="Click 2" value={settings.click2} onChange={(e) => onChange({ click2: e.target.value as ClickSound }, false)}>
+          <select className="popup" aria-label="Other beats sound" value={settings.click2} onChange={(e) => onChange({ click2: e.target.value as ClickSound }, false)}>
             {CLICK_SOUNDS.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}

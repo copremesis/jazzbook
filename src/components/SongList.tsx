@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { prettyKey } from '../lib/chords'
 import type { Song } from '../lib/ireal'
 import type { AppPrefs } from '../state/store'
 
@@ -91,9 +92,6 @@ function useRowHeight() {
   }, [])
   return row
 }
-
-/** "Bb-" as "B♭m" */
-const prettyKey = (k: string) => k.replace('-', 'm').replace('b', '♭').replace('#', '♯')
 
 export function SongList({ songs, sort, onSort, selected, multi, onSelect, onContext, query, empty, searchEmpty, editable, dragIds, foot }: Props) {
   const list = useMemo(() => {
