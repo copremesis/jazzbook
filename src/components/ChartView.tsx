@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { CELLS_PER_ROW, parseMusic, type Cell } from '../lib/chart'
-import { chordParts, displayChord, transposeKey, type Chord, type Spelling } from '../lib/chords'
+import { chordParts, displayChord, prettyKey, transposeKey, type Chord, type Spelling } from '../lib/chords'
 import type { Song } from '../lib/ireal'
 import { memorizeStages } from '../lib/memorize'
 import { chordToText } from '../lib/textchart'
@@ -376,7 +376,7 @@ export function ChartView({ song, transpose, notation, showAlt, spelling = 'auto
         <div className="chart-style">{styleLabel ? `(${styleLabel})` : ''}</div>
         <h1 className="chart-title">{song.title}</h1>
         <div className="chart-composer">{song.composer}</div>
-        <div className="chart-key">Key of {key.replace('-', 'm').replace('b', '♭').replace('#', '♯')}</div>
+        <div className="chart-key">Key of {prettyKey(key)}</div>
       </header>
       <div className={`grid${onSelect ? ' selectable' : ''}`} ref={grid} onPointerDown={onPointerDown}>
         {rows.map((row, r) => {

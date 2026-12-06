@@ -1059,7 +1059,7 @@ export default function App() {
         </div>
       ) : null}
       {showChart && song ? (
-        <main className="chart-pane">
+        <main className={`chart-pane${layout.playerDocked ? ' player-docked' : ''}`}>
           <div className="chart-toolbar">
             {!wide && (
               <button className="btn-icon" onClick={() => (history.state?.app ? history.back() : go({ song: null }, true))} aria-label="Back">

@@ -315,7 +315,7 @@ export function SongList({ songs, sort, onSort, selected, multi, onSelect, onCon
           })}
         </div>
       </div>
-      <div className="list-foot">{foot ?? (query.trim() ? `${list.length.toLocaleString()} of ${songs.length.toLocaleString()} songs` : `${list.length.toLocaleString()} song${list.length === 1 ? '' : 's'}`)}</div>
+      <div className={`list-foot${foot || query.trim() ? '' : ' plain'}`}>{foot ?? (query.trim() ? `${list.length.toLocaleString()} of ${songs.length.toLocaleString()} songs` : `${list.length.toLocaleString()} song${list.length === 1 ? '' : 's'}`)}</div>
     </div>
   )
 }

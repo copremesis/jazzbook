@@ -281,6 +281,8 @@ export function PlayerPanel(props: PlayerProps) {
         action={
           <button
             className="link"
+            aria-label="Reset band and mix"
+            title="Back to the song's style and the default instruments and levels"
             onClick={() =>
               onChange(
                 {
