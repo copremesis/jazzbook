@@ -294,7 +294,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
         lastOfChorus: phrased && newGroup,
         rich: s.rich,
         density: s.comping === 'sparse' ? -1 : s.comping === 'busy' ? 1 : 0,
-        twoFeel: s.twoFeel,
+        twoFeel: s.twoFeel && arrange,
         pad: !!inst('pad'),
         bass: !!inst('bass'),
         blockEnd: ((!!s.loop || forever) && !nextSlot) || final || (nextTrade && !trade),

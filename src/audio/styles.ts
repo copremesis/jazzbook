@@ -504,7 +504,7 @@ const RHYTHMS = COMP_RHYTHMS.map((r) => r.split(' ').map((h) => [parseInt(h[0], 
 function chooseRhythm(energy: number, head: boolean, tempo: number, density: number) {
   if (compRhythmIndex >= 0 && rand() < .16) return
   const normal = 2.4 + energy * 3 - (head ? .6 : 0) - Math.max(0, tempo - 180) / 60
-  const target = density < 0 ? Math.max(1, normal - 2.4) : normal + density * 2.4
+  const target = density < 0 ? normal * .45 : normal + density * 2.4
   const weights = RHYTHMS.map((r, i) => (i === compRhythmIndex ? 0 : Math.exp(-((r.length - target) ** 2) / 3)))
   compRhythmIndex = weightedIndex(weights)
   compRhythm = RHYTHMS[compRhythmIndex]
@@ -708,7 +708,7 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
     case 'twofeel':
     case 'balladSwing': {
       // swing walks quarter notes all the way through unless asked to take the head in two
-      const inTwo = !!m.twoFeel && style.family === 'swing' && (m.role === 'head' || m.role === 'intro') && !m.lastOfChorus
+      const inTwo = !!m.twoFeel && style.family === 'swing' && (m.role === 'intro' || m.role === 'head' && !m.lastOfChorus)
       if (style.family === 'twofeel' || inTwo) walkingBass(m, notes, 2, tempo, true)
       else if (style.family === 'balladSwing') walkingBass(m, notes, B >= 4 && m.barInPhrase % 8 >= 6 ? 1 : 2, tempo)
       else walkingBass(m, notes, 1, tempo, true)
