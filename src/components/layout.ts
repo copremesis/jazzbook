@@ -6,7 +6,7 @@
 // Docked panes the user hides or shows are remembered per size on this device; panes that
 // open over the others close when the window changes size.
 import { flushSync } from 'react-dom'
-import { useCallback, useEffect, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 
 export type Tier = 'sm' | 'md' | 'lg' | 'xl'
 type Pane = 'sidebar' | 'player'
@@ -187,4 +187,22 @@ export function usePaneWidth(key: string, min: number, max: number, share = 1) {
     },
   }
   return { width, handle }
+}
+
+// Places a popover at (x, y), then moves it so its measured box stays 12px inside the window.
+export function useOnScreen<T extends HTMLElement>(x: number, y: number, deps: unknown[] = []) {
+  const ref = useRef<T>(null)
+  const [pos, setPos] = useState({ left: x, top: y })
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const m = 12
+    setPos({
+      left: Math.max(m, Math.min(x, innerWidth - r.width - m)),
+      top: Math.max(m, Math.min(y, innerHeight - r.height - m)),
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [x, y, ...deps])
+  return [ref, pos] as const
 }

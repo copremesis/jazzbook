@@ -47,6 +47,10 @@ function useUi() {
     () => ui,
   )
 }
+/** whether the record setup sheet is open (the app closes the player sheet under it) */
+export function useRecordSetupOpen() {
+  return !!useUi().setup
+}
 function useRecorder() {
   return useSyncExternalStore(recorder.subscribe, recorder.getState)
 }

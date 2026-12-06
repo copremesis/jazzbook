@@ -1,5 +1,6 @@
 // Popover listing the user's playlists with checkmarks, for one song or a selection.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useOnScreen } from './layout'
 import { createPlaylist, playlistName, restorePlaylistSongs, togglePlaylistSongs, type Playlist } from '../state/store'
 
 export const SUGGESTED_PLAYLIST = 'Tunes I Know'
@@ -17,18 +18,9 @@ interface Props {
 const count = (n: number) => `${n} song${n === 1 ? '' : 's'}`
 
 export function PlaylistMenu({ songIds, playlists, x, y, onClose, onToast }: Props) {
-  const ref = useRef<HTMLDivElement>(null)
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
-  const [pos, setPos] = useState({ left: x, top: y })
-
-  // keep the popover on screen
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const r = el.getBoundingClientRect()
-    setPos({ left: Math.max(8, Math.min(x, innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, innerHeight - r.height - 8)) })
-  }, [x, y, naming, playlists.length])
+  const [ref, pos] = useOnScreen<HTMLDivElement>(x, y, [naming, playlists.length])
 
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('button, input')?.focus()

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { DEFAULT_SETTINGS, formOrder, player, type PlaySettings } from './audio/engine'
 import { resolveStyle } from './audio/engine'
 import { AccountSettings } from './components/AccountSettings'
@@ -8,11 +8,11 @@ import { Editor } from './components/Editor'
 import { canInstall, InstallHint, installLabel, shouldAutoShow } from './components/InstallHint'
 import { PlayerPanel, Transport, usePlayerState } from './components/PlayerPanel'
 import { LiveVoicing, SectionCue } from './components/PracticeDisplay'
-import { usePaneWidth, useLayout } from './components/layout'
+import { useLayout, useOnScreen, usePaneWidth } from './components/layout'
 import { PlaylistMenu, SUGGESTED_PLAYLIST } from './components/PlaylistMenu'
 import { SongPicker } from './components/SongPicker'
 import { filterSongs, SongList, SONGS_MIME, sortSongs, type SelectMods } from './components/SongList'
-import { deleteSongTakes, RecordLayer, songTakeCount } from './components/Record'
+import { deleteSongTakes, RecordLayer, songTakeCount, useRecordSetupOpen } from './components/Record'
 import { buildMeasures, parseMusic, resolvedChords } from './lib/chart'
 import { chordLabel, displayChord, prettyNote, transposeKey, voiceChord, type Chord } from './lib/chords'
 import { encodeLink, newId, parseLink, type Song } from './lib/ireal'
@@ -135,12 +135,15 @@ export default function App() {
   const [installOpen, setInstallOpen] = useState(false)
   const layout = useLayout()
   const { wide, tier, overlay, closeOverlay } = layout
-  // touch screens get bigger menu rows (index.css)
-  const coarse = matchMedia('(pointer: coarse)').matches
   // a sheet opens on its own: the drawer it was opened from closes behind it
   useEffect(() => {
     if (dialog && dialog !== 'about') closeOverlay()
   }, [dialog, closeOverlay])
+  // the record setup replaces the player sheet instead of stacking on top of it
+  const recordSetup = useRecordSetupOpen()
+  useEffect(() => {
+    if (recordSetup && overlay === 'player') closeOverlay()
+  }, [recordSetup, overlay, closeOverlay])
   // the docked sidebar and the song list are as wide as the user drags them
   const sidebarW = usePaneWidth('sidebar', 180, 380)
   // at most half of the room it shares with the chart, so a width saved on a big screen leaves the chart room on a laptop
@@ -793,23 +796,36 @@ export default function App() {
     </nav>
   )
 
+  // the list keeps the width it will have once a song opens and the player docks beside it
+  const sidebarPx = layout.sidebarDocked ? (sidebarW.width ?? 220) : 0
+  const libraryStyle: CSSProperties | undefined = !wide
+    ? undefined
+    : libraryW.width
+      ? { flex: '0 1 auto', width: libraryW.width, maxWidth: `calc((100% - ${sidebarPx + (song && layout.playerDocked ? 320 : 0)}px) / 2)` }
+      : !song && layout.playerDocked
+        ? { flex: '0 1 auto', width: `calc((100% - ${sidebarPx + 320}px) / 3)` }
+        : undefined
   const plCount = currentList.songs.length
+  // the name field takes the title's place: in the header on wide screens, in the list picker on phones
+  const renameField = currentList.pl && renaming === currentList.pl.id && (
+    <RenameInput
+      name={currentList.pl.name}
+      onDone={(name) => {
+        const id = currentList.pl!.id
+        if (name !== null) {
+          renamePlaylist(id, name)
+          const now = playlistName(id)
+          if (now && now !== name.trim()) setToast(`Renamed to “${now}”: “${name.trim().slice(0, 40)}” is taken`)
+        }
+        setRenaming(null)
+      }}
+    />
+  )
   const plHead = currentList.pl && (
     <div className="pl-head">
       <div className="pl-title">
-        {renaming === currentList.pl.id ? (
-          <RenameInput
-            name={currentList.pl.name}
-            onDone={(name) => {
-              const id = currentList.pl!.id
-              if (name !== null) {
-                renamePlaylist(id, name)
-                const now = playlistName(id)
-                if (now && now !== name.trim()) setToast(`Renamed to “${now}”: “${name.trim().slice(0, 40)}” is taken`)
-              }
-              setRenaming(null)
-            }}
-          />
+        {renameField ? (
+          wide && renameField
         ) : (
           <h2 onDoubleClick={() => userPl && setRenaming(userPl.id)} title={userPl ? 'Double-click to rename' : undefined}>
             {currentList.pl.name}
@@ -940,7 +956,7 @@ export default function App() {
         </>
       )}
       {showList && (
-        <section className="library" style={wide && libraryW.width ? { flex: '0 1 auto', width: libraryW.width, maxWidth: `calc((100% - ${(layout.sidebarDocked ? (sidebarW.width ?? 220) : 0) + (song && layout.playerDocked ? 320 : 0)}px) / 2)` } : undefined}>
+        <section className="library" style={libraryStyle}>
           {!wide && <Brand />}
           <div className="topbar">
             {wide ? (
@@ -949,6 +965,8 @@ export default function App() {
                   <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" /><path d="M9 5v14" stroke="currentColor" strokeWidth="1.7" /></svg>
                 </button>
               </>
+            ) : renameField ? (
+              renameField
             ) : (
               <label className="list-picker">
                 <span>{currentList.title}</span>
@@ -1216,23 +1234,7 @@ export default function App() {
       {plMenu && <PlaylistMenu songIds={plMenu.ids} playlists={user.playlists} x={plMenu.x} y={plMenu.y} onClose={() => setPlMenu(null)} onToast={setToast} />}
       {installOpen && <InstallHint onClose={() => setInstallOpen(false)} />}
       {menu && (
-        <div className="menu" style={{ left: Math.max(8, Math.min(menu.x, window.innerWidth - (coarse ? 260 : 230))), top: Math.max(8, Math.min(menu.y, window.innerHeight - menu.items.length * (coarse ? 46 : 34) - 24)) }} onClick={(e) => e.stopPropagation()}>
-          {menu.items.map((it, i) => (
-            <Fragment key={it.label}>
-              {(it.group || it.sep) && i > 0 && <hr />}
-              {it.group && <div className="menu-label">{it.group}</div>}
-              <button
-                className={it.danger ? 'danger' : ''}
-                onClick={() => {
-                  setMenu(null)
-                  it.action()
-                }}
-              >
-                {it.label}
-              </button>
-            </Fragment>
-          ))}
-        </div>
+        <ContextMenu menu={menu} onClose={() => setMenu(null)} />
       )}
       {toast && (
         <div className="toast" role="status">
@@ -1495,5 +1497,28 @@ function NavIcon({ kind }: { kind: string }) {
     <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden>
       <path d={d[kind] ?? d.playlist} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  )
+}
+
+function ContextMenu({ menu, onClose }: { menu: Menu; onClose: () => void }) {
+  const [ref, pos] = useOnScreen<HTMLDivElement>(menu.x, menu.y, [menu.items])
+  return (
+    <div className="menu" ref={ref} style={pos} onClick={(e) => e.stopPropagation()}>
+      {menu.items.map((it, i) => (
+        <Fragment key={it.label}>
+          {(it.group || it.sep) && i > 0 && <hr />}
+          {it.group && <div className="menu-label">{it.group}</div>}
+          <button
+            className={it.danger ? 'danger' : ''}
+            onClick={() => {
+              onClose()
+              it.action()
+            }}
+          >
+            {it.label}
+          </button>
+        </Fragment>
+      ))}
+    </div>
   )
 }

@@ -172,6 +172,13 @@ const BAR_ROOM: Record<string, number> = { '}': 0.34, Z: 0.24, ']': 0.2 }
 
 const SECTION_LABEL: Record<string, string> = { i: 'In', v: 'V' }
 
+// space above a row beyond the usual 0.8 cell, in cells: spacer lines, and room for a section box
+// (it rises 0.68 cell above the row) to clear the bar lines of the row before
+function extraGap(row: { spacer?: number; section?: string }[]) {
+  const spacer = row.reduce((m, c) => Math.max(m, c.spacer ?? 0), 0)
+  return 0.45 * spacer + (row.some((c) => c.section) ? 0.2 : 0)
+}
+
 export function ChartView({ song, transpose, notation, showAlt, spelling = 'auto', memorizeChorus = null, memorizeRange, activeCell, activeMeasure, onCellTap, selection, onSelect, onClearSelection, styleLabel, compact }: Props) {
   const cells = useMemo(() => parseMusic(song.music), [song.music])
   const key = transposeKey(song.key || 'C', transpose)
@@ -371,7 +378,7 @@ export function ChartView({ song, transpose, notation, showAlt, spelling = 'auto
   }
 
   return (
-    <div className={`chart${compact ? ' compact' : ''}`} style={{ '--rows': rows.length, '--extra': rows.reduce((a, row) => a + 0.45 * row.reduce((m, c) => Math.max(m, c.spacer ?? 0), 0), 0) } as CSSProperties}>
+    <div className={`chart${compact ? ' compact' : ''}`} style={{ '--rows': rows.length, '--extra': rows.reduce((a, row) => a + extraGap(row), 0) } as CSSProperties}>
       <header className="chart-head">
         <div className="chart-style">{styleLabel ? `(${styleLabel})` : ''}</div>
         <h1 className="chart-title">{song.title}</h1>
@@ -380,9 +387,9 @@ export function ChartView({ song, transpose, notation, showAlt, spelling = 'auto
       </header>
       <div className={`grid${onSelect ? ' selectable' : ''}`} ref={grid} onPointerDown={onPointerDown}>
         {rows.map((row, r) => {
-          const spacer = row.reduce((a, c) => Math.max(a, c.spacer ?? 0), 0)
+          const extra = extraGap(row)
           return (
-            <div className="row" key={r} style={spacer ? { marginTop: `calc(var(--cell) * ${0.8 + 0.45 * spacer})` } : undefined}>
+            <div className="row" key={r} style={extra ? { marginTop: `calc(var(--cell) * ${0.8 + extra})` } : undefined}>
               {row.map((c, k) => {
                 const i = r * CELLS_PER_ROW + k
                 const active = activeCell === i

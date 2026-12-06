@@ -92,8 +92,9 @@ function Fretboard({ chord, tuning }: { chord: Chord; tuning: number[] }) {
   const sx = (s: number) => 10 + s * 16
   const fy = (f: number) => 18 + (f - start + 0.5) * 20
   return (
-    <svg className="fretboard" viewBox={`0 0 ${W + 16} 120`}>
-      {start === 1 ? <rect x={sx(0)} y={16} width={(strings - 1) * 16} height={3} /> : <text x={W + 2} y={fy(start) + 4} className="fret-num">{start}</text>}
+    // symmetric side margins, so the grid sits centered and the fret number fits in the right one
+    <svg className="fretboard" viewBox={`-12 0 ${W + 24} 106`}>
+      {start === 1 ? <rect x={sx(0)} y={16} width={(strings - 1) * 16} height={3} /> : <text x={sx(strings - 1) + 11} y={fy(start) + 4} className="fret-num">{start}</text>}
       {Array.from({ length: 5 }, (_, k) => (
         <line key={k} x1={sx(0)} x2={sx(strings - 1)} y1={18 + k * 20} y2={18 + k * 20} />
       ))}
