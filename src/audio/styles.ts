@@ -542,7 +542,8 @@ function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
   const spaceAt = (t: number) => t >= 0 && t < B && t - compLast >= gap && hits.every((h) => Math.abs(h - t) >= gap)
   // pattern hits ring for their written length; added hits get a random one
   const rings = new Map<number, number>()
-  if (B === 2 || B === 4 || B === 8) {
+  const figures = B === 2 || B === 4 || B === 8
+  if (figures) {
     // Real two-bar figures on a running clock, so half and double bars comp the same way.
     // Sections, choruses and loop passes start a fresh figure.
     if (m.first || m.barInPhrase === 0) compClock = 0
@@ -573,7 +574,7 @@ function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
     const key = keyOf(c.chord!)
     if (c.beat === 0 && compAnticipation === key) continue
     // Leave space on repeated harmony. New changes still have to read with the bass muted.
-    if (c.beat === 0 && !m.first && !m.final && compHarmony === key) continue
+    if (figures && c.beat === 0 && !m.first && !m.final && compHarmony === key) continue
     if (hits.some((t) => t >= c.beat - .51 && t < c.beat + c.beats && harmonyAt(t) === c.chord)) continue
     // a change the figure missed: push it, land on it, or answer just after it
     const push = c.beat > 0 ? swing8(c.beat - 1, tempo) : -1

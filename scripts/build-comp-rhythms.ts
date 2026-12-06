@@ -65,7 +65,7 @@ for (const file of readdirSync(stylesDir).filter((f) => /^swing.*\.sty$/.test(f)
     for (const token of m[1].trim().split(/\s+/)) {
       if (token.startsWith('V')) continue
       const d = beatsOf(token.slice(1))
-      if (token[0] === 'X') hits.push([slotOf(t), eighths(d)])
+      if (token[0] === 'X' && hits.at(-1)?.[0] !== slotOf(t)) hits.push([slotOf(t), eighths(d)])
       t += d
     }
     // a few patterns in the files are malformed
@@ -76,7 +76,14 @@ for (const file of readdirSync(stylesDir).filter((f) => /^swing.*\.sty$/.test(f)
   }
 }
 
-const usable = (w: Hit[]) => w.length >= 2 && w.length <= 9
+/** the longest stretch of back-to-back eighths: a riff or triplets snapped to the grid, not comping */
+const run = (w: Hit[]) => {
+  let best = 0
+  let length = 0
+  for (const [i, [s]] of w.entries()) best = Math.max(best, length = i && s === w[i - 1][0] + 1 ? length + 1 : 1)
+  return best
+}
+const usable = (w: Hit[]) => w.length >= 2 && w.length <= 9 && run(w) <= 4
 const key = (w: Hit[]) => w.map(([s, d]) => `${s}:${d}`).join(' ')
 const seen = new Set<string>()
 const all = [...fromClips, ...fromStyles].filter(usable).filter((w) => !seen.has(key(w)) && seen.add(key(w)))
