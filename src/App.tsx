@@ -1099,7 +1099,8 @@ export default function App() {
                   </button>
                 </EmptyState>
               )
-              return route.list === 'trash' ? none : <ForumResults query={query} libraryTitles={libraryTitles} onImport={importForum} onError={(m) => setToast(m)} onClear={() => setQuery('')} fallback={none} />
+              // the forum only when nothing in the whole library matches (a playlist search can miss a library song)
+              return route.list === 'trash' || filterSongs(lists.live, query).length ? none : <ForumResults query={query} libraryTitles={libraryTitles} onImport={importForum} onError={(m) => setToast(m)} onClear={() => setQuery('')} fallback={none} />
             })()}
             editable={userPl ? { onMove: (a, b) => movePlaylistSong(userPl.id, a, b), onRemove: (id) => removeSongs([id]) } : undefined}
             dragIds={wide ? (id) => (multiIds.includes(id) ? multiIds : [id]) : undefined}

@@ -8,6 +8,7 @@
 // The forum is XenForo; robots.txt allows /forums/ and /threads/ (it disallows /search/, so we index).
 
 import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 const BASE = 'https://forums.irealpro.com'
 const UA = 'Mozilla/5.0 (compatible; jazzbook-index/1.0; +https://jazzbook.app)'
@@ -19,11 +20,15 @@ const FORUMS: [string, string][] = [
   ['pop-rock-blues-indie.7', 'Pop'],
   ['country-folk-bluegrass.12', 'Country'],
   ['holiday-film-worship-classical-world-other.13', 'Other'],
-  ['legacy-archives.30', 'Archive'],
 ]
+// left out: legacy-archives.30 (mostly help threads) and the help and feature-request forums
 
 const pagesArg = process.argv.indexOf('--pages')
 const maxPages = pagesArg > 0 ? Number(process.argv[pagesArg + 1]) : Infinity
+if (!(maxPages >= 1)) {
+  console.error('usage: bun scripts/build-forum-index.ts [--pages <n>]')
+  process.exit(1)
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -62,12 +67,17 @@ for (const [g, [path, genre]] of FORUMS.entries()) {
   let last = 1
   for (let page = 1; page <= Math.min(last, maxPages); page++) {
     const html = await get(`${BASE}/forums/${path}/${page > 1 ? `page-${page}` : ''}`)
+    // without page 1 the page count is unknown: stop rather than write a partial index
+    if (!html && page === 1) {
+      console.error(`could not load ${path}, index not written`)
+      process.exit(1)
+    }
     if (html) {
       if (page === 1) {
         const nums = [...html.matchAll(new RegExp(`/forums/${path.replace('.', '\\.')}/page-(\\d+)`, 'g'))].map((m) => Number(m[1]))
         last = Math.max(1, ...nums)
       }
-      for (const m of html.matchAll(/<a href="\/threads\/[^"/]*\.(\d+)\/"[^>]*data-tp-primary="on"[^>]*>([\s\S]*?)<\/a>/g)) {
+      for (const m of html.matchAll(/<a href="\/threads\/(?:[^"/]*\.)?(\d+)\/"[^>]*data-tp-primary="on"[^>]*>([\s\S]*?)<\/a>/g)) {
         const id = Number(m[1])
         const title = unescape(m[2])
         if (title && !threads.has(id)) threads.set(id, [id, title, g])
@@ -83,5 +93,5 @@ const out = {
   genres: FORUMS.map(([, genre]) => genre),
   threads: [...threads.values()].sort((a, b) => a[1].localeCompare(b[1])),
 }
-writeFileSync('public/forum-index.json', JSON.stringify(out))
+writeFileSync(join(import.meta.dir, '../public/forum-index.json'), JSON.stringify(out))
 console.error(`wrote ${out.threads.length} threads`)

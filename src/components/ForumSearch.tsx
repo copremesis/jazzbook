@@ -17,16 +17,6 @@ export interface ForumHit {
   genre: string
 }
 
-let indexPromise: Promise<ForumIndex> | null = null
-function loadIndex(): Promise<ForumIndex> {
-  indexPromise ??= fetch('/forum-index.json').then((r) => {
-    if (!r.ok) throw new Error(`forum index ${r.status}`)
-    return r.json() as Promise<ForumIndex>
-  })
-  indexPromise.catch(() => (indexPromise = null))
-  return indexPromise
-}
-
 export const normTitle = (s: string) =>
   s
     .normalize('NFD')
@@ -44,30 +34,55 @@ function splitTitle(t: string): { title: string; by: string } {
   return m ? { title: m[1].trim(), by: m[2].trim() } : { title: t, by: '' }
 }
 
+interface Thread extends ForumHit {
+  hay: string // normalized full title, searched
+  key: string // normalized song title, ranked and matched against the library
+}
+type PreparedIndex = Thread[]
+
+/** Normalize every title once, so each keystroke only compares strings. */
+export function prepareIndex(index: ForumIndex): PreparedIndex {
+  return index.threads
+    .filter(([, full]) => !/^\(closed\)/i.test(full))
+    .map(([id, full, g]) => {
+      const { title, by } = splitTitle(full)
+      return { id, title, by, genre: index.genres[g] ?? '', hay: normTitle(full), key: normTitle(title) }
+    })
+}
+
+let indexPromise: Promise<PreparedIndex> | null = null
+function loadIndex(): Promise<PreparedIndex> {
+  indexPromise ??= fetch('/forum-index.json')
+    .then((r) => {
+      if (!r.ok) throw new Error(`forum index ${r.status}`)
+      return r.json() as Promise<ForumIndex>
+    })
+    .then(prepareIndex)
+  indexPromise.catch(() => (indexPromise = null))
+  return indexPromise
+}
+
 /** Forum threads whose title has every word of the query, titles that start with it first. */
-export function searchForum(index: ForumIndex, query: string, skip: Set<string>, max = 30): ForumHit[] {
+export function searchForum(index: PreparedIndex, query: string, skip: Set<string>, max = 30): ForumHit[] {
   const q = normTitle(query)
   if (q.length < 2) return []
   const words = q.split(' ')
-  const hits: [number, ForumHit][] = []
-  for (const [id, full, g] of index.threads) {
-    const hay = normTitle(full)
-    if (!words.every((w) => hay.includes(w))) continue
-    if (/^\(closed\)/i.test(full)) continue
-    const { title, by } = splitTitle(full)
-    const t = normTitle(title)
-    if (skip.has(t)) continue
-    hits.push([t === q ? 0 : t.startsWith(q) ? 1 : 2, { id, title, by, genre: index.genres[g] ?? '' }])
+  const hits: [number, Thread][] = []
+  for (const t of index) {
+    if (!words.every((w) => t.hay.includes(w)) || skip.has(t.key)) continue
+    hits.push([t.key === q ? 0 : t.key.startsWith(q) ? 1 : 2, t])
   }
   return hits
     .sort((a, b) => a[0] - b[0] || a[1].title.localeCompare(b[1].title))
     .slice(0, max)
-    .map((h) => h[1])
+    .map(([, { id, title, by, genre }]) => ({ id, title, by, genre }))
 }
 
 /** The charts posted in a thread: the first post that has any (later replies are usually fixes or variants). */
 export async function fetchForumCharts(id: number): Promise<{ url: string; name: string; songs: Omit<Song, 'id'>[] }> {
-  const res = await fetch(`/api/forum-chart?thread=${id}`)
+  const res = await fetch(`/api/forum-chart?thread=${id}`).catch(() => {
+    throw new Error('Could not reach the forum, check your connection')
+  })
   if (res.status === 429) throw new Error('Too many imports, try again in a minute')
   if (!res.ok) throw new Error('Could not reach the forum')
   const { url, posts } = (await res.json()) as { url: string; posts: string[][] }
@@ -79,7 +94,16 @@ export async function fetchForumCharts(id: number): Promise<{ url: string; name:
         return []
       }
     })
-    const songs = parsed.flatMap((p) => p.songs).filter((s) => s.music && s.title)
+    // a post often has a playlist link plus one link per song in it: keep each chart once
+    const seen = new Set<string>()
+    const songs = parsed
+      .flatMap((p) => p.songs)
+      .filter((s) => {
+        const k = `${s.title}\n${s.music}`
+        if (!s.music || !s.title || seen.has(k)) return false
+        seen.add(k)
+        return true
+      })
     if (songs.length) return { url, name: parsed.find((p) => p.name)?.name ?? '', songs }
   }
   return { url, name: '', songs: [] }
@@ -99,20 +123,22 @@ interface Props {
 }
 
 export function ForumResults({ query, libraryTitles, onImport, onError, onClear, fallback }: Props) {
-  const [index, setIndex] = useState<ForumIndex | null>(null)
+  const [index, setIndex] = useState<PreparedIndex | null>(null)
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState<number | null>(null)
 
+  // a failed load (offline) is retried on the next search
+  const retry = failed ? query : ''
   useEffect(() => {
     let live = true
     loadIndex().then(
-      (i) => live && setIndex(i),
+      (i) => live && (setIndex(i), setFailed(false)),
       () => live && setFailed(true),
     )
     return () => {
       live = false
     }
-  }, [])
+  }, [retry])
 
   const hits = useMemo(() => (index ? searchForum(index, query, libraryTitles) : []), [index, query, libraryTitles])
 
@@ -123,8 +149,8 @@ export function ForumResults({ query, libraryTitles, onImport, onError, onClear,
     setBusy(h.id)
     try {
       const { name, songs } = await fetchForumCharts(h.id)
-      if (!songs.length) onError(`No chart in that thread, open it on the forum to check`)
-      else onImport(songs, name || h.title)
+      if (!songs.length) onError('No chart in that thread, open it on the forum to check')
+      else if (songs.length <= 20 || confirm(`“${h.title}” is a playlist of ${songs.length.toLocaleString()} songs. Add them all?`)) onImport(songs, name || h.title)
     } catch (e) {
       onError((e as Error).message)
     } finally {

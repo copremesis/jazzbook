@@ -5,6 +5,17 @@
 import { Ratelimit } from '@upstash/ratelimit'
 import { Redis } from '@upstash/redis'
 
+/** the link as written in the page: href values are HTML-escaped (&amp; &#039; &quot; ...) */
+const unescapeAttr = (s: string) =>
+  s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+
 const UA = 'Mozilla/5.0 (compatible; jazzbook/1.0; +https://jazzbook.app)'
 
 let limiter: Ratelimit | null | undefined
@@ -12,7 +23,7 @@ function limit(ip: string): Promise<boolean> {
   if (limiter === undefined) {
     const env = process.env
     limiter = env.UPSTASH_REDIS_REST_URL
-      ? new Ratelimit({ redis: Redis.fromEnv(), limiter: Ratelimit.slidingWindow(30, '1 m'), prefix: 'jbforum:rl' })
+      ? new Ratelimit({ redis: Redis.fromEnv(), limiter: Ratelimit.slidingWindow(30, '1 m'), prefix: `jbforum:${env.VERCEL_ENV ?? 'dev'}:rl` })
       : null
   }
   return limiter ? limiter.limit(ip).then((r) => r.success) : Promise.resolve(true)
@@ -27,17 +38,19 @@ const json = (body: unknown, status = 200, cache = false) =>
     },
   })
 
-/** irealb:// links per post, in post order; a post that has both formats keeps only the newer irealb ones. */
+/** irealb:// links per post, in post order, first 3 posts that have any (the app uses the first that parses);
+ *  a post that has both formats keeps only the newer irealb ones. */
 export function extractLinks(html: string): string[][] {
   return html
     .split(/<article class="message /)
     .slice(1)
     .map((post) => {
-      const all = [...post.matchAll(/href="(irealb(?:ook)?:\/\/[^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&'))
+      const all = [...post.matchAll(/href="(irealb(?:ook)?:\/\/[^"]+)"/g)].map((m) => unescapeAttr(m[1]))
       const modern = all.filter((l) => l.startsWith('irealb://'))
       return [...new Set(modern.length ? modern : all)]
     })
     .filter((links) => links.length > 0)
+    .slice(0, 3)
 }
 
 export async function GET(req: Request): Promise<Response> {

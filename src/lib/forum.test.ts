@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { extractLinks } from '../../api/forum-chart'
-import { normTitle, searchForum } from '../components/ForumSearch'
+import { normTitle, prepareIndex, searchForum } from '../components/ForumSearch'
 
-const index = {
+const raw = {
   built: '2026-12-08',
   genres: ['Jazz', 'Pop'],
   threads: [
@@ -13,6 +13,7 @@ const index = {
     [5, 'Blue Moon', 1],
   ] as [number, string, number][],
 }
+const index = prepareIndex(raw)
 
 describe('forum search', () => {
   test('matches every word, splits the composer off, skips closed threads', () => {
@@ -35,7 +36,7 @@ describe('forum thread links', () => {
     const html = `<head></head>
       <article class="message a"><a href="irealbook://Old=X">o</a><a href="irealb://New%3DX">n</a><a href="irealb://New%3DX">n</a></article>
       <article class="message b">no chart here</article>
-      <article class="message c"><a href="irealbook://Only=Old&amp;x">o</a></article>`
-    expect(extractLinks(html)).toEqual([['irealb://New%3DX'], ['irealbook://Only=Old&x']])
+      <article class="message c"><a href="irealbook://Don&#039;t=Old&amp;x">o</a></article>`
+    expect(extractLinks(html)).toEqual([['irealb://New%3DX'], ["irealbook://Don't=Old&x"]])
   })
 })
