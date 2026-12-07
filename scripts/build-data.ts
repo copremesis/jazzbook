@@ -38,28 +38,34 @@ if (arg === '--playlists') {
 }
 
 // Community charts: standards the main playlists lack, picked from the iReal Pro forums (chord changes only).
-// They come after the main playlists, so a main-playlist chart with the same title and composer wins.
+// library.json lists their ids, so a rebuild replaces them with the file's current rows (fixed, renamed or
+// removed ones included). They come after the main playlists: a main chart with the same title and composer wins.
 const COMMUNITY = 'data/community-charts.json'
 const community = JSON.parse(readFileSync(COMMUNITY, 'utf8')) as {
   title: string; composer: string; style: string; key: string; transpose: number; music: string; groove: string; bpm: number; repeats: number; source: string
 }[]
+const communityIds: string[] = []
 {
+  if (arg === '--playlists') {
+    const prev = new Set((JSON.parse(readFileSync(OUT, 'utf8')) as { community?: string[] }).community ?? [])
+    rows = rows.filter((r) => !prev.has(r[9]))
+  }
   const have = new Set(rows.map((r) => `${r[0].toLowerCase()}|${r[1].toLowerCase()}`))
   const ids = new Set(rows.map((r) => r[9]))
-  let added = 0
   for (const c of community) {
     const k = `${c.title.toLowerCase()}|${c.composer.toLowerCase()}`
     if (have.has(k)) continue
     have.add(k)
-    rows.push([c.title, c.composer, c.style, c.key, c.transpose, c.music, c.groove, c.bpm, c.repeats, builtinId(c.title, c.composer, ids)])
-    added++
+    const id = builtinId(c.title, c.composer, ids)
+    rows.push([c.title, c.composer, c.style, c.key, c.transpose, c.music, c.groove, c.bpm, c.repeats, id])
+    communityIds.push(id)
   }
-  console.log('community charts added', added)
+  console.log('community charts', communityIds.length)
 }
 
 const { lib, unmatched } = assembleLibrary(rows)
 mkdirSync('public/data', { recursive: true })
-writeFileSync(OUT, JSON.stringify(lib))
+writeFileSync(OUT, JSON.stringify({ ...lib, community: communityIds }))
 console.log('songs', lib.songs.length)
 for (const p of lib.playlists) console.log(`${p.name}: ${p.songs.length}`)
 for (const u of unmatched) console.log(`not in the library (${u.playlist}): ${u.title}`)
