@@ -24,8 +24,7 @@ export const CURATED: CuratedPlaylist[] = [
   {
     // Ranked by how often tunes get called at jam sessions, across 12 sources (see `about`).
     // Built 2026-12-07 with ~/tmp/jamlist/scripts/rank.ts: each source maps a tune to 0..1, the
-    // score is the weighted sum. Comments give the overall rank; ranks missing here are tunes the
-    // library lacks (named in `about`).
+    // score is the weighted sum. Comments give the overall rank; every ranked tune is in the library.
     id: 'jam-200',
     name: 'Jam Session Top 200',
     note: "Ranked: the most called tune comes first",
@@ -33,7 +32,6 @@ export const CURATED: CuratedPlaylist[] = [
       "Ranked from most to least called at jazz jam sessions. The ranking combines 12 sources from London, New York, Montreal, Japan and the US: a log of 2,038 tune calls at 160 London jam sessions, gigs and rehearsals, jam lists from working musicians and session leaders, the scored 100 Must-Know Tune Consensus List credited to eight jazz musicians, jam threads on a jazz guitar forum and Reddit, two popular must-know lists and recording counts.",
       "Each source gives a tune a value from 0 to 1. London call counts are log scaled, so Recordame's 52 calls are 1 and a single call is 0.17. The consensus list uses its scores. The Japanese jam guide's \"often\", \"sometimes\" and \"rarely\" become 1, 0.6 and 0.3. Tunes Matteo Prefumo marks as called most often in New York get 1, the rest of his 101 get 0.5. A tune on a jam list without scores or tiers gets 1. The two must-know lists, the forum and Reddit threads (only tunes named in at least two threads) and the recording counts weigh half. A tune's score is the sum, so a tune called everywhere beats one loved by a single scene, and ties go to the tune named by more sources, then the one called more in London, then the more recorded one, then by title.",
       "Read the top 100 as solid and the rest as a guide: past about rank 120 most tunes come from one or two sources, and every city has its own favorites. Researched December 2026.",
-      "Five tunes that rank in the top 205 aren't in the library yet, so they are skipped: Blue Train, Lester Leaps In, Birdlike, Blue Seven and One for Daddy-O.",
     ],
     sources: [
       { label: "London jam calls, 2019 to 2021 (standardrepertoire.com)", url: "https://standardrepertoire.com/pages/the-top-25-jazz-standards.html" },
@@ -163,8 +161,10 @@ export const CURATED: CuratedPlaylist[] = [
       ["Bolivia", "Cedar Walton"], // 111
       ["The Nearness Of You", "Hoagy Carmichael"], // 112
       ["Autumn In New York", "Vernon Duke"], // 113
+      ["Blue Train", "John Coltrane"], // 114
       ["The Chicken", "Pee-Wee Ellis"], // 115
       ["Isfahan", "Strayhorn-Ellington"], // 116
+      ["Lester Leaps In", "Lester Young"], // 117
       ["Like Someone In Love", "Jimmy Van-Heusen"], // 118
       ["Ornithology", "Charlie Parker"], // 119
       ["Rhythm-a-ning", "Thelonious Monk"], // 120
@@ -174,6 +174,8 @@ export const CURATED: CuratedPlaylist[] = [
       ["In Your Own Sweet Way", "Dave Brubeck"], // 124
       ["Desafinado", "Antonio-Carlos Jobim"], // 125
       ["I Thought About You", "Jimmy Van-Heusen"], // 126
+      ["Birdlike", "Freddie Hubbard"], // 127
+      ["Blue Seven", "Sonny Rollins"], // 128
       ["Cheryl", "Charlie Parker"], // 129
       ["Cyclic Episode", "Sam Rivers"], // 130
       ["Eternal Triangle", "Sonny Stitt"], // 131
@@ -236,6 +238,7 @@ export const CURATED: CuratedPlaylist[] = [
       ["Nature Boy", "Eden Ahbez"], // 188
       ["My Romance", "Richard Rodgers"], // 189
       ["Nardis", "Miles Davis"], // 190
+      ["One For Daddy-O", "Nat Adderley"], // 191
       ["Mood Indigo", "Duke Ellington"], // 192
       ["Embraceable You", "George Gershwin"], // 193
       ["They Can't Take That Away From Me", "George Gershwin"], // 194
@@ -245,22 +248,16 @@ export const CURATED: CuratedPlaylist[] = [
       ["Sophisticated Lady", "Duke Ellington"], // 198
       ["Ain't Misbehavin'", "Fats Waller"], // 199
       ["Falling In Love With Love", "Richard Rodgers"], // 200
-      ["Woody'n You", "Dizzy Gillespie"], // 201
-      ["Laura", "David Raksin"], // 202
-      ["Whisper Not", "Benny Golson"], // 203
-      ["Bye-Ya", "Thelonious Monk"], // 204
-      ["Day By Day", "Cahn-Stordahl-Weston"], // 205
     ],
   },
   {
     // Peter Martin plays 57 standards back to back in about seven minutes (video order; his own
-    // closing tune, "Cuba...New Orleans", isn't one of them). "Crazeology" (Benny Harris) is not
-    // in the library, so the list has 56. The id keeps the old "57" so links and copies still work.
+    // closing tune, "Cuba...New Orleans", isn't one of them). Crazeology comes from the community
+    // charts (data/community-charts.json). The id keeps the old "57" so links and copies still work.
     id: 'open-studio-57',
     name: 'Open Studio: Essential Standards',
     source: 'https://www.youtube.com/watch?v=FFhVfj22LG4',
     sourceLabel: 'Watch the Open Studio video',
-    note: "56 of the video's 57 tunes: Crazeology isn't in the library",
     songs: [
       ['A Foggy Day', 'George Gershwin'],
       ['It Could Happen to You', 'Jimmy Van Heusen'],
@@ -363,8 +360,7 @@ export const CURATED: CuratedPlaylist[] = [
     // learnjazzstandards.com (read 2026-12-05): "20 Easy Jazz Standards You Need To Know To Start
     // Learning Jazz", then the tunes of "10 Jazz Standards That Will Make Learning Jazz Easier"
     // (https://www.learnjazzstandards.com/blog/learning-jazz/jazz-advice/10-jazz-standards-will-make-learning-jazz-easier/)
-    // that the first list doesn't have. "Lester Leaps In" (Lester Young) is not in the library, so
-    // the list has 27 of these 28.
+    // that the first list doesn't have. Lester Leaps In comes from the community charts.
     id: 'first-tunes',
     name: 'First Tunes for Beginners',
     source: 'https://www.learnjazzstandards.com/blog/20-easy-jazz-standards/',

@@ -4,6 +4,7 @@
 // Usage:
 //   bun scripts/build-data.ts <saved main-playlists.html>   decode every chart again
 //   bun scripts/build-data.ts --playlists                    keep the charts, rebuild exercises and playlists
+// Both add the community charts in data/community-charts.json that aren't in the library yet.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { parseLink } from '../src/lib/ireal'
 import { assembleLibrary, builtinId, type Row } from '../src/lib/library'
@@ -34,6 +35,26 @@ if (arg === '--playlists') {
     }
     console.log(name, list.length)
   }
+}
+
+// Community charts: standards the main playlists lack, picked from the iReal Pro forums (chord changes only).
+// They come after the main playlists, so a main-playlist chart with the same title and composer wins.
+const COMMUNITY = 'data/community-charts.json'
+const community = JSON.parse(readFileSync(COMMUNITY, 'utf8')) as {
+  title: string; composer: string; style: string; key: string; transpose: number; music: string; groove: string; bpm: number; repeats: number; source: string
+}[]
+{
+  const have = new Set(rows.map((r) => `${r[0].toLowerCase()}|${r[1].toLowerCase()}`))
+  const ids = new Set(rows.map((r) => r[9]))
+  let added = 0
+  for (const c of community) {
+    const k = `${c.title.toLowerCase()}|${c.composer.toLowerCase()}`
+    if (have.has(k)) continue
+    have.add(k)
+    rows.push([c.title, c.composer, c.style, c.key, c.transpose, c.music, c.groove, c.bpm, c.repeats, builtinId(c.title, c.composer, ids)])
+    added++
+  }
+  console.log('community charts added', added)
 }
 
 const { lib, unmatched } = assembleLibrary(rows)

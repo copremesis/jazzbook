@@ -10,7 +10,7 @@ A free chord-chart player for jazz standards and more. It runs in the browser on
 
 ## What it does
 
-- **2,200+ chord charts.** Chord changes only (no melodies or lyrics), decoded from the free community playlists in the open `irealb://` format. Search, sort, favorites, playlists, recently viewed and edited.
+- **2,400+ chord charts.** Chord changes only (no melodies or lyrics), decoded from the free community playlists in the open `irealb://` format, plus about 170 standards the main playlists lack, picked from charts shared on the iReal Pro forums (`data/community-charts.json` links each one to its forum thread). Search, sort, favorites, playlists, recently viewed and edited.
 - **Playlists for jazz students.** 47 practice exercises written for Jazzbook (blues forms, ii-V-I and dominant workouts in all 12 keys, modal vamps, odd meters, rhythm changes and more), 56 of the 57 standards from Open Studio's rapid-fire video, the top 100 most recorded standards and a list of first tunes for beginners.
 - **Charts that read like a real book.** Big condensed chord symbols with the flat raised and the quality stacked under it, repeat brackets, endings, codas, segnos, section boxes and time signatures. Crowded bars are measured and squeezed so nothing overlaps.
 - **Play-along backing.** Piano or guitar comping, bass, drums and an optional pad in 35 styles (swing, bossa, samba, latin, funk, waltz, ballad and more). Repeats, tempo, transpose, half or double bar length, count-in, metronome, reverb, embellished chords.
@@ -39,7 +39,7 @@ bun test           # form, timing and round-trip checks over the whole library
 bun run build      # typecheck and production build
 ```
 
-- Library data: `bun scripts/build-data.ts <saved main-playlists.html>` writes `public/data/library.json`. Built-in song ids are hashes of title and composer, so rebuilding keeps favorites and edits. The exercises (`src/data/exercises.ts`, plain-text charts) and the built-in playlists (`src/data/playlists.ts`, titles matched to the library) are added on every build; `bun scripts/build-data.ts --playlists` refreshes just those.
+- Library data: `bun scripts/build-data.ts <saved main-playlists.html>` writes `public/data/library.json`. Built-in song ids are hashes of title and composer, so rebuilding keeps favorites and edits. The exercises (`src/data/exercises.ts`, plain-text charts) and the built-in playlists (`src/data/playlists.ts`, titles matched to the library) are added on every build; `bun scripts/build-data.ts --playlists` refreshes just those. Both also add the charts in `data/community-charts.json` that the library doesn't have yet.
 - Instrument and drum samples: `bun scripts/build-samples.ts` downloads, trims and encodes them into `public/samples/` (needs ffmpeg).
 - Stack: Vite, React, TypeScript, Web Audio. User data lives in IndexedDB and syncs between open tabs.
 - Optional accounts and sync: Clerk for sign-in (loaded from Clerk's CDN only to sign in or out, for the account screens, and for a sync request's session token; a signed-in device runs from the account it saved, offline too) and a Vercel Function, `api/sync.ts`, that stores each account's data in Upstash Redis. Local dev reads `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `VITE_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` from `.env.local` (`vercel -Q ~/.vercel-ytkimirti env pull .env.local`); `bun run dev -- --port 4565` then serves the app and `/api/sync` together. Sync design notes are at the top of `src/sync/session.ts`, `src/sync/schema.ts` and `src/sync/engine.ts`.
