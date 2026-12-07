@@ -4,7 +4,7 @@
 // Usage:
 //   bun scripts/build-data.ts <saved main-playlists.html>   decode every chart again
 //   bun scripts/build-data.ts --playlists                    keep the charts, rebuild exercises and playlists
-// Both add the community charts in data/community-charts.json that aren't in the library yet.
+// Both write the community charts in data/community-charts.json, replacing the ones from the last build.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { parseLink } from '../src/lib/ireal'
 import { assembleLibrary, builtinId, type Row } from '../src/lib/library'
