@@ -5,7 +5,8 @@ import { Keyboard } from './ChordDiagram'
 
 const SILENCE = { chords: [] as number[], bass: null }
 
-export const LiveVoicing = memo(function LiveVoicing({ playing, musicKey, spelling }: { playing: boolean; musicKey: string; spelling: Spelling }) {
+/** `shift`: semitones from concert pitch to the reader's written part (see TRANSPOSING) */
+export const LiveVoicing = memo(function LiveVoicing({ playing, musicKey, spelling, shift = 0 }: { playing: boolean; musicKey: string; spelling: Spelling; shift?: number }) {
   const [notes, setNotes] = useState<NonNullable<ReturnType<typeof player.sounding>>>(SILENCE)
   useEffect(() => {
     if (!playing) return
@@ -24,7 +25,9 @@ export const LiveVoicing = memo(function LiveVoicing({ playing, musicKey, spelli
     return () => cancelAnimationFrame(frame)
   }, [playing])
 
-  const { chords, bass } = playing ? notes : SILENCE
+  const sounding = playing ? notes : SILENCE
+  const chords = shift ? sounding.chords.map((n) => n + shift) : sounding.chords
+  const bass = sounding.bass === null ? null : sounding.bass + shift
   const sharps = spellingUsesSharps(musicKey, spelling)
   const name = (midi: number) => prettyNote(noteName(midi, sharps)) + (Math.floor(midi / 12) - 1)
   return (

@@ -81,7 +81,7 @@ function searchFretting(chord: Chord, tuning: number[]): (number | null)[] | nul
   return best
 }
 
-function Fretboard({ chord, tuning }: { chord: Chord; tuning: number[] }) {
+function Fretboard({ chord, tuning, leftHanded }: { chord: Chord; tuning: number[]; leftHanded?: boolean }) {
   const frets = useMemo(() => findFretting(chord, tuning), [chord, tuning])
   if (!frets) return <div className="diagram-empty">—</div>
   const strings = tuning.length
@@ -89,12 +89,13 @@ function Fretboard({ chord, tuning }: { chord: Chord; tuning: number[] }) {
   const min = fretted.length ? Math.min(...fretted) : 1
   const start = Math.max(...(fretted.length ? fretted : [1])) <= 4 ? 1 : min
   const W = 20 + (strings - 1) * 16
-  const sx = (s: number) => 10 + s * 16
+  // left-handed: the mirror image, lowest string on the right
+  const sx = (s: number) => 10 + (leftHanded ? strings - 1 - s : s) * 16
   const fy = (f: number) => 18 + (f - start + 0.5) * 20
   return (
     // symmetric side margins, so the grid sits centered and the fret number fits in the right one
     <svg className="fretboard" viewBox={`-12 0 ${W + 24} 106`}>
-      {start === 1 ? <rect x={sx(0)} y={16} width={(strings - 1) * 16} height={3} /> : <text x={sx(strings - 1) + 11} y={fy(start) + 4} className="fret-num">{start}</text>}
+      {start === 1 ? <rect x={10} y={16} width={(strings - 1) * 16} height={3} /> : <text x={10 + (strings - 1) * 16 + 11} y={fy(start) + 4} className="fret-num">{start}</text>}
       {Array.from({ length: 5 }, (_, k) => (
         <line key={k} x1={sx(0)} x2={sx(strings - 1)} y1={18 + k * 20} y2={18 + k * 20} />
       ))}
@@ -136,12 +137,12 @@ export function Keyboard({ chords, bass = null, lo = 48, hi = 76 }: { chords: nu
   )
 }
 
-export function ChordDiagram({ chord, kind, onPlay }: { chord: Chord; kind: 'piano' | 'guitar' | 'ukulele'; onPlay?: () => void }) {
+export function ChordDiagram({ chord, kind, leftHanded, onPlay }: { chord: Chord; kind: 'piano' | 'guitar' | 'ukulele'; leftHanded?: boolean; onPlay?: () => void }) {
   const notes = useMemo(() => kind === 'piano' ? voiceChord(chord, null, true) : [], [kind, chord])
   return (
     <button className="diagram" onClick={onPlay} title="Play chord">
       <div className="diagram-name">{chordLabel(chord)}</div>
-      {kind === 'piano' ? <Keyboard chords={notes} /> : <Fretboard chord={chord} tuning={kind === 'guitar' ? GUITAR : UKE} />}
+      {kind === 'piano' ? <Keyboard chords={notes} /> : <Fretboard chord={chord} tuning={kind === 'guitar' ? GUITAR : UKE} leftHanded={leftHanded} />}
     </button>
   )
 }

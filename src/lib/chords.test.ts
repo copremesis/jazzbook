@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { degreeLabel, displayChord, keyRoot, MAJOR_KEYS, MINOR_KEYS, noteDegree, noteName, pitchClass, spellingUsesSharps, transposeChord } from './chords'
+import { degreeLabel, displayChord, instrumentShift, keyRoot, MAJOR_KEYS, MINOR_KEYS, noteDegree, noteName, pitchClass, spellingUsesSharps, transposeChord, transposeKey } from './chords'
 
 const chord = { root: 'Db', quality: '7#9b13', bass: 'F#' }
 
@@ -73,4 +73,15 @@ test('every degree of every key round-trips to its pitch class', () => {
       }
     }
   }
+})
+
+test('transposing instruments read their written part', () => {
+  // concert C: trumpet reads D, alto sax A, horn G, alto flute F
+  expect(transposeKey('C', instrumentShift('Bb'))).toBe('D')
+  expect(transposeKey('C', instrumentShift('Eb'))).toBe('A')
+  expect(transposeKey('C', instrumentShift('F'))).toBe('G')
+  expect(transposeKey('C', instrumentShift('G'))).toBe('F')
+  // concert Eb blues: alto sax reads C
+  expect(transposeKey('Eb', instrumentShift('Eb'))).toBe('C')
+  expect(instrumentShift('C')).toBe(0)
 })

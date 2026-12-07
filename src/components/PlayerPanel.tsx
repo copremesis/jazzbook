@@ -2,8 +2,9 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { CLICK_SOUNDS, type ClickSound } from '../audio/drums'
 import { effectiveTempo, INSTRUMENTS, player, RANDOM_KEY, renderMidi, renderWav, resolveStyle, type PlaySettings, type Visual } from '../audio/engine'
 import { STYLES, styleFor, type Track } from '../audio/styles'
-import { MAJOR_KEYS, MINOR_KEYS, keyRoot, prettyKey, transposeKey } from '../lib/chords'
+import { MAJOR_KEYS, MINOR_KEYS, instrumentShift, keyRoot, prettyKey, transposeKey } from '../lib/chords'
 import type { Song } from '../lib/ireal'
+import { useStore } from '../state/store'
 import { RecordControls } from './Record'
 
 function TempoInput({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
@@ -149,7 +150,9 @@ function Check({ checked, onChange, children, title, disabled }: { checked: bool
 
 export function Transport({ song, settings, onChange, onPlay, onStop, playing, loading, visual }: PlayerProps) {
   const tempo = effectiveTempo(song, settings)
-  const key = transposeKey(song.key || 'C', settings.transpose)
+  // the key in the reader's written pitch, like the chart (the band plays concert pitch)
+  const written = instrumentShift(useStore((s) => s.prefs.instrument))
+  const key = transposeKey(song.key || 'C', settings.transpose + written)
   const minor = keyRoot(song.key || 'C').minor
   const keys = minor ? MINOR_KEYS : MAJOR_KEYS
   const shownTempo = visual && playing ? Math.round(visual.tempo) : tempo
@@ -197,7 +200,7 @@ export function Transport({ song, settings, onChange, onPlay, onStop, playing, l
             value={keys.find((k) => keyRoot(k).pc === keyRoot(key).pc) ?? ''}
             onChange={(e) => {
               const target = e.target.value
-              let d = (keyRoot(target).pc - keyRoot(song.key || 'C').pc + 12) % 12
+              let d = (((keyRoot(target).pc - written - keyRoot(song.key || 'C').pc) % 12) + 12) % 12
               if (d > 6) d -= 12
               onChange({ transpose: d }, true)
             }}

@@ -8,6 +8,20 @@ export interface Chord {
 
 export type Spelling = 'auto' | 'flats' | 'sharps'
 
+/**
+ * Transposing instruments: charts show the written part (concert pitch plus `shift`
+ * semitones), the band keeps playing in concert pitch. A B♭ trumpet reads D for a concert C.
+ */
+export const TRANSPOSING = {
+  C: { shift: 0, name: 'C', examples: 'Piano, Guitar, Voice' },
+  Bb: { shift: 2, name: 'B♭', examples: 'Trumpet, Tenor Sax' },
+  Eb: { shift: -3, name: 'E♭', examples: 'Alto Sax, Bari Sax' },
+  F: { shift: -5, name: 'F', examples: 'French Horn' },
+  G: { shift: 5, name: 'G', examples: 'Alto Flute' },
+} as const
+export type Instrument = keyof typeof TRANSPOSING
+export const instrumentShift = (i: Instrument | undefined): number => TRANSPOSING[i ?? 'C']?.shift ?? 0
+
 export const CHORD_RE = /^([A-GW][b#]?)((?:sus|alt|add|[+\-^\dhob#])*)(\*[^*]*\*)?(\/[A-G][#b]?)?/
 
 const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']

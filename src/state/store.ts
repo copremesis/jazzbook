@@ -3,7 +3,7 @@ import { get, set } from 'idb-keyval'
 import { useSyncExternalStore } from 'react'
 import { CLICK_SOUNDS } from '../audio/drums'
 import { DEFAULT_SETTINGS, type PlaySettings } from '../audio/engine'
-import type { ChordNames, Spelling } from '../lib/chords'
+import { TRANSPOSING, type ChordNames, type Instrument, type Spelling } from '../lib/chords'
 import { newId, type Song } from '../lib/ireal'
 import * as pl from './playlists'
 
@@ -37,6 +37,10 @@ export interface AppPrefs {
   /** chords by letter or as degrees of the key */
   chordNames: ChordNames
   memorize: boolean
+  /** the reader's transposing instrument: charts show its written part, the band plays concert pitch */
+  instrument: Instrument
+  /** guitar and ukulele diagrams mirrored for left-handed players */
+  leftHanded: boolean
   /** settings format: 2 = recorded sticks are the default clicks */
   version?: number
 }
@@ -72,6 +76,8 @@ const DEFAULT_PREFS: AppPrefs = {
   spelling: 'auto',
   chordNames: 'letters',
   memorize: false,
+  instrument: 'C',
+  leftHanded: false,
   version: 2,
 }
 
@@ -175,7 +181,10 @@ export function mergePrefs(saved: SavedPrefs | undefined): AppPrefs {
   if (!['sparse', 'normal', 'busy'].includes(play.comping)) play.comping = DEFAULT_SETTINGS.comping
   if (!CLICK_SOUNDS.some((c) => c.id === play.click1)) play.click1 = DEFAULT_SETTINGS.click1
   if (!CLICK_SOUNDS.some((c) => c.id === play.click2)) play.click2 = DEFAULT_SETTINGS.click2
-  return { ...DEFAULT_PREFS, ...prefs, play, version: DEFAULT_PREFS.version }
+  const merged = { ...DEFAULT_PREFS, ...prefs, play, version: DEFAULT_PREFS.version }
+  if (!Object.hasOwn(TRANSPOSING, merged.instrument)) merged.instrument = DEFAULT_PREFS.instrument
+  if (typeof merged.leftHanded !== 'boolean') merged.leftHanded = DEFAULT_PREFS.leftHanded
+  return merged
 }
 
 export function setUser(fn: (u: UserData) => UserData) {

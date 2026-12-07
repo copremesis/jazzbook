@@ -14,7 +14,7 @@ import { SongPicker } from './components/SongPicker'
 import { filterSongs, SongList, SONGS_MIME, sortSongs, type SelectMods } from './components/SongList'
 import { deleteSongTakes, RecordLayer, songTakeCount, useRecordSetupOpen } from './components/Record'
 import { buildMeasures, parseMusic, resolvedChords } from './lib/chart'
-import { chordLabel, displayChord, prettyNote, transposeKey, voiceChord, type Chord } from './lib/chords'
+import { TRANSPOSING, chordLabel, displayChord, instrumentShift, prettyNote, transposeKey, voiceChord, type Chord, type Instrument } from './lib/chords'
 import { encodeLink, newId, parseLink, type Song } from './lib/ireal'
 import { useAccount } from './sync/account'
 import {
@@ -430,7 +430,9 @@ export default function App() {
   const measures = useMemo(() => (song ? buildMeasures(parseMusic(song.music)) : []), [song])
   const order = useMemo(() => formOrder(measures, settings.repeats), [measures, settings.repeats])
   const visual = ps.playing ? ps.v : null
-  const shownTranspose = visual ? visual.transpose : settings.transpose
+  // charts show the reader's written part; the band stays in concert pitch
+  const written = instrumentShift(prefs.instrument)
+  const shownTranspose = (visual ? visual.transpose : settings.transpose) + written
   const diagramKind = prefs.diagrams === 'off' || prefs.diagrams === 'live' ? null : prefs.diagrams
   const activeMeasure: [number, number] | null = visual && visual.measure >= 0 ? [measures[visual.measure]?.cellStart ?? 0, measures[visual.measure]?.cellEnd ?? 0] : null
 
@@ -1178,7 +1180,7 @@ export default function App() {
               </button>
             )}
           </div>
-          {prefs.diagrams === 'live' && <LiveVoicing playing={ps.playing} musicKey={transposeKey(song.key || 'C', shownTranspose)} spelling={prefs.spelling} />}
+          {prefs.diagrams === 'live' && <LiveVoicing playing={ps.playing} musicKey={transposeKey(song.key || 'C', shownTranspose)} spelling={prefs.spelling} shift={written} />}
           {prefs.memorize && ps.playing && <SectionCue />}
           <div className="chart-scroll">
             <ChartView
@@ -1201,7 +1203,7 @@ export default function App() {
             {diagramKind && (
               <div className="diagrams">
                 {(ps.playing ? (currentChord ? [currentChord] : []) : uniqueChords).map((c, i) => (
-                  <ChordDiagram key={i + c.root + c.quality + (c.bass ?? '')} chord={c} kind={diagramKind} onPlay={() => void player.preview(voiceChord(c, null, true), 'piano')} />
+                  <ChordDiagram key={i + c.root + c.quality + (c.bass ?? '')} chord={c} kind={diagramKind} leftHanded={prefs.leftHanded} onPlay={() => void player.preview(voiceChord(c, null, true).map((n) => n - written), 'piano')} />
                 ))}
               </div>
             )}
@@ -1437,6 +1439,15 @@ function SettingsDialog({ prefs, onClose, onToast, onInstall }: { prefs: AppPref
     <Sheet title="Settings" onClose={onClose}>
       <h4 className="set-title">Display</h4>
       <div className="set-group">
+        <SetRow label="Instrument">
+          <select value={prefs.instrument} onChange={(e) => setPrefs((p) => ({ ...p, instrument: e.target.value as Instrument }))}>
+            {(Object.keys(TRANSPOSING) as Instrument[]).map((i) => (
+              <option key={i} value={i}>
+                {TRANSPOSING[i].name} ({TRANSPOSING[i].examples})
+              </option>
+            ))}
+          </select>
+        </SetRow>
         <SetRow label="Appearance">
           <select value={prefs.theme} onChange={(e) => setPrefs((p) => ({ ...p, theme: e.target.value as AppPrefs['theme'] }))}>
             <option value="dark">Dark</option>
@@ -1467,6 +1478,12 @@ function SettingsDialog({ prefs, onClose, onToast, onInstall }: { prefs: AppPref
         <SetRow label="Chord diagrams">
           <select value={prefs.diagrams} onChange={(e) => setPrefs((p) => ({ ...p, diagrams: e.target.value as AppPrefs['diagrams'] }))}>
             {DIAGRAM_MODES.map((mode) => <option key={mode} value={mode}>{DIAGRAM_LABELS[mode]}</option>)}
+          </select>
+        </SetRow>
+        <SetRow label="Guitar and ukulele">
+          <select value={prefs.leftHanded ? 'left' : 'right'} onChange={(e) => setPrefs((p) => ({ ...p, leftHanded: e.target.value === 'left' }))}>
+            <option value="right">Right-handed</option>
+            <option value="left">Left-handed</option>
           </select>
         </SetRow>
         <label className="set-row check">
