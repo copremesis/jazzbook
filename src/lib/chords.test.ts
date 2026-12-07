@@ -34,7 +34,11 @@ test('number notation names chords by scale degree of the key', () => {
   expect(n('Eb', '^7', 'C-')).toBe('♭3Δ7')
   expect(n('D', 'h7', 'C-')).toBe('2ø7')
   expect(n('Db', '7', 'C#-')).toBe('17') // scale notes are plain numbers however they are spelled
-  expect(n('E', '7', 'Db')).toBe('♯27') // letters disagree with the key, semitones decide
+  expect(n('E', '7', 'Db')).toBe('♭37') // the pitch decides, not how the chart spells it
+  expect(n('B', '7', 'Db')).toBe('♭77')
+  expect(n('F#', '-7', 'Eb-')).toBe('♭3−7')
+  expect(n('E', '7', 'Eb-')).toBe('♭27')
+  expect(n('G#', 'o7', 'C')).toBe('♭6°7')
   expect(n('Fb', '^7', 'C')).toBe('3Δ7')
   expect(n('F#', '-7', 'Gb')).toBe('1−7')
   expect(n('C', '', 'C', 'E')).toBe('1/3')
@@ -47,7 +51,9 @@ test('roman numerals are lower case for minor, half-diminished and diminished ch
   expect(r('D', '-7', 'C')).toBe('ii−7')
   expect(r('G', '7', 'C')).toBe('V7')
   expect(r('B', 'h7', 'C')).toBe('viiø7')
-  expect(r('C#', 'o7', 'C')).toBe('♯i°7')
+  expect(r('C#', 'o7', 'C')).toBe('♭ii°7')
+  expect(degreeLabel({ root: 'C', quality: '^7', bass: 'E' }, 'C', 'roman')).toBe('IΔ7/3') // a bass note is a number
+  expect(degreeLabel({ root: 'D', quality: '-7', bass: 'Ab' }, 'C', 'roman')).toBe('ii−7/♭6')
   expect(r('Bb', '7', 'C')).toBe('♭VII7')
   expect(r('F', '-^7', 'C')).toBe('iv−Δ7')
 })

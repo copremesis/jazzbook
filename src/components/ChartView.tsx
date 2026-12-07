@@ -77,7 +77,7 @@ export const ChordSymbol = memo(function ChordSymbol({ chord, notation, names = 
     const p = degreeParts(chord, musicKey, names)
     const qual = notation === 'text' ? text(chord.quality) : p.qual
     return (
-      <span className={`chord degrees${names === 'roman' ? ' roman' : ''}`}>
+      <span className="chord degrees">
         {p.pre && <Accidental sharp={p.pre === '♯'} className="pacc" />}
         {p.root && <span className="root">{p.root}</span>}
         {qual && <Quality text={qual} />}
