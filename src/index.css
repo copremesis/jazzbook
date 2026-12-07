@@ -1317,6 +1317,23 @@ svg {
   fill: currentColor;
   vertical-align: -0.02em;
 }
+/* number notation: the flat or sharp goes before the degree (♭7, ♯4) */
+.chord svg.pacc {
+  position: relative;
+  top: -0.3em;
+  height: 0.5em;
+  width: 0.22em;
+  margin: 0 0.04em 0 0.02em;
+  fill: currentColor;
+}
+.chord svg.pacc.sharp {
+  top: -0.28em;
+  height: 0.54em;
+  width: 0.2em;
+}
+.chord.degrees .bass svg.qacc {
+  margin-right: 0.02em;
+}
 .chord .bass {
   font-size: 0.5em;
   position: relative;

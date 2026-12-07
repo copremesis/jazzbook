@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { displayChord, pitchClass, spellingUsesSharps, transposeChord } from './chords'
+import { degreeLabel, displayChord, keyRoot, MAJOR_KEYS, MINOR_KEYS, noteDegree, noteName, pitchClass, spellingUsesSharps, transposeChord } from './chords'
 
 const chord = { root: 'Db', quality: '7#9b13', bass: 'F#' }
 
@@ -18,4 +18,49 @@ test('forced spelling changes only root and bass names, with and without transpo
   expect(displayChord({ root: 'W', quality: '', bass: 'Bb' }, 0, 'F', 'sharps')).toEqual({ root: 'W', quality: '', bass: 'A#' })
   expect(spellingUsesSharps('F', 'sharps')).toBe(true)
   expect(spellingUsesSharps('D', 'flats')).toBe(false)
+})
+
+test('number notation names chords by scale degree of the key', () => {
+  const n = (root: string, quality: string, key: string, bass?: string) => degreeLabel({ root, quality, bass }, key, 'numbers')
+  expect(n('D', '-7', 'C')).toBe('2−7')
+  expect(n('G', '7', 'C')).toBe('57')
+  expect(n('C', '^7', 'C')).toBe('1Δ7')
+  expect(n('Bb', '7', 'F')).toBe('47')
+  expect(n('Eb', '7', 'F')).toBe('♭77')
+  expect(n('F#', 'h7', 'C')).toBe('♯4ø7')
+  expect(n('Gb', '7', 'C')).toBe('♭57')
+  expect(n('Db', '7', 'C')).toBe('♭27')
+  expect(n('Ab', '^7', 'C-')).toBe('♭6Δ7')
+  expect(n('Eb', '^7', 'C-')).toBe('♭3Δ7')
+  expect(n('D', 'h7', 'C-')).toBe('2ø7')
+  expect(n('Db', '7', 'C#-')).toBe('17') // scale notes are plain numbers however they are spelled
+  expect(n('E', '7', 'Db')).toBe('♯27') // letters disagree with the key, semitones decide
+  expect(n('Fb', '^7', 'C')).toBe('3Δ7')
+  expect(n('F#', '-7', 'Gb')).toBe('1−7')
+  expect(n('C', '', 'C', 'E')).toBe('1/3')
+  expect(n('F', '-6', 'C', 'Ab')).toBe('4−6/♭6')
+  expect(n('W', '', 'C', 'Bb')).toBe('/♭7')
+})
+
+test('roman numerals are lower case for minor, half-diminished and diminished chords', () => {
+  const r = (root: string, quality: string, key: string) => degreeLabel({ root, quality }, key, 'roman')
+  expect(r('D', '-7', 'C')).toBe('ii−7')
+  expect(r('G', '7', 'C')).toBe('V7')
+  expect(r('B', 'h7', 'C')).toBe('viiø7')
+  expect(r('C#', 'o7', 'C')).toBe('♯i°7')
+  expect(r('Bb', '7', 'C')).toBe('♭VII7')
+  expect(r('F', '-^7', 'C')).toBe('iv−Δ7')
+})
+
+test('every degree of every key round-trips to its pitch class', () => {
+  for (const key of [...MAJOR_KEYS, ...MINOR_KEYS]) {
+    for (let pc = 0; pc < 12; pc++) {
+      for (const sharps of [true, false]) {
+        const { acc, n } = noteDegree(noteName(pc, sharps), key)
+        const tonic = keyRoot(key).pc
+        const back = (tonic + [0, 2, 4, 5, 7, 9, 11][n - 1] + (acc === 'b' ? -1 : acc === '#' ? 1 : 0) + 12) % 12
+        expect(back).toBe(pc)
+      }
+    }
+  }
 })

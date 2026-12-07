@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { CELLS_PER_ROW, extraGap, parseMusic, type Cell } from '../lib/chart'
-import { chordParts, displayChord, prettyKey, transposeKey, type Chord, type Spelling } from '../lib/chords'
+import { chordParts, degreeParts, displayChord, prettyKey, transposeKey, type Chord, type ChordNames, type Spelling } from '../lib/chords'
 import type { Song } from '../lib/ireal'
 import { memorizeStages } from '../lib/memorize'
 import { chordToText } from '../lib/textchart'
@@ -11,6 +11,8 @@ interface Props {
   notation: 'symbols' | 'text'
   showAlt: boolean
   spelling?: Spelling
+  /** letters, or scale degrees of the song's key (number notation) */
+  names?: ChordNames
   /** Zero-based chorus or loop pass. Null leaves the chart visible. */
   memorizeChorus?: number | null
   memorizeRange?: [number, number] | null
@@ -68,9 +70,29 @@ function Quality({ text }: { text: string }) {
   )
 }
 
-export const ChordSymbol = memo(function ChordSymbol({ chord, notation }: { chord: Chord; notation: 'symbols' | 'text' }) {
+export const ChordSymbol = memo(function ChordSymbol({ chord, notation, names = 'letters', musicKey = 'C' }: { chord: Chord; notation: 'symbols' | 'text'; names?: ChordNames; musicKey?: string }) {
+  const text = (q: string) => textQuality(q).replace(/b/g, '♭').replace(/#/g, '♯')
+  if (names !== 'letters') {
+    // number notation: the accidental sits before the degree (♭7), so the quality follows on the line
+    const p = degreeParts(chord, musicKey, names)
+    const qual = notation === 'text' ? text(chord.quality) : p.qual
+    return (
+      <span className={`chord degrees${names === 'roman' ? ' roman' : ''}`}>
+        {p.pre && <Accidental sharp={p.pre === '♯'} className="pacc" />}
+        {p.root && <span className="root">{p.root}</span>}
+        {qual && <Quality text={qual} />}
+        {p.bass && (
+          <span className="bass">
+            <span className="slash">/</span>
+            {p.bassPre && <Accidental sharp={p.bassPre === '♯'} className="qacc" />}
+            {p.bass}
+          </span>
+        )}
+      </span>
+    )
+  }
   const p = chordParts(chord)
-  const qual = notation === 'text' ? textQuality(chord.quality).replace(/b/g, '♭').replace(/#/g, '♯') : p.qual
+  const qual = notation === 'text' ? text(chord.quality) : p.qual
   return (
     <span className="chord">
       {p.root && <span className="root">{p.root}</span>}
@@ -172,7 +194,7 @@ const BAR_ROOM: Record<string, number> = { '}': 0.34, Z: 0.24, ']': 0.2 }
 
 const SECTION_LABEL: Record<string, string> = { i: 'In', v: 'V' }
 
-export function ChartView({ song, transpose, notation, showAlt, spelling = 'auto', memorizeChorus = null, memorizeRange, activeCell, activeMeasure, onCellTap, selection, onSelect, onClearSelection, styleLabel, compact }: Props) {
+export function ChartView({ song, transpose, notation, showAlt, spelling = 'auto', names = 'letters', memorizeChorus = null, memorizeRange, activeCell, activeMeasure, onCellTap, selection, onSelect, onClearSelection, styleLabel, compact }: Props) {
   const cells = useMemo(() => parseMusic(song.music), [song.music])
   const key = transposeKey(song.key || 'C', transpose)
   const hiding = memorizeChorus !== null && memorizeChorus > 0
@@ -277,7 +299,7 @@ export function ChartView({ song, transpose, notation, showAlt, spelling = 'auto
     return () => {
       live = false
     }
-  }, [cells, transpose, key, notation, showAlt, spelling])
+  }, [cells, transpose, key, notation, showAlt, spelling, names])
 
   // selecting measures: drag with a mouse, or touch and hold then drag on a phone or tablet
   const drag = useRef<{ start: number; last: number; x: number; y: number; selecting: boolean; timer: number; noTap: boolean } | null>(null)
@@ -393,7 +415,7 @@ export function ChartView({ song, transpose, notation, showAlt, spelling = 'auto
                 let chordEl = null
                 if (c.chord) {
                   const t = tr(c.chord)
-                  chordEl = <ChordSymbol chord={t} notation={notation} />
+                  chordEl = names === 'letters' ? <ChordSymbol chord={t} notation={notation} /> : <ChordSymbol chord={c.chord} notation={notation} names={names} musicKey={song.key || 'C'} />
                 }
                 const eSpan = c.ending ? endingSpan.get(i) : 0
                 return (
@@ -436,7 +458,7 @@ export function ChartView({ song, transpose, notation, showAlt, spelling = 'auto
                     )}
                     {showAlt && c.alt && (
                       <span className="alt">
-                        <ChordSymbol chord={tr(c.alt)} notation={notation} />
+                        {names === 'letters' ? <ChordSymbol chord={tr(c.alt)} notation={notation} /> : <ChordSymbol chord={c.alt} notation={notation} names={names} musicKey={song.key || 'C'} />}
                       </span>
                     )}
                     {chordEl}

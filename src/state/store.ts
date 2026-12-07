@@ -3,7 +3,7 @@ import { get, set } from 'idb-keyval'
 import { useSyncExternalStore } from 'react'
 import { CLICK_SOUNDS } from '../audio/drums'
 import { DEFAULT_SETTINGS, type PlaySettings } from '../audio/engine'
-import type { Spelling } from '../lib/chords'
+import type { ChordNames, Spelling } from '../lib/chords'
 import { newId, type Song } from '../lib/ireal'
 import * as pl from './playlists'
 
@@ -34,6 +34,8 @@ export interface AppPrefs {
   play: PlaySettings
   diagrams: 'off' | 'piano' | 'guitar' | 'ukulele' | 'live'
   spelling: Spelling
+  /** chords by letter or as degrees of the key */
+  chordNames: ChordNames
   memorize: boolean
   /** settings format: 2 = recorded sticks are the default clicks */
   version?: number
@@ -68,6 +70,7 @@ const DEFAULT_PREFS: AppPrefs = {
   play: DEFAULT_SETTINGS,
   diagrams: 'off',
   spelling: 'auto',
+  chordNames: 'letters',
   memorize: false,
   version: 2,
 }

@@ -115,6 +115,67 @@ export function chordParts(c: Chord): ChordParts {
   }
 }
 
+// ---- number notation: chords as scale degrees of the song's key ----
+
+/** letters (C, F7), numbers (1, 4⁷, like iReal's Number Notation) or roman numerals (I, IV7) */
+export type ChordNames = 'letters' | 'numbers' | 'roman'
+
+const LETTERS = 'CDEFGAB'
+const MAJOR_STEPS = [0, 2, 4, 5, 7, 9, 11]
+/** degree by semitones above the tonic, for spellings the letters can't settle (C#- tonic, Db chord) */
+const DEGREE_BY_PC: [string, number][] = [['', 1], ['b', 2], ['', 2], ['b', 3], ['', 3], ['', 4], ['b', 5], ['', 5], ['b', 6], ['', 6], ['b', 7], ['', 7]]
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII']
+
+/**
+ * A note as a degree of the key's major scale: in C, Eb is ♭3 and F# is ♯4.
+ * Minor keys count from their own tonic, so in C minor Eb is ♭3 too.
+ */
+export function noteDegree(note: string, key: string): { acc: '' | 'b' | '#'; n: number } {
+  const tonic = key.replace(/-$/, '')
+  const rel = (((pitchClass(note) - pitchClass(tonic)) % 12) + 12) % 12
+  // notes of the scale are plain numbers however they are spelled (F# in G♭ is 1, not ♯7)
+  if (MAJOR_STEPS.includes(rel)) return { acc: '', n: MAJOR_STEPS.indexOf(rel) + 1 }
+  // the rest follow the chart's spelling: F# in C is ♯4, Gb is ♭5
+  const d = (LETTERS.indexOf(note[0]) - LETTERS.indexOf(tonic[0]) + 7) % 7
+  const off = ((rel - MAJOR_STEPS[d]) % 12 + 18) % 12 - 6
+  if (off === -1 || off === 1) return { acc: off < 0 ? 'b' : '#', n: d + 1 }
+  const [acc, n] = DEGREE_BY_PC[rel]
+  return { acc: acc as '' | 'b', n }
+}
+
+/** minor, half-diminished and diminished chords get lower case roman numerals (ii−7, viiø7) */
+function lowerRoman(quality: string): boolean {
+  return /^[-ho]/.test(quality.replace(/\*[^*]*\*/g, ''))
+}
+
+/**
+ * Chord parts with the root and bass written as degrees of `key`.
+ * The accidental comes before the number (♭7, ♯4), so it is kept apart from the root.
+ */
+export function degreeParts(c: Chord, key: string, names: 'numbers' | 'roman'): ChordParts & { pre: string; bassPre: string } {
+  const num = (note: string, lower: boolean) => {
+    const { acc, n } = noteDegree(note, key)
+    const text = names === 'roman' ? (lower ? ROMAN[n - 1].toLowerCase() : ROMAN[n - 1]) : String(n)
+    return { acc: prettyNote(acc), text }
+  }
+  const root = c.root === 'W' ? null : num(c.root, lowerRoman(c.quality))
+  const bass = c.bass ? num(c.bass, false) : null
+  return {
+    pre: root?.acc ?? '',
+    root: root?.text ?? '',
+    acc: '',
+    qual: prettyQuality(c.quality),
+    bass: bass?.text,
+    bassPre: bass?.acc ?? '',
+  }
+}
+
+/** a chord as text in number notation: "♭7Δ7", "2−7/1" */
+export function degreeLabel(c: Chord, key: string, names: 'numbers' | 'roman'): string {
+  const p = degreeParts(c, key, names)
+  return p.pre + p.root + p.qual + (p.bass ? '/' + p.bassPre + p.bass : '')
+}
+
 export function chordLabel(c: Chord): string {
   const p = chordParts(c)
   return p.root + p.acc + p.qual + (p.bass ? '/' + p.bass : '')

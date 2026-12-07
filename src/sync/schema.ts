@@ -54,7 +54,7 @@ export function clampName(name: string): string {
 export const isEpoch = (x: unknown): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x)
 
 /** App settings that follow the account (theme, sort and panel state stay per device). */
-export const SYNCED_PREFS = ['notation', 'showAlt', 'spelling', 'diagrams', 'memorize', 'play'] as const
+export const SYNCED_PREFS = ['notation', 'showAlt', 'spelling', 'chordNames', 'diagrams', 'memorize', 'play'] as const
 
 const ID = '(?!__proto__)[A-Za-z0-9_-]{1,64}'
 const NAME = '[A-Za-z][A-Za-z0-9_]{0,40}'

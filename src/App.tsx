@@ -1187,6 +1187,7 @@ export default function App() {
               notation={prefs.notation}
               showAlt={prefs.showAlt}
               spelling={prefs.spelling}
+              names={prefs.chordNames}
               memorizeChorus={prefs.memorize && visual && visual.measure >= 0 ? visual.chorus : null}
               memorizeRange={visual?.loop ? selection : null}
               activeCell={visual?.cell ?? null}
@@ -1447,6 +1448,13 @@ function SettingsDialog({ prefs, onClose, onToast, onInstall }: { prefs: AppPref
           <select value={prefs.notation} onChange={(e) => setPrefs((p) => ({ ...p, notation: e.target.value as AppPrefs['notation'] }))}>
             <option value="symbols">Symbols (CΔ7, C−7)</option>
             <option value="text">Text (Cmaj7, Cm7)</option>
+          </select>
+        </SetRow>
+        <SetRow label="Chord names">
+          <select value={prefs.chordNames} onChange={(e) => setPrefs((p) => ({ ...p, chordNames: e.target.value as AppPrefs['chordNames'] }))}>
+            <option value="letters">Letters (D−7, G7)</option>
+            <option value="numbers">Numbers (2−7, 57, 1Δ7)</option>
+            <option value="roman">Roman numerals (ii−7, V7, IΔ7)</option>
           </select>
         </SetRow>
         <SetRow label="Note spelling">
