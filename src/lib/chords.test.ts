@@ -56,6 +56,10 @@ test('roman numerals are lower case for minor, half-diminished and diminished ch
   expect(degreeLabel({ root: 'D', quality: '-7', bass: 'Ab' }, 'C', 'roman')).toBe('ii−7/♭6')
   expect(r('Bb', '7', 'C')).toBe('♭VII7')
   expect(r('F', '-^7', 'C')).toBe('iv−Δ7')
+  expect(r('C', '*-^*', 'Eb')).toBe('vi−Δ')
+  expect(r('F', '*m7*', 'C')).toBe('ivm7')
+  expect(r('F', '*maj7*', 'C')).toBe('IVmaj7')
+  expect(r('G', '7*sus*', 'C')).toBe('V7sus')
 })
 
 test('every degree of every key round-trips to its pitch class', () => {

@@ -142,7 +142,8 @@ export function noteDegree(note: string, key: string): { acc: '' | 'b' | '#'; n:
 
 /** minor, half-diminished and diminished chords get lower case roman numerals (ii−7, viiø7) */
 function lowerRoman(quality: string): boolean {
-  return /^[-ho]/.test(quality.replace(/\*[^*]*\*/g, ''))
+  // custom text qualities count too: *-^* and *m7* are minor, *maj7* is not
+  return /^(?:[-hoø°]|m(?!a)|dim)/.test(quality.replace(/\*/g, ''))
 }
 
 /**
