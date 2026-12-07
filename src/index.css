@@ -3450,7 +3450,6 @@ kbd {
   text-align: right;
   text-align-last: right;
   max-width: 60%;
-  text-overflow: ellipsis;
   cursor: pointer;
 }
 .set-row.check {

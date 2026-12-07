@@ -431,8 +431,8 @@ export default function App() {
   const order = useMemo(() => formOrder(measures, settings.repeats), [measures, settings.repeats])
   const visual = ps.playing ? ps.v : null
   // charts show the reader's written part; the band stays in concert pitch
-  const written = instrumentShift(prefs.instrument)
-  const shownTranspose = (visual ? visual.transpose : settings.transpose) + written
+  const writtenShift = instrumentShift(prefs.instrument)
+  const shownTranspose = (visual ? visual.transpose : settings.transpose) + writtenShift
   const diagramKind = prefs.diagrams === 'off' || prefs.diagrams === 'live' ? null : prefs.diagrams
   const activeMeasure: [number, number] | null = visual && visual.measure >= 0 ? [measures[visual.measure]?.cellStart ?? 0, measures[visual.measure]?.cellEnd ?? 0] : null
 
@@ -520,7 +520,10 @@ export default function App() {
     }
     const url = new URL(`${REPO_URL}/issues/new`)
     url.searchParams.set('title', `Wrong chords: ${s.title}`)
-    url.searchParams.set('body', [...details, '', 'What is wrong, and what should the chords be?', ''].join('\n'))
+    // charts come in concert pitch: say so to readers of a transposing part
+    const inst = getState().prefs.instrument
+    const ask = inst === 'C' ? 'What is wrong, and what should the chords be?' : `What is wrong, and what should the chords be? (Key and chords above are in concert pitch; I read the ${TRANSPOSING[inst].name} part.)`
+    url.searchParams.set('body', [...details, '', ask, ''].join('\n'))
     window.open(url, '_blank', 'noopener,noreferrer')
   }
 
@@ -1180,7 +1183,7 @@ export default function App() {
               </button>
             )}
           </div>
-          {prefs.diagrams === 'live' && <LiveVoicing playing={ps.playing} musicKey={transposeKey(song.key || 'C', shownTranspose)} spelling={prefs.spelling} shift={written} />}
+          {prefs.diagrams === 'live' && <LiveVoicing playing={ps.playing} musicKey={transposeKey(song.key || 'C', shownTranspose)} spelling={prefs.spelling} shift={writtenShift} />}
           {prefs.memorize && ps.playing && <SectionCue />}
           <div className="chart-scroll">
             <ChartView
@@ -1203,7 +1206,7 @@ export default function App() {
             {diagramKind && (
               <div className="diagrams">
                 {(ps.playing ? (currentChord ? [currentChord] : []) : uniqueChords).map((c, i) => (
-                  <ChordDiagram key={i + c.root + c.quality + (c.bass ?? '')} chord={c} kind={diagramKind} leftHanded={prefs.leftHanded} onPlay={() => void player.preview(voiceChord(c, null, true).map((n) => n - written), 'piano')} />
+                  <ChordDiagram key={i + c.root + c.quality + (c.bass ?? '')} chord={c} kind={diagramKind} leftHanded={prefs.leftHanded} onPlay={() => void player.preview(voiceChord(c, null, true).map((n) => n - writtenShift), 'piano')} />
                 ))}
               </div>
             )}

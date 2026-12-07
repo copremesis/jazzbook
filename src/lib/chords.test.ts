@@ -84,4 +84,6 @@ test('transposing instruments read their written part', () => {
   // concert Eb blues: alto sax reads C
   expect(transposeKey('Eb', instrumentShift('Eb'))).toBe('C')
   expect(instrumentShift('C')).toBe(0)
+  // real intervals up: an alto sax reads a sixth above concert
+  expect(instrumentShift('Eb')).toBe(9)
 })

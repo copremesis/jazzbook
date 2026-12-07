@@ -10,13 +10,14 @@ export type Spelling = 'auto' | 'flats' | 'sharps'
 
 /**
  * Transposing instruments: charts show the written part (concert pitch plus `shift`
- * semitones), the band keeps playing in concert pitch. A B♭ trumpet reads D for a concert C.
+ * semitones, the real interval up, so octaves come out right), the band keeps playing
+ * in concert pitch. A B♭ trumpet reads D for a concert C, an alto sax reads A a sixth up.
  */
 export const TRANSPOSING = {
   C: { shift: 0, name: 'C', examples: 'Piano, Guitar, Voice' },
   Bb: { shift: 2, name: 'B♭', examples: 'Trumpet, Tenor Sax' },
-  Eb: { shift: -3, name: 'E♭', examples: 'Alto Sax, Bari Sax' },
-  F: { shift: -5, name: 'F', examples: 'French Horn' },
+  Eb: { shift: 9, name: 'E♭', examples: 'Alto Sax, Bari Sax' },
+  F: { shift: 7, name: 'F', examples: 'French Horn' },
   G: { shift: 5, name: 'G', examples: 'Alto Flute' },
 } as const
 export type Instrument = keyof typeof TRANSPOSING
