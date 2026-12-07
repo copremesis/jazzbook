@@ -1,4 +1,4 @@
-// Shared by the app (ForumSearch) and api/forum-chart.ts.
+// Used by ForumSearch to send each thread's canonical slug to api/forum-chart.ts.
 
 /** XenForo's URL slug for a thread title ("Blue Train - John Coltrane" -> "blue-train-john-coltrane").
  *  The forum redirects any other slug to this one, which costs a second, slow, round trip. */

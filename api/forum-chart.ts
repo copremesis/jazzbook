@@ -72,8 +72,9 @@ export async function GET(req: Request): Promise<Response> {
   if (!/^\d{1,7}$/.test(id)) return json({ error: 'bad thread id' }, 400)
   const slug = params.get('slug') ?? ''
   if (!/^[a-z0-9_-]{0,200}$/.test(slug)) return json({ error: 'bad slug' }, 400)
-  const pages = Math.min(5, Math.max(1, Number(params.get('pages')) || 1))
-  const key = `jbforum:posts:v1:${id}:${pages}`
+  const pages = Math.min(5, Math.max(1, Math.floor(Number(params.get('pages'))) || 1))
+  // production keeps its own cache, so a preview or dev build with different parsing can't poison it
+  const key = `jbforum:${process.env.VERCEL_ENV === 'production' ? 'prod' : 'dev'}:posts:v1:${id}:${pages}`
   const cached = await redis?.get<string[][]>(key).catch(() => null)
   if (cached) return json({ posts: cached }, 200, true)
 
@@ -93,7 +94,8 @@ export async function GET(req: Request): Promise<Response> {
     if (p.ok) posts.push(...extractLinks(p.html))
     else partial = true
   }
-  if (!partial && redis) {
+  // a page without posts is a maintenance or error page, not an empty thread: don't keep it
+  if (!partial && redis && first.html.includes('<article class="message ')) {
     const body = JSON.stringify(posts)
     if (body.length < MAX_CACHED) await redis.set(key, body, { ex: CACHE_TTL }).catch(() => {})
   }
