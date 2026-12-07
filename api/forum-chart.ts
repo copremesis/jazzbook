@@ -60,6 +60,7 @@ export async function GET(req: Request): Promise<Response> {
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon'
   if (!(await limit(ip))) return json({ error: 'too many requests' }, 429)
   const posts: string[][] = []
+  let partial = false // a later page failed: answer with what we have, but don't cache it
   for (let page = 1; page <= pages; page++) {
     let res: Response
     try {
@@ -69,12 +70,12 @@ export async function GET(req: Request): Promise<Response> {
         signal: AbortSignal.timeout(10_000),
       })
     } catch {
-      if (page > 1) break
+      if (page > 1 && (partial = true)) break
       return json({ error: 'forum unreachable' }, 504)
     }
     if (res.status === 404 && page === 1) return json({ error: 'thread not found' }, 404, true)
     if (!res.ok || !new URL(res.url).hostname.endsWith('forums.irealpro.com')) {
-      if (page > 1) break
+      if (page > 1 && (partial = true)) break
       return json({ error: 'forum error' }, 502)
     }
     const html = await res.text()
@@ -82,5 +83,5 @@ export async function GET(req: Request): Promise<Response> {
     // XenForo links the next page as .../page-<n+1>; without one this was the last page
     if (!html.includes(`/page-${page + 1}"`)) break
   }
-  return json({ posts }, 200, true)
+  return json({ posts }, 200, !partial)
 }

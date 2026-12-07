@@ -18,6 +18,10 @@ const raw = {
     [10, 'How to write a new chart?', 0],
     [11, 'Formula Uno - Orlando Valle [Request)', 0],
     [12, 'Help', 0],
+    [13, 'What a Fool Believes - Michael McDonald', 1],
+    [14, "Ain't No Sunshine -Bill Withers", 1],
+    [15, 'ABBA songs', 1],
+    [16, 'Christmas Songs - Jazz Arrangements', 1],
   ] as [number, string, number][],
 }
 const index = prepareIndex(raw)
@@ -25,7 +29,7 @@ const index = prepareIndex(raw)
 describe('forum search', () => {
   test('matches every word, splits the composer off, skips closed threads', () => {
     const hits = searchForum(index, 'moonlight', new Map())
-    expect(hits).toEqual([{ id: 1, title: 'Moonlight in Vermont', by: 'Karl Suessdorf', genre: 'Jazz' }])
+    expect(hits).toEqual([{ id: 1, title: 'Moonlight in Vermont', by: 'Karl Suessdorf', genre: 'Jazz', collection: false }])
   })
   test('titles starting with the query come first', () => {
     expect(searchForum(index, 'moon', new Map()).map((h) => h.id)).toEqual([3, 1, 5])
@@ -42,6 +46,15 @@ describe('forum search', () => {
     expect(searchForum(index, 'chart', new Map())).toEqual([])
     expect(searchForum(index, 'formula', new Map())).toEqual([])
     expect(searchForum(index, 'help', new Map())).toEqual([])
+  })
+  test('questions without a composer are left out, songs that sound like questions stay', () => {
+    expect(searchForum(index, 'fool believes', new Map()).map((h) => h.id)).toEqual([13])
+  })
+  test('loose dashes split the composer; collections are told apart from songs', () => {
+    expect(searchForum(index, 'sunshine', new Map())).toEqual([{ id: 14, title: "Ain't No Sunshine", by: 'Bill Withers', genre: 'Pop', collection: false }])
+    expect(searchForum(index, 'abba', new Map())[0].collection).toBe(true)
+    expect(searchForum(index, 'christmas', new Map())[0].collection).toBe(true)
+    expect(searchForum(index, 'moonlight', new Map())[0].collection).toBe(false)
   })
   test('word starts rank above matches inside words', () => {
     const idx = prepareIndex({ built: '', genres: ['Pop'], threads: [[1, 'War Pigs - Black Sabbath', 0], [2, 'Does Your Mother Know - ABBA', 0]] })

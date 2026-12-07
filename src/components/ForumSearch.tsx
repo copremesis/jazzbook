@@ -1,7 +1,7 @@
 // Search fallback: when the library has no match, offer song threads from the iReal Pro forums.
 // The title index (public/forum-index.json, built by scripts/build-forum-index.ts) loads on first use;
 // importing a thread fetches its charts through /api/forum-chart.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { parseLink, type Song } from '../lib/ireal'
 
 interface ForumIndex {
@@ -15,6 +15,8 @@ export interface ForumHit {
   title: string
   by: string
   genre: string
+  /** many songs, one per reply: import them all */
+  collection: boolean
 }
 
 export const normTitle = (s: string) =>
@@ -28,9 +30,10 @@ export const normTitle = (s: string) =>
     .replace(/\s+/g, ' ')
     .trim()
 
-/** "Blue Train - John Coltrane" -> title "Blue Train", by "John Coltrane" */
+/** "Blue Train - John Coltrane", "76 Trombones -- Meredith Willson", "Ain't No Sunshine -Bill Withers"
+ *  -> title and by; a hyphen inside a word ("Hi-Fi") doesn't split. */
 function splitTitle(t: string): { title: string; by: string } {
-  const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(t)
+  const m = /^(.+?)(?:\s+-{1,2}\s*|\s*-{1,2}\s+|\s*[–—]\s*)(\S.*)$/.exec(t)
   return m ? { title: m[1].trim(), by: m[2].trim() } : { title: t, by: '' }
 }
 
@@ -40,17 +43,29 @@ interface Thread extends ForumHit {
 }
 type PreparedIndex = Thread[]
 
-const NOT_A_CHART = /^\(closed\)|\(fail\)|^request\b|[[(]request(ed)?\b|\?|^(help|how|can|question|problem|issue|why|what|is there|where)\b/i
+// never a chart: closed threads, requests, failed uploads
+const NOT_A_CHART = /^\(closed\)|\(fail\)|^request(?=\s|$)|[[(]request(ed)?(?=[\s\])]|$)/iu
+// questions, only when the title names no composer ("What a Fool Believes - Michael McDonald" is a song)
+const QUESTION = /\?|^(help|how|can|question|problem|issue|why|what|is there|where)(?=\s|$)/iu
+// threads that hold many songs, one per reply ("ABBA songs", "Christmas Songs - Jazz Arrangements")
+const COLLECTION = /(^|\s)(songs|tunes|standards|collection|arrangements|playlists?|charts|book)(?=\s|$)/iu
 
 /** Normalize every title once, so each keystroke only compares strings. */
 export function prepareIndex(index: ForumIndex): PreparedIndex {
   return index.threads
-    // closed threads, requests and questions: no chart, or only much later in the thread
     .filter(([, full]) => !NOT_A_CHART.test(full))
     .map(([id, full, g]) => {
       const { title, by } = splitTitle(full)
-      return { id, title, by, genre: index.genres[g] ?? '', hay: normTitle(full), key: normTitle(title) }
+      return { id, title, by, genre: index.genres[g] ?? '', collection: !by || COLLECTION.test(full), hay: normTitle(full), key: normTitle(title) }
     })
+    .filter((t) => t.by || !QUESTION.test(t.title))
+}
+
+/** AbortSignal.timeout, which Safari only has from 16 */
+function timeout(ms: number): AbortSignal {
+  const c = new AbortController()
+  setTimeout(() => c.abort(), ms)
+  return c.signal
 }
 
 let loaded: PreparedIndex | null = null
@@ -60,7 +75,7 @@ function loadIndex(): Promise<PreparedIndex> {
   if (loaded) return Promise.resolve(loaded)
   // after a failure (offline), try again at most every 10 s rather than on every keystroke
   if (!indexPromise && Date.now() - failedAt < 10_000) return Promise.reject(new Error('forum index unavailable'))
-  indexPromise ??= fetch('/forum-index.json', { signal: AbortSignal.timeout(20_000) })
+  indexPromise ??= fetch('/forum-index.json', { signal: timeout(20_000) })
     .then((r) => {
       if (!r.ok) throw new Error(`forum index ${r.status}`)
       return r.json() as Promise<ForumIndex>
@@ -112,7 +127,7 @@ export function searchForum(index: PreparedIndex, query: string, lib: LibraryTit
   return hits
     .sort((a, b) => a[0] - b[0] || a[1].title.localeCompare(b[1].title))
     .slice(0, max)
-    .map(([, { id, title, by, genre }]) => ({ id, title, by, genre }))
+    .map(([, { id, title, by, genre, collection }]) => ({ id, title, by, genre, collection }))
 }
 
 function parseAll(links: string[]) {
@@ -168,8 +183,8 @@ interface Props {
   query: string
   /** songs already in the library: those threads are left out */
   library: LibraryTitles
-  /** `open`: the search is still the one the import started from, so showing the song won't surprise */
-  onImport: (songs: Omit<Song, 'id'>[], name: string, open: boolean) => void
+  /** `query`: the search the import started from (the app only shows the songs if it's still the search) */
+  onImport: (songs: Omit<Song, 'id'>[], name: string, query: string) => void
   onError: (msg: string) => void
   onClear: () => void
   /** the usual "no matches" state, shown when the forum has nothing either */
@@ -178,8 +193,6 @@ interface Props {
 
 export function ForumResults({ query, library, onImport, onError, onClear, fallback }: Props) {
   const [index, setIndex] = useState<PreparedIndex | null>(loaded)
-  const queryNow = useRef(query)
-  queryNow.current = query
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState<number | null>(null)
 
@@ -206,10 +219,10 @@ export function ForumResults({ query, library, onImport, onError, onClear, fallb
     setBusy(h.id)
     const asked = query
     try {
-      const { name, songs } = await fetchForumCharts(h.id, !h.by)
+      const { name, songs } = await fetchForumCharts(h.id, h.collection)
       if (!songs.length) onError('No chart in that thread, open it on the forum to check')
       else if (songs.length <= 20 || confirm(`“${h.title}” has ${songs.length.toLocaleString()} songs. Add them all as a playlist?`))
-        onImport(songs, name || h.title, queryNow.current === asked)
+        onImport(songs, name || h.title, asked)
     } catch (e) {
       onError((e as Error).message)
     } finally {

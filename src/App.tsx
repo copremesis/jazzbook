@@ -125,6 +125,8 @@ export default function App() {
   const builtinPlaylists = useStore((s) => s.builtinPlaylists)
   const [route, go] = useRoute()
   const [query, setQuery] = useState('')
+  const queryRef = useRef(query)
+  queryRef.current = query
   const [menu, setMenu] = useState<Menu | null>(null)
   const [dialog, setDialog] = useState<null | 'import' | 'settings' | 'share' | 'about'>(null)
   // signed in on a device holding another account's data: nothing syncs until the user decides, in Settings
@@ -260,10 +262,10 @@ export default function App() {
   const forumLibrary = useMemo(() => libraryTitles(lists.live), [lists])
   const libraryHasMatch = useMemo(() => !!query.trim() && filterSongs(lists.live, query).length > 0, [lists, query])
   const importForum = useCallback(
-    (songs: Omit<Song, 'id'>[], name: string, open: boolean) => {
+    (songs: Omit<Song, 'id'>[], name: string, asked: string) => {
       const ids = importSongs(songs, name || undefined)
       // the user moved on while it loaded: add it without leaving their new search
-      if (open) {
+      if (queryRef.current === asked) {
         setQuery('')
         go({ list: 'imported', song: ids[0] ?? null })
       }
