@@ -1,0 +1,87 @@
+// Builds public/forum-index.json: titles of the song threads on the iReal Pro forums, so the song list
+// can offer forum charts the library lacks. Only titles and thread ids are stored; the chart itself is
+// fetched on demand by api/forum-chart.ts when someone imports it.
+//
+//   bun scripts/build-forum-index.ts            crawl every song forum (about one request per second)
+//   bun scripts/build-forum-index.ts --pages 2  only the first pages of each forum, for testing
+//
+// The forum is XenForo; robots.txt allows /forums/ and /threads/ (it disallows /search/, so we index).
+
+import { writeFileSync } from 'node:fs'
+
+const BASE = 'https://forums.irealpro.com'
+const UA = 'Mozilla/5.0 (compatible; jazzbook-index/1.0; +https://jazzbook.app)'
+
+// forum path -> short code stored with each thread (shown as the genre in the app)
+const FORUMS: [string, string][] = [
+  ['jazz.6', 'Jazz'],
+  ['brazilian-latin.17', 'Latin'],
+  ['pop-rock-blues-indie.7', 'Pop'],
+  ['country-folk-bluegrass.12', 'Country'],
+  ['holiday-film-worship-classical-world-other.13', 'Other'],
+  ['legacy-archives.30', 'Archive'],
+]
+
+const pagesArg = process.argv.indexOf('--pages')
+const maxPages = pagesArg > 0 ? Number(process.argv[pagesArg + 1]) : Infinity
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+async function get(url: string): Promise<string | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(url, { headers: { 'User-Agent': UA } })
+      if (res.ok) return await res.text()
+      console.error('http', res.status, url)
+      if (res.status === 404) return null
+    } catch (e) {
+      console.error('retry', url, e)
+    }
+    await sleep(5000)
+  }
+  return null
+}
+
+const unescape = (s: string) =>
+  s
+    .replace(/<[^>]+>/g, '')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;|&#039;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+// [thread id, title, genre index]
+const threads = new Map<number, [number, string, number]>()
+
+for (const [g, [path, genre]] of FORUMS.entries()) {
+  let last = 1
+  for (let page = 1; page <= Math.min(last, maxPages); page++) {
+    const html = await get(`${BASE}/forums/${path}/${page > 1 ? `page-${page}` : ''}`)
+    if (html) {
+      if (page === 1) {
+        const nums = [...html.matchAll(new RegExp(`/forums/${path.replace('.', '\\.')}/page-(\\d+)`, 'g'))].map((m) => Number(m[1]))
+        last = Math.max(1, ...nums)
+      }
+      for (const m of html.matchAll(/<a href="\/threads\/[^"/]*\.(\d+)\/"[^>]*data-tp-primary="on"[^>]*>([\s\S]*?)<\/a>/g)) {
+        const id = Number(m[1])
+        const title = unescape(m[2])
+        if (title && !threads.has(id)) threads.set(id, [id, title, g])
+      }
+    }
+    console.error(`${genre} ${page}/${last} threads=${threads.size}`)
+    await sleep(1000)
+  }
+}
+
+const out = {
+  built: new Date().toISOString().slice(0, 10),
+  genres: FORUMS.map(([, genre]) => genre),
+  threads: [...threads.values()].sort((a, b) => a[1].localeCompare(b[1])),
+}
+writeFileSync('public/forum-index.json', JSON.stringify(out))
+console.error(`wrote ${out.threads.length} threads`)

@@ -1018,6 +1018,155 @@ svg {
 .pl-empty .muted.small {
   margin-top: 6px;
 }
+/* search fallback: song threads from the iReal Pro forum (ForumSearch.tsx) */
+.songlist.empty .list-body:has(.forum-results) {
+  justify-content: flex-start;
+}
+.forum-results {
+  margin: 0 16px 24px;
+  padding-top: 14px;
+}
+.forum-none {
+  margin: 0 0 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
+.forum-none .link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.forum-head h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.forum-head p {
+  margin: 3px 0 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.forum-results ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.forum-results li {
+  display: flex;
+  align-items: center;
+  border-radius: 7px;
+}
+.forum-results li:nth-child(odd) {
+  background: var(--row-alt);
+}
+.forum-hit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 4px 6px 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.forum-title {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.forum-meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+.forum-action {
+  flex: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.forum-hit:disabled {
+  cursor: default;
+}
+.forum-hit:disabled:not([aria-busy='true']) {
+  opacity: 0.55;
+}
+.forum-open {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  color: var(--icon);
+  border-radius: 6px;
+}
+.forum-open svg {
+  width: 15px;
+  height: 15px;
+}
+@media (hover: hover) {
+  .forum-hit:not(:disabled):hover .forum-title {
+    color: var(--accent);
+  }
+  .forum-open:hover {
+    background: var(--row-hover);
+    color: var(--text);
+  }
+}
+@media (pointer: coarse) {
+  .forum-hit {
+    min-height: 44px;
+    font-size: 15px;
+    align-items: center;
+  }
+  .forum-meta,
+  .forum-action {
+    font-size: 13px;
+  }
+  .forum-open {
+    width: 44px;
+    height: 44px;
+  }
+  .forum-open svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (max-width: 599px) {
+  .forum-hit {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .forum-title {
+    max-width: none;
+    flex: 1 1 100%;
+    order: 0;
+  }
+  .forum-meta {
+    order: 1;
+  }
+  .forum-action {
+    order: 2;
+  }
+}
 .btn.big {
   font-size: 14px;
   font-weight: 600;
