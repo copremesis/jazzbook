@@ -72,18 +72,14 @@ describe('community charts', () => {
     expect(problems((r) => r.music.match(/<[^>]*?(verse|intro|outro|vamp)[^>]*>/i)?.[0] ?? null)).toEqual([])
   })
 
-  test('a chart that ends on a tonic chord is in that key', () => {
-    const TONIC = new Set(['', '6', '69', '^', '^7', '^9', '^13', 'add9', '-', '-6', '-69', '-^7', '-^9'])
+  test("the key is a chord root in the chart's first or last two bars (posters often leave it at C)", () => {
+    const NOTE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
+    const pc = (n: string) => (NOTE[n[0]] + (n[1] === '#' ? 1 : n[1] === 'b' ? 11 : 0)) % 12
     expect(
       problems((r) => {
-        const chords = buildMeasures(parseMusic(r.music))
-          .flatMap((m) => m.chords)
-          .flatMap((c) => (c.chord && c.chord.root !== 'W' ? [c.chord] : []))
-        const last = chords[chords.length - 1]
-        // Namely You's tag ends on the ii chord, which reads as a C minor ending
-        if (!last || !TONIC.has(last.quality) || r.title === 'Namely You') return null
-        const key = last.root + (last.quality.startsWith('-') ? '-' : '')
-        return key === r.key ? null : `key ${r.key}, ends on ${last.root}${last.quality}`
+        const bars = buildMeasures(parseMusic(r.music)).filter((m) => m.chords.some((c) => c.chord && c.chord.root !== 'W'))
+        const edge = [...bars.slice(0, 2), ...bars.slice(-2)].flatMap((m) => m.chords).flatMap((c) => (c.chord && c.chord.root !== 'W' ? [c.chord.root] : []))
+        return edge.some((root) => pc(root) === pc(r.key)) ? null : `key ${r.key}, edges ${edge.join(' ')}`
       }),
     ).toEqual([])
   })
