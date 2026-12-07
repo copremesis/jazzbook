@@ -24,7 +24,7 @@ export const normTitle = (s: string) =>
     .toLowerCase()
     .replace(/[’‘`]/g, "'")
     .replace(/^(the|a|an) /, '')
-    .replace(/[^a-z0-9' ]+/g, ' ')
+    .replace(/[^\p{L}\p{N}' ]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
 
@@ -43,7 +43,8 @@ type PreparedIndex = Thread[]
 /** Normalize every title once, so each keystroke only compares strings. */
 export function prepareIndex(index: ForumIndex): PreparedIndex {
   return index.threads
-    .filter(([, full]) => !/^\(closed\)/i.test(full))
+    // closed threads and requests (no chart posted, or only much later in the thread)
+    .filter(([, full]) => !/^\(closed\)|^request\b|\(request(ed)?\)/i.test(full))
     .map(([id, full, g]) => {
       const { title, by } = splitTitle(full)
       return { id, title, by, genre: index.genres[g] ?? '', hay: normTitle(full), key: normTitle(title) }
@@ -85,7 +86,10 @@ export async function fetchForumCharts(id: number): Promise<{ url: string; name:
   })
   if (res.status === 429) throw new Error('Too many imports, try again in a minute')
   if (!res.ok) throw new Error('Could not reach the forum')
-  const { url, posts } = (await res.json()) as { url: string; posts: string[][] }
+  const body = (await res.json().catch(() => null)) as { url?: string; posts?: unknown } | null
+  if (!body || !Array.isArray(body.posts)) throw new Error('Could not reach the forum')
+  const url = body.url ?? ''
+  const posts = body.posts.filter((p): p is string[] => Array.isArray(p) && p.every((l) => typeof l === 'string'))
   for (const links of posts) {
     const parsed = links.flatMap((l) => {
       try {
@@ -142,6 +146,7 @@ export function ForumResults({ query, libraryTitles, onImport, onError, onClear,
 
   const hits = useMemo(() => (index ? searchForum(index, query, libraryTitles) : []), [index, query, libraryTitles])
 
+  if (!index && !failed) return <p className="forum-loading">Searching the iReal Pro forum…</p>
   if (failed || !index || !hits.length) return <>{fallback}</>
 
   const pick = async (h: ForumHit) => {

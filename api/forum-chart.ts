@@ -60,9 +60,9 @@ export async function GET(req: Request): Promise<Response> {
   if (!(await limit(ip))) return json({ error: 'too many requests' }, 429)
   let res: Response
   try {
-    res = await fetch(`https://forums.irealpro.com/threads/${id}/`, { headers: { 'User-Agent': UA }, redirect: 'follow' })
+    res = await fetch(`https://forums.irealpro.com/threads/${id}/`, { headers: { 'User-Agent': UA }, redirect: 'follow', signal: AbortSignal.timeout(10_000) })
   } catch {
-    return json({ error: 'forum unreachable' }, 502)
+    return json({ error: 'forum unreachable' }, 504)
   }
   if (res.status === 404) return json({ error: 'thread not found' }, 404, true)
   if (!res.ok || !new URL(res.url).hostname.endsWith('forums.irealpro.com')) return json({ error: 'forum error' }, 502)

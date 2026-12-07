@@ -258,6 +258,7 @@ export default function App() {
 
   // titles already in the library: forum search leaves those threads out
   const libraryTitles = useMemo(() => new Set(lists.live.map((s) => normTitle(s.title))), [lists])
+  const libraryHasMatch = useMemo(() => !!query.trim() && filterSongs(lists.live, query).length > 0, [lists, query])
   const importForum = useCallback(
     (songs: Omit<Song, 'id'>[], name: string) => {
       const ids = importSongs(songs, name || undefined)
@@ -1100,7 +1101,7 @@ export default function App() {
                 </EmptyState>
               )
               // the forum only when nothing in the whole library matches (a playlist search can miss a library song)
-              return route.list === 'trash' || filterSongs(lists.live, query).length ? none : <ForumResults query={query} libraryTitles={libraryTitles} onImport={importForum} onError={(m) => setToast(m)} onClear={() => setQuery('')} fallback={none} />
+              return route.list === 'trash' || libraryHasMatch ? none : <ForumResults query={query} libraryTitles={libraryTitles} onImport={importForum} onError={(m) => setToast(m)} onClear={() => setQuery('')} fallback={none} />
             })()}
             editable={userPl ? { onMove: (a, b) => movePlaylistSong(userPl.id, a, b), onRemove: (id) => removeSongs([id]) } : undefined}
             dragIds={wide ? (id) => (multiIds.includes(id) ? multiIds : [id]) : undefined}

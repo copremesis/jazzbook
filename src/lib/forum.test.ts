@@ -11,6 +11,8 @@ const raw = {
     [3, 'Moon River - Henry Mancini', 1],
     [4, '(CLOSED) Moonlight help', 0],
     [5, 'Blue Moon', 1],
+    [6, "A Monk's Dream - Johnny Griffin (Request)", 0],
+    [7, 'Кохана - Народна', 1],
   ] as [number, string, number][],
 }
 const index = prepareIndex(raw)
@@ -25,6 +27,10 @@ describe('forum search', () => {
   })
   test('leaves out songs the library already has', () => {
     expect(searchForum(index, 'blue', new Set([normTitle('Blue Train')])).map((h) => h.id)).toEqual([5])
+  })
+  test('leaves out requests, finds non-Latin titles', () => {
+    expect(searchForum(index, 'monk', new Set())).toEqual([])
+    expect(searchForum(index, 'кохана', new Set()).map((h) => h.id)).toEqual([7])
   })
   test('one letter searches nothing', () => {
     expect(searchForum(index, 'm', new Set())).toEqual([])
