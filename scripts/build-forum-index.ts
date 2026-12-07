@@ -2,7 +2,8 @@
 // can offer forum charts the library lacks. Only titles and thread ids are stored; the chart itself is
 // fetched on demand by api/forum-chart.ts when someone imports it.
 //
-//   bun scripts/build-forum-index.ts            crawl every song forum (about one request per second)
+//   bun scripts/build-forum-index.ts --full     crawl every song forum (~530 pages, one per second) and
+//                                               replace public/forum-index.json
 //   bun scripts/build-forum-index.ts --pages 2  only the first pages of each forum, for testing
 //                                               (writes /tmp/forum-index.test.json, not the app's file)
 //
@@ -24,10 +25,16 @@ const FORUMS: [string, string][] = [
 ]
 // left out: legacy-archives.30 (mostly help threads) and the help and feature-request forums
 
-const pagesArg = process.argv.findIndex((a) => a === '--pages' || a.startsWith('--pages='))
-const maxPages = pagesArg < 0 ? Infinity : Number(process.argv[pagesArg].split('=')[1] ?? process.argv[pagesArg + 1])
+const USAGE = 'usage: bun scripts/build-forum-index.ts --full | --pages <n>'
+const args = process.argv.slice(2).join(' ').replace('--pages=', '--pages ')
+const m = /^(--full|--pages (\d+))$/.exec(args.trim())
+if (!m) {
+  console.error(USAGE)
+  process.exit(1)
+}
+const maxPages = m[1] === '--full' ? Infinity : Number(m[2])
 if (!(maxPages >= 1)) {
-  console.error('usage: bun scripts/build-forum-index.ts [--pages <n>]')
+  console.error(USAGE)
   process.exit(1)
 }
 
@@ -77,9 +84,15 @@ for (const [g, [path, genre]] of FORUMS.entries()) {
       const nums = [...html.matchAll(new RegExp(`/forums/${path.replace('.', '\\.')}/page-(\\d+)`, 'g'))].map((m) => Number(m[1]))
       last = Math.max(1, ...nums)
     }
-    for (const m of html.matchAll(/<a href="\/threads\/(?:[^"/]*\.)?(\d+)\/"[^>]*data-tp-primary="on"[^>]*>([\s\S]*?)<\/a>/g)) {
-      const id = Number(m[1])
-      const title = unescape(m[2])
+    const found = [...html.matchAll(/<a href="\/threads\/(?:[^"/]*\.)?(\d+)\/"[^>]*data-tp-primary="on"[^>]*>([\s\S]*?)<\/a>/g)]
+    // a page with no threads is a block page or a new layout, not an empty forum
+    if (!found.length) {
+      console.error(`no threads on ${path} page ${page}, index not written`)
+      process.exit(1)
+    }
+    for (const t of found) {
+      const id = Number(t[1])
+      const title = unescape(t[2])
       if (title && !threads.has(id)) threads.set(id, [id, title, g])
     }
     console.error(`${genre} ${page}/${last} threads=${threads.size}`)

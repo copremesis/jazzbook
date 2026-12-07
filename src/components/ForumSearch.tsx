@@ -1,7 +1,7 @@
 // Search fallback: when the library has no match, offer song threads from the iReal Pro forums.
 // The title index (public/forum-index.json, built by scripts/build-forum-index.ts) loads on first use;
 // importing a thread fetches its charts through /api/forum-chart.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { parseLink, type Song } from '../lib/ireal'
 
 interface ForumIndex {
@@ -40,38 +40,74 @@ interface Thread extends ForumHit {
 }
 type PreparedIndex = Thread[]
 
+const NOT_A_CHART = /^\(closed\)|\(fail\)|^request\b|[[(]request(ed)?\b|\?|^(help|how|can|question|problem|issue|why|what|is there|where)\b/i
+
 /** Normalize every title once, so each keystroke only compares strings. */
 export function prepareIndex(index: ForumIndex): PreparedIndex {
   return index.threads
-    // closed threads and requests (no chart posted, or only much later in the thread)
-    .filter(([, full]) => !/^\(closed\)|^request\b|\(request(ed)?\)/i.test(full))
+    // closed threads, requests and questions: no chart, or only much later in the thread
+    .filter(([, full]) => !NOT_A_CHART.test(full))
     .map(([id, full, g]) => {
       const { title, by } = splitTitle(full)
       return { id, title, by, genre: index.genres[g] ?? '', hay: normTitle(full), key: normTitle(title) }
     })
 }
 
+let loaded: PreparedIndex | null = null
 let indexPromise: Promise<PreparedIndex> | null = null
+let failedAt = 0
 function loadIndex(): Promise<PreparedIndex> {
-  indexPromise ??= fetch('/forum-index.json')
+  if (loaded) return Promise.resolve(loaded)
+  // after a failure (offline), try again at most every 10 s rather than on every keystroke
+  if (!indexPromise && Date.now() - failedAt < 10_000) return Promise.reject(new Error('forum index unavailable'))
+  indexPromise ??= fetch('/forum-index.json', { signal: AbortSignal.timeout(20_000) })
     .then((r) => {
       if (!r.ok) throw new Error(`forum index ${r.status}`)
       return r.json() as Promise<ForumIndex>
     })
-    .then(prepareIndex)
-  indexPromise.catch(() => (indexPromise = null))
+    .then((i) => (loaded = prepareIndex(i)))
+  indexPromise.catch(() => {
+    indexPromise = null
+    failedAt = Date.now()
+  })
   return indexPromise
 }
 
-/** Forum threads whose title has every word of the query, titles that start with it first. */
-export function searchForum(index: PreparedIndex, query: string, skip: Set<string>, max = 30): ForumHit[] {
+/** normalized title -> words of each library composer with that title */
+export type LibraryTitles = Map<string, string[][]>
+
+const words = (s: string) => normTitle(s).split(' ').filter((w) => w.length > 2)
+
+/** The library has this song: same title, and the thread names no composer or one that shares a name with ours. */
+function inLibrary(lib: LibraryTitles, t: Thread): boolean {
+  const composers = lib.get(t.key)
+  if (!composers) return false
+  if (!t.by) return true
+  const by = words(t.by)
+  return composers.some((c) => c.some((w) => by.includes(w)))
+}
+
+export function libraryTitles(songs: { title: string; composer: string }[]): LibraryTitles {
+  const lib: LibraryTitles = new Map()
+  for (const s of songs) {
+    const k = normTitle(s.title)
+    lib.set(k, [...(lib.get(k) ?? []), words(s.composer)])
+  }
+  return lib
+}
+
+/** Forum threads whose title has every word of the query: exact titles, then titles that start with it,
+ *  then titles whose words start with the query's words, then any match. */
+export function searchForum(index: PreparedIndex, query: string, lib: LibraryTitles, max = 30): ForumHit[] {
   const q = normTitle(query)
   if (q.length < 2) return []
-  const words = q.split(' ')
+  const qw = q.split(' ')
   const hits: [number, Thread][] = []
   for (const t of index) {
-    if (!words.every((w) => t.hay.includes(w)) || skip.has(t.key)) continue
-    hits.push([t.key === q ? 0 : t.key.startsWith(q) ? 1 : 2, t])
+    if (!qw.every((w) => t.hay.includes(w)) || inLibrary(lib, t)) continue
+    const hw = t.hay.split(' ')
+    const rank = t.key === q ? 0 : t.key.startsWith(q) ? 1 : qw.every((w) => hw.some((h) => h.startsWith(w))) ? 2 : 3
+    hits.push([rank, t])
   }
   return hits
     .sort((a, b) => a[0] - b[0] || a[1].title.localeCompare(b[1].title))
@@ -79,55 +115,71 @@ export function searchForum(index: PreparedIndex, query: string, skip: Set<strin
     .map(([, { id, title, by, genre }]) => ({ id, title, by, genre }))
 }
 
-/** The charts posted in a thread: the first post that has any (later replies are usually fixes or variants). */
-export async function fetchForumCharts(id: number): Promise<{ url: string; name: string; songs: Omit<Song, 'id'>[] }> {
-  const res = await fetch(`/api/forum-chart?thread=${id}`).catch(() => {
+function parseAll(links: string[]) {
+  return links.flatMap((l) => {
+    try {
+      return [parseLink(l)]
+    } catch {
+      return []
+    }
+  })
+}
+
+/** Each chart once: a post often has a playlist link plus a link per song, a collection thread reposts fixes. */
+function unique(songs: Omit<Song, 'id'>[], by: (s: Omit<Song, 'id'>) => string) {
+  const seen = new Set<string>()
+  return songs.filter((s) => {
+    const k = by(s)
+    if (!s.music || !s.title || seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+
+/**
+ * The charts in a thread. A song thread ("Blue Train - John Coltrane") gives the first post that has any,
+ * since later replies are usually fixes or variants. A collection ("ABBA songs", no composer in the title)
+ * gives every song posted in its first pages, the first version of each title.
+ */
+export async function fetchForumCharts(id: number, collection: boolean): Promise<{ name: string; songs: Omit<Song, 'id'>[] }> {
+  const res = await fetch(`/api/forum-chart?thread=${id}${collection ? '&pages=5' : ''}`).catch(() => {
     throw new Error('Could not reach the forum, check your connection')
   })
   if (res.status === 429) throw new Error('Too many imports, try again in a minute')
   if (!res.ok) throw new Error('Could not reach the forum')
-  const body = (await res.json().catch(() => null)) as { url?: string; posts?: unknown } | null
+  const body = (await res.json().catch(() => null)) as { posts?: unknown } | null
   if (!body || !Array.isArray(body.posts)) throw new Error('Could not reach the forum')
-  const url = body.url ?? ''
   const posts = body.posts.filter((p): p is string[] => Array.isArray(p) && p.every((l) => typeof l === 'string'))
-  for (const links of posts) {
-    const parsed = links.flatMap((l) => {
-      try {
-        return [parseLink(l)]
-      } catch {
-        return []
-      }
-    })
-    // a post often has a playlist link plus one link per song in it: keep each chart once
-    const seen = new Set<string>()
-    const songs = parsed
-      .flatMap((p) => p.songs)
-      .filter((s) => {
-        const k = `${s.title}\n${s.music}`
-        if (!s.music || !s.title || seen.has(k)) return false
-        seen.add(k)
-        return true
-      })
-    if (songs.length) return { url, name: parsed.find((p) => p.name)?.name ?? '', songs }
+  if (collection) {
+    const parsed = parseAll(posts.flat())
+    return { name: '', songs: unique(parsed.flatMap((p) => p.songs), (s) => s.title.toLowerCase()) }
   }
-  return { url, name: '', songs: [] }
+  for (const links of posts) {
+    const parsed = parseAll(links)
+    const songs = unique(parsed.flatMap((p) => p.songs), (s) => `${s.title}\n${s.music}`)
+    if (songs.length) return { name: parsed.find((p) => p.name)?.name ?? '', songs }
+  }
+  return { name: '', songs: [] }
 }
 
 export const forumUrl = (id: number) => `https://forums.irealpro.com/threads/${id}/`
 
 interface Props {
   query: string
-  /** normalized titles already in the library: those threads are left out */
-  libraryTitles: Set<string>
-  onImport: (songs: Omit<Song, 'id'>[], name: string) => void
+  /** songs already in the library: those threads are left out */
+  library: LibraryTitles
+  /** `open`: the search is still the one the import started from, so showing the song won't surprise */
+  onImport: (songs: Omit<Song, 'id'>[], name: string, open: boolean) => void
   onError: (msg: string) => void
   onClear: () => void
   /** the usual "no matches" state, shown when the forum has nothing either */
   fallback: ReactNode
 }
 
-export function ForumResults({ query, libraryTitles, onImport, onError, onClear, fallback }: Props) {
-  const [index, setIndex] = useState<PreparedIndex | null>(null)
+export function ForumResults({ query, library, onImport, onError, onClear, fallback }: Props) {
+  const [index, setIndex] = useState<PreparedIndex | null>(loaded)
+  const queryNow = useRef(query)
+  queryNow.current = query
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState<number | null>(null)
 
@@ -144,7 +196,7 @@ export function ForumResults({ query, libraryTitles, onImport, onError, onClear,
     }
   }, [retry])
 
-  const hits = useMemo(() => (index ? searchForum(index, query, libraryTitles) : []), [index, query, libraryTitles])
+  const hits = useMemo(() => (index ? searchForum(index, query, library) : []), [index, query, library])
 
   if (!index && !failed) return <p className="forum-loading">Searching the iReal Pro forum…</p>
   if (failed || !index || !hits.length) return <>{fallback}</>
@@ -152,10 +204,12 @@ export function ForumResults({ query, libraryTitles, onImport, onError, onClear,
   const pick = async (h: ForumHit) => {
     if (busy !== null) return
     setBusy(h.id)
+    const asked = query
     try {
-      const { name, songs } = await fetchForumCharts(h.id)
+      const { name, songs } = await fetchForumCharts(h.id, !h.by)
       if (!songs.length) onError('No chart in that thread, open it on the forum to check')
-      else if (songs.length <= 20 || confirm(`“${h.title}” is a playlist of ${songs.length.toLocaleString()} songs. Add them all?`)) onImport(songs, name || h.title)
+      else if (songs.length <= 20 || confirm(`“${h.title}” has ${songs.length.toLocaleString()} songs. Add them all as a playlist?`))
+        onImport(songs, name || h.title, queryNow.current === asked)
     } catch (e) {
       onError((e as Error).message)
     } finally {

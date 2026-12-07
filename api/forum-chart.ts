@@ -1,6 +1,6 @@
-// /api/forum-chart?thread=<id>: the chord chart links posted in one iReal Pro forum thread.
-// The browser can't read the forum itself (no CORS), so this fetches the thread's first page and
-// returns its irealb:// links per post, in order. Only numeric thread ids on the forum host are
+// /api/forum-chart?thread=<id>[&pages=<1-5>]: the chord chart links posted in one iReal Pro forum thread.
+// The browser can't read the forum itself (no CORS), so this fetches the thread's first pages and
+// returns their irealb:// links per post, in order. Only numeric thread ids on the forum host are
 // fetched, and the CDN caches each answer for a day so the forum sees at most one request per thread.
 import { Ratelimit } from '@upstash/ratelimit'
 import { Redis } from '@upstash/redis'
@@ -26,7 +26,8 @@ function limit(ip: string): Promise<boolean> {
       ? new Ratelimit({ redis: Redis.fromEnv(), limiter: Ratelimit.slidingWindow(30, '1 m'), prefix: `jbforum:${env.VERCEL_ENV ?? 'dev'}:rl` })
       : null
   }
-  return limiter ? limiter.limit(ip).then((r) => r.success) : Promise.resolve(true)
+  // a Redis outage shouldn't stop imports: the CDN cache already shields the forum
+  return limiter ? limiter.limit(ip).then((r) => r.success, () => true) : Promise.resolve(true)
 }
 
 const json = (body: unknown, status = 200, cache = false) =>
@@ -38,8 +39,7 @@ const json = (body: unknown, status = 200, cache = false) =>
     },
   })
 
-/** irealb:// links per post, in post order, first 3 posts that have any (the app uses the first that parses);
- *  a post that has both formats keeps only the newer irealb ones. */
+/** irealb:// links per post that has any, in post order; a post with both formats keeps only the newer irealb ones. */
 export function extractLinks(html: string): string[][] {
   return html
     .split(/<article class="message /)
@@ -50,21 +50,37 @@ export function extractLinks(html: string): string[][] {
       return [...new Set(modern.length ? modern : all)]
     })
     .filter((links) => links.length > 0)
-    .slice(0, 3)
 }
 
 export async function GET(req: Request): Promise<Response> {
-  const id = new URL(req.url).searchParams.get('thread') ?? ''
+  const params = new URL(req.url).searchParams
+  const id = params.get('thread') ?? ''
   if (!/^\d{1,7}$/.test(id)) return json({ error: 'bad thread id' }, 400)
+  const pages = Math.min(5, Math.max(1, Number(params.get('pages')) || 1))
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon'
   if (!(await limit(ip))) return json({ error: 'too many requests' }, 429)
-  let res: Response
-  try {
-    res = await fetch(`https://forums.irealpro.com/threads/${id}/`, { headers: { 'User-Agent': UA }, redirect: 'follow', signal: AbortSignal.timeout(10_000) })
-  } catch {
-    return json({ error: 'forum unreachable' }, 504)
+  const posts: string[][] = []
+  for (let page = 1; page <= pages; page++) {
+    let res: Response
+    try {
+      res = await fetch(`https://forums.irealpro.com/threads/${id}/${page > 1 ? `page-${page}` : ''}`, {
+        headers: { 'User-Agent': UA },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(10_000),
+      })
+    } catch {
+      if (page > 1) break
+      return json({ error: 'forum unreachable' }, 504)
+    }
+    if (res.status === 404 && page === 1) return json({ error: 'thread not found' }, 404, true)
+    if (!res.ok || !new URL(res.url).hostname.endsWith('forums.irealpro.com')) {
+      if (page > 1) break
+      return json({ error: 'forum error' }, 502)
+    }
+    const html = await res.text()
+    posts.push(...extractLinks(html))
+    // XenForo links the next page as .../page-<n+1>; without one this was the last page
+    if (!html.includes(`/page-${page + 1}"`)) break
   }
-  if (res.status === 404) return json({ error: 'thread not found' }, 404, true)
-  if (!res.ok || !new URL(res.url).hostname.endsWith('forums.irealpro.com')) return json({ error: 'forum error' }, 502)
-  return json({ url: res.url, posts: extractLinks(await res.text()) }, 200, true)
+  return json({ posts }, 200, true)
 }

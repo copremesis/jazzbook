@@ -5,7 +5,7 @@ import { AccountSettings } from './components/AccountSettings'
 import { ChartView } from './components/ChartView'
 import { ChordDiagram } from './components/ChordDiagram'
 import { Editor } from './components/Editor'
-import { ForumResults, normTitle } from './components/ForumSearch'
+import { ForumResults, libraryTitles } from './components/ForumSearch'
 import { canInstall, InstallHint, installLabel, shouldAutoShow } from './components/InstallHint'
 import { PlayerPanel, Transport, usePlayerState } from './components/PlayerPanel'
 import { LiveVoicing, SectionCue } from './components/PracticeDisplay'
@@ -257,13 +257,16 @@ export default function App() {
   }, [lists, route.list, user, builtinPlaylists, viewedSnapshot])
 
   // titles already in the library: forum search leaves those threads out
-  const libraryTitles = useMemo(() => new Set(lists.live.map((s) => normTitle(s.title))), [lists])
+  const forumLibrary = useMemo(() => libraryTitles(lists.live), [lists])
   const libraryHasMatch = useMemo(() => !!query.trim() && filterSongs(lists.live, query).length > 0, [lists, query])
   const importForum = useCallback(
-    (songs: Omit<Song, 'id'>[], name: string) => {
+    (songs: Omit<Song, 'id'>[], name: string, open: boolean) => {
       const ids = importSongs(songs, name || undefined)
-      setQuery('')
-      go({ list: 'imported', song: ids[0] ?? null })
+      // the user moved on while it loaded: add it without leaving their new search
+      if (open) {
+        setQuery('')
+        go({ list: 'imported', song: ids[0] ?? null })
+      }
       setToast(songs.length === 1 ? `Added “${songs[0].title}” from the forum` : `Added ${songs.length} songs from the forum`)
     },
     [go, setToast],
@@ -1101,7 +1104,7 @@ export default function App() {
                 </EmptyState>
               )
               // the forum only when nothing in the whole library matches (a playlist search can miss a library song)
-              return route.list === 'trash' || libraryHasMatch ? none : <ForumResults query={query} libraryTitles={libraryTitles} onImport={importForum} onError={(m) => setToast(m)} onClear={() => setQuery('')} fallback={none} />
+              return route.list === 'trash' || libraryHasMatch ? none : <ForumResults query={query} library={forumLibrary} onImport={importForum} onError={(m) => setToast(m)} onClear={() => setQuery('')} fallback={none} />
             })()}
             editable={userPl ? { onMove: (a, b) => movePlaylistSong(userPl.id, a, b), onRemove: (id) => removeSongs([id]) } : undefined}
             dragIds={wide ? (id) => (multiIds.includes(id) ? multiIds : [id]) : undefined}

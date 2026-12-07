@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { extractLinks } from '../../api/forum-chart'
-import { normTitle, prepareIndex, searchForum } from '../components/ForumSearch'
+import { libraryTitles, prepareIndex, searchForum } from '../components/ForumSearch'
 
 const raw = {
   built: '2026-12-08',
@@ -13,27 +13,46 @@ const raw = {
     [5, 'Blue Moon', 1],
     [6, "A Monk's Dream - Johnny Griffin (Request)", 0],
     [7, 'Кохана - Народна', 1],
+    [8, 'All of Me - John Legend', 1],
+    [9, 'All of Me - Gerald Marks', 0],
+    [10, 'How to write a new chart?', 0],
+    [11, 'Formula Uno - Orlando Valle [Request)', 0],
+    [12, 'Help', 0],
   ] as [number, string, number][],
 }
 const index = prepareIndex(raw)
 
 describe('forum search', () => {
   test('matches every word, splits the composer off, skips closed threads', () => {
-    const hits = searchForum(index, 'moonlight', new Set())
+    const hits = searchForum(index, 'moonlight', new Map())
     expect(hits).toEqual([{ id: 1, title: 'Moonlight in Vermont', by: 'Karl Suessdorf', genre: 'Jazz' }])
   })
   test('titles starting with the query come first', () => {
-    expect(searchForum(index, 'moon', new Set()).map((h) => h.id)).toEqual([3, 1, 5])
+    expect(searchForum(index, 'moon', new Map()).map((h) => h.id)).toEqual([3, 1, 5])
   })
-  test('leaves out songs the library already has', () => {
-    expect(searchForum(index, 'blue', new Set([normTitle('Blue Train')])).map((h) => h.id)).toEqual([5])
+  test('leaves out songs the library already has, keeps same titles by other composers', () => {
+    const lib = libraryTitles([
+      { title: 'Blue Train', composer: 'John Coltrane' },
+      { title: 'All Of Me', composer: 'Gerald Marks' },
+    ])
+    expect(searchForum(index, 'blue', lib).map((h) => h.id)).toEqual([5])
+    expect(searchForum(index, 'all of me', lib).map((h) => h.id)).toEqual([8])
+  })
+  test('leaves out questions and help threads', () => {
+    expect(searchForum(index, 'chart', new Map())).toEqual([])
+    expect(searchForum(index, 'formula', new Map())).toEqual([])
+    expect(searchForum(index, 'help', new Map())).toEqual([])
+  })
+  test('word starts rank above matches inside words', () => {
+    const idx = prepareIndex({ built: '', genres: ['Pop'], threads: [[1, 'War Pigs - Black Sabbath', 0], [2, 'Does Your Mother Know - ABBA', 0]] })
+    expect(searchForum(idx, 'abba', new Map()).map((h) => h.id)).toEqual([2, 1])
   })
   test('leaves out requests, finds non-Latin titles', () => {
-    expect(searchForum(index, 'monk', new Set())).toEqual([])
-    expect(searchForum(index, 'кохана', new Set()).map((h) => h.id)).toEqual([7])
+    expect(searchForum(index, 'monk', new Map())).toEqual([])
+    expect(searchForum(index, 'кохана', new Map()).map((h) => h.id)).toEqual([7])
   })
   test('one letter searches nothing', () => {
-    expect(searchForum(index, 'm', new Set())).toEqual([])
+    expect(searchForum(index, 'm', new Map())).toEqual([])
   })
 })
 
