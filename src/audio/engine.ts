@@ -37,6 +37,8 @@ export interface PlaySettings {
   click1: ClickSound
   click2: ClickSound
   metronome: boolean
+  /** the metronome clicks only on 2 and 4 (the backbeat), like a jazz drummer's hi-hat */
+  clickBackbeat: boolean
   instruments: Record<Track, string> // '' = style default, 'off' = muted
   volumes: Record<Track, number>
   master: number
@@ -45,7 +47,7 @@ export interface PlaySettings {
   arrange: boolean
   /** the band plays the last four bars in before the head */
   intro: boolean
-  /** a chorus of trading fours with the drums before the last head */
+  /** trading fours with the drums in every solo chorus, between the first and the last head */
   trade4: boolean
   /** selected measures (first, last) to play over and over instead of the form */
   loop?: [number, number] | null
@@ -67,6 +69,7 @@ export const DEFAULT_SETTINGS: PlaySettings = {
   click1: 'sticks',
   click2: 'sticks',
   metronome: false,
+  clickBackbeat: false,
   instruments: { chords: '', pad: '', bass: '', drums: '' },
   volumes: { chords: 0.75, pad: 0.6, bass: 0.85, drums: 0.7 },
   master: 0.8,
@@ -164,8 +167,27 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     const build = forever ? (n % 4) / 3 : total <= 3 ? 0.6 : n / (total - 3)
     return Math.min(1, 0.52 + 0.33 * build + 0.12 * ramp)
   }
-  // trading fours: the chorus before the last head (every fourth chorus when it never ends)
-  const trades = (c: number) => arrange && s.trade4 && (forever ? c % 4 === 3 : total >= 4 && c === total - 2)
+  // trading fours: every chorus between the heads (every chorus after the head when it never ends).
+  // The fours run on across choruses, so a 12-bar blues keeps alternating.
+  const trades = (c: number) => arrange && s.trade4 && (forever ? c >= 1 : c > 0 && c < total - 1)
+  const midLen = forever ? expandForm(measures, { first: false, last: false }).length : 0
+  const tradeStart = new Map<number, number>()
+  if (!forever) {
+    let bars = 0
+    for (let c = 0; c < total; c++) {
+      if (!trades(c)) continue
+      tradeStart.set(c, bars)
+      bars += chorusLen.get(c) ?? 0
+    }
+  }
+  /** where a bar falls in the eight-bar trading cycle (you 0-3, drums 4-7), or -1 outside the trades */
+  const tradeBar = (c: number, pos: number) => (trades(c) ? ((forever ? (c - 1) * midLen : (tradeStart.get(c) ?? 0)) + pos) % 8 : -1)
+  // a single drum bar left before the last head stays with the band: you get five bars instead
+  const lone = (c: number, pos: number) => !forever && pos + 1 >= (chorusLen.get(c) ?? 0) && !trades(c + 1)
+  const drumsFour = (c: number, pos: number) => {
+    const bar = tradeBar(c, pos)
+    return bar > 4 || (bar === 4 && !lone(c, pos))
+  }
 
   // the bars to play: an intro on the last four bars of the form, then the form from startAt
   type Slot = { measure: number; chorus: number; k: number; intro?: boolean }
@@ -279,9 +301,11 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     }
     const pos = slot.intro ? i : k - (chorusFirst.get(chorus) ?? 0)
     const role: Role = slot.intro ? 'intro' : roleOf(chorus)
-    const trade = !slot.intro && trades(chorus) && pos % 8 >= 4
-    // nothing rings over into the drummer's four
-    const nextTrade = !!nextSlot && !nextSlot.intro && trades(nextSlot.chorus) && (nextSlot.k - (chorusFirst.get(nextSlot.chorus) ?? 0)) % 8 >= 4
+    const trade = !slot.intro && drumsFour(chorus, pos)
+    // nothing rings over into the drummer's four, also when it opens the next block of an endless performance
+    const nextTrade = nextSlot
+      ? !nextSlot.intro && drumsFour(nextSlot.chorus, nextSlot.k - (chorusFirst.get(nextSlot.chorus) ?? 0))
+      : forever && !slot.intro && drumsFour(chorus + 1, 0) // an endless block ends at the end of a chorus
     const newGroup = !nextSlot || group(nextSlot) !== group(slot)
     const gen = generate(
       style,
@@ -303,13 +327,23 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
         section: sectionAt[mi],
         sectionEnd: phrased && (newGroup || (!!nextSlot && !!measures[nextSlot.measure].section) || (!sectioned && pos % 8 === 7)),
         drumSolo: trade,
+        // a four cut short by the last head still ends on the drummer's fill
+        soloBar: trade ? (nextTrade ? tradeBar(chorus, pos) - 4 : 3) : undefined,
         final,
       },
       tempo,
     )
     if (nextTrade && !trade) for (const n of gen.notes) n.d = Math.max(0.1, Math.min(n.d, m.beats - n.t - 0.05))
     emit(gen.notes, gen.drums, time, spb)
-    if (s.metronome) for (let b = 0; b < m.beats; b++) events.push(click(s, time + b * spb, b === 0, b, METRONOME_VEL))
+    if (s.metronome && s.clickBackbeat) {
+      // the backbeat: 2 and 4, or in 6/8, 9/8 and 12/8 the second and fourth dotted-quarter pulse
+      // counted again in each written bar (a double-length bar holds two)
+      const pulse = (m.time[1] === '8' && Number(m.time[0]) % 3 === 0) || m.time === '12' ? 1.5 : 1
+      const bar = s.barLength > 1 ? m.beats / s.barLength : m.beats
+      for (let o = 0; o < m.beats - 1e-6; o += bar) {
+        for (let t = pulse; t < bar - 1e-6; t += 2 * pulse) events.push(click(s, time + (o + t) * spb, false, Math.round(t / pulse), METRONOME_VEL))
+      }
+    } else if (s.metronome) for (let b = 0; b < m.beats; b++) events.push(click(s, time + b * spb, b === 0, b, METRONOME_VEL))
     // visuals: one per beat, with active chord cell (only chords written in this measure)
     for (let b = 0; b < Math.ceil(m.beats); b++) {
       let cell: number | null = null

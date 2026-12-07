@@ -153,6 +153,7 @@ export interface MeasureInput {
   section?: string // section letter in force for this bar
   sectionEnd?: boolean // the next bar starts a new section or chorus: the drummer sets it up
   drumSolo?: boolean // trading fours: the drums play alone
+  soloBar?: number // which bar of the drummer's four (0-3)
   final?: boolean // last bar before the ending
 }
 
@@ -697,7 +698,7 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
   const e = m.energy ?? 0.55
   voiceMode = style.group === 'Jazz' || ['bossa', 'samba', 'latin', 'bolero', 'soul', 'funk', 'even8'].includes(style.family) ? 'jazz' : 'pop'
   if (m.drumSolo) {
-    drumSolo(D, B, m.barInPhrase % 4, SWUNG.has(style.family) ? 3 : 4, brushes)
+    drumSolo(D, B, m.soloBar ?? 0, SWUNG.has(style.family) ? 3 : 4, brushes)
     resetSwingPhrase()
     bassPlan = null
     return { notes, drums }

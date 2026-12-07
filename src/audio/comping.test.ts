@@ -207,7 +207,74 @@ describe('band arrangement', () => {
       const at = notes(perf, 'bass').concat(notes(perf, 'chords')).filter((e) => e.time >= v.time + 0.05 && e.time < v.time + 60 / v.tempo - 0.05)
       expect(at.length).toBe(0)
     }
-    expect(trade.every((v) => v.chorus === 2)).toBe(true)
+    // every chorus between the heads trades: 4 choruses, the two in the middle
+    expect([...new Set(trade.map((v) => v.chorus))]).toEqual([1, 2])
+  })
+  test('trading fours: the default three choruses trade the middle one, and the fours run on across a blues', () => {
+    const bars = (perf: ReturnType<typeof buildPerformance>) => perf.visuals.filter((v) => v.beat === 0 && !v.intro && v.order >= 0)
+    const three = bars(buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', trade4: true }))
+    expect([...new Set(three.filter((v) => v.trade).map((v) => v.chorus))]).toEqual([1])
+    // the heads never trade, so one or two choruses have nothing to trade
+    for (const repeats of [1, 2]) expect(buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', trade4: true, repeats }).visuals.some((v) => v.trade)).toBe(false)
+    const blues = songs.find((x) => x.title === 'Blue Monk')!
+    const b = bars(buildPerformance(blues, { ...DEFAULT_SETTINGS, countIn: 'off', trade4: true, repeats: 4 }))
+    const traded = b.filter((v) => v.chorus === 1 || v.chorus === 2)
+    expect(traded.length).toBe(24)
+    // you 4, drums 4, you 4 | drums 4, you 4, drums 4
+    expect(traded.map((v) => (v.trade ? 'd' : 'y')).join('')).toBe('yyyyddddyyyyddddyyyydddd')
+    // until stopped: every chorus after the head trades
+    const endless = bars(buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', trade4: true, repeats: 0 }))
+    expect(endless.some((v) => v.chorus === 0 && v.trade)).toBe(false)
+    const later = [...new Set(endless.map((v) => v.chorus))].filter((c) => c > 0)
+    expect(later.length).toBeGreaterThan(0)
+    for (const c of later) expect(endless.some((v) => v.chorus === c && v.trade)).toBe(true)
+    // and the next block keeps trading
+    const next = bars(buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', trade4: true, repeats: 0 }, 0, Math.max(...later) + 1))
+    expect(next.some((v) => v.trade)).toBe(true)
+    // off: nothing trades
+    expect(buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 4 }).visuals.some((v) => v.trade)).toBe(false)
+  })
+  test("trading fours: every drummer's four opens with its crash, also when a chorus is not a multiple of four bars", () => {
+    const foggy = songs.find((x) => x.title === 'A Foggy Day')!
+    // A Child Is Born's trading stops partway through a drum four
+    const child = songs.find((x) => x.title === 'A Child Is Born')!
+    for (const perf of [
+      buildPerformance(foggy, { ...DEFAULT_SETTINGS, countIn: 'off', trade4: true, repeats: 4 }),
+      buildPerformance(foggy, { ...DEFAULT_SETTINGS, countIn: 'off', trade4: true, repeats: 0 }),
+      buildPerformance(child, { ...DEFAULT_SETTINGS, countIn: 'off', trade4: true }),
+    ]) {
+      const bars = perf.visuals.filter((v) => v.beat === 0 && v.order >= 0 && !v.intro)
+      const crashAt = (v: (typeof bars)[number]) => perf.events.some((e) => e.kind === 'drum' && e.drum === 'crash' && Math.abs(e.time - v.time) < 0.05)
+      const opens = bars.filter((v, i) => v.trade && !bars[i - 1]?.trade && bars[i + 1]?.trade)
+      expect(opens.length).toBeGreaterThan(3)
+      for (const v of opens) expect(crashAt(v)).toBe(true)
+      // and no other bar of a four does
+      for (const v of bars.filter((v, i) => v.trade && bars[i - 1]?.trade)) expect(crashAt(v)).toBe(false)
+      // every four, also one cut short by the last head, ends on a tom fill
+      const ends = bars.filter((v, i) => v.trade && bars[i + 1] && !bars[i + 1].trade)
+      expect(ends.length).toBeGreaterThan(0)
+      for (const v of ends) {
+        const bar = 4 * (60 / v.tempo)
+        expect(perf.events.some((e) => e.kind === 'drum' && e.drum === 'tom' && e.time > v.time + bar / 2 && e.time < v.time + bar)).toBe(true)
+      }
+    }
+  })
+  test('the metronome can click on 2 and 4 only', () => {
+    const clicks = (clickBackbeat: boolean) => {
+      const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 1, metronome: true, clickBackbeat })
+      const bar = perf.visuals.filter((v) => v.beat === 0 && v.order >= 0)[1]
+      const spb = 60 / bar.tempo
+      return perf.events.filter((e) => e.kind === 'drum' && e.click && e.time >= bar.time - 0.01 && e.time < bar.time + 4 * spb - 0.01).map((e) => Math.round((e.time - bar.time) / spb))
+    }
+    expect(clicks(false)).toEqual([0, 1, 2, 3])
+    expect(clicks(true)).toEqual([1, 3])
+    // 12/8: the second and fourth dotted-quarter pulse
+    const blues = songs.find((x) => x.title === 'Señor Blues')!
+    const perf = buildPerformance(blues, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 1, metronome: true, clickBackbeat: true })
+    const bar = perf.visuals.filter((v) => v.beat === 0 && v.order >= 0)[1]
+    const spb = 60 / bar.tempo
+    const at = perf.events.filter((e) => e.kind === 'drum' && e.click && e.time >= bar.time - 0.01 && e.time < bar.time + 6 * spb - 0.01).map((e) => (e.time - bar.time) / spb)
+    expect(at.map((t) => Math.round(t * 2) / 2)).toEqual([1.5, 4.5])
   })
   test('until stopped: blocks keep the play order and every chord of the form', () => {
     const s = { ...DEFAULT_SETTINGS, countIn: 'off' as const, repeats: 0 }

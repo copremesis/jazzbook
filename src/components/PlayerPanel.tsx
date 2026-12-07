@@ -327,12 +327,21 @@ export function PlayerPanel(props: PlayerProps) {
         </Row>
       </Group>
       <Group title="Playback">
+        <Row label="Metronome">
+          <select
+            className="popup"
+            aria-label="Metronome"
+            value={!settings.metronome ? 'off' : settings.clickBackbeat ? '24' : 'all'}
+            onChange={(e) => onChange({ metronome: e.target.value !== 'off', clickBackbeat: e.target.value === '24' }, true)}
+          >
+            <option value="off">Off</option>
+            <option value="all">Every beat</option>
+            <option value="24">On 2 and 4</option>
+          </select>
+        </Row>
         <div className="checks">
           <Check checked={settings.rich} onChange={(v) => onChange({ rich: v }, true)}>
             Embellished chords
-          </Check>
-          <Check checked={settings.metronome} onChange={(v) => onChange({ metronome: v }, true)}>
-            Metronome click
           </Check>
           <Check checked={settings.repeats === 0} onChange={(v) => onChange({ repeats: v ? 0 : 3 }, true)}>
             Play until stopped
@@ -347,7 +356,7 @@ export function PlayerPanel(props: PlayerProps) {
           <Check checked={settings.intro} onChange={(v) => onChange({ intro: v }, false)} title="The band plays the last four bars in before the head">
             Intro
           </Check>
-          <Check checked={settings.trade4} disabled={!settings.arrange} onChange={(v) => onChange({ trade4: v }, true)} title="Four bars you, four bars drums, in the chorus before the last head">
+          <Check checked={settings.trade4} disabled={!settings.arrange} onChange={(v) => onChange({ trade4: v }, true)} title="Four bars you, four bars drums, in every solo chorus between the first and last head (3 or more choruses)">
             Trade fours with drums
           </Check>
           <Check checked={settings.twoFeel} disabled={!settings.arrange} onChange={(v) => onChange({ twoFeel: v }, true)} title="In swing, the bass plays half notes through the head and walks from the solos">
