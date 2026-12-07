@@ -853,20 +853,22 @@ export default function App() {
         {currentList.pl.about && (
           <details className="pl-about">
             <summary>How this list was made</summary>
-            {currentList.pl.about.map((p, i) => (
-              <p key={i}>{p}</p>
-            ))}
-            {currentList.pl.sources && (
-              <ul>
-                {currentList.pl.sources.map((s) => (
-                  <li key={s.url}>
-                    <a href={s.url} target="_blank" rel="noreferrer">
-                      {s.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <div className="pl-about-body">
+              {currentList.pl.about.map((p, i) => (
+                <p key={i}>{p}</p>
+              ))}
+              {currentList.pl.sources && (
+                <ul>
+                  {currentList.pl.sources.map((s) => (
+                    <li key={s.url}>
+                      <a href={s.url} target="_blank" rel="noreferrer">
+                        {s.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </details>
         )}
       </div>

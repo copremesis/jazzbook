@@ -891,12 +891,20 @@ svg {
 .pl-about[open] summary {
   color: var(--text);
 }
+/* the open text scrolls on its own so the song list below keeps its room */
+.pl-about-body {
+  max-height: min(38vh, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 2px;
+  padding-right: 6px;
+}
 .pl-about p {
   margin: 6px 0 0;
   max-width: 62ch;
 }
 .pl-about ul {
-  margin: 6px 0 0;
+  margin: 6px 0 2px;
   padding-left: 16px;
 }
 .pl-about li + li {

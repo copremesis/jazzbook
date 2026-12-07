@@ -25,15 +25,15 @@ export const CURATED: CuratedPlaylist[] = [
     // Ranked by how often tunes get called at jam sessions, across 12 sources (see `about`).
     // Built 2026-12-07 with ~/tmp/jamlist/scripts/rank.ts: each source maps a tune to 0..1, the
     // score is the weighted sum. Comments give the overall rank; ranks missing here are tunes the
-    // library lacks (named in `about`).
+    // library lacks (named in `note`).
     id: 'jam-200',
     name: 'Jam Session Top 200',
-    note: 'Ranked: the most called tune comes first',
+    note: "Ranked: the most called tune comes first",
     about: [
       "Ranked from most to least called at jazz jam sessions. The ranking combines 12 sources from London, New York, Montreal, Japan and the US: a log of 2,038 tunes called at 160 London sessions, jam lists from working musicians and session leaders, a vote of eight jazz teachers on the tunes you'd be embarrassed not to know at a jam, jam threads on a jazz guitar forum and Reddit, two popular must-know lists and recording counts.",
-      "Each source gives a tune a value from 0 to 1. London call counts are log scaled, so Recordame's 52 calls are 1 and a single call is 0.17. The teachers' list uses its vote scores. The Japanese jam guide's \"often\", \"sometimes\" and \"rarely\" become 1, 0.6 and 0.3. Tunes Matteo Prefumo marks as called most often in New York get 1, the rest of his 101 get 0.5. A tune on an unranked jam list gets 1. The must-know lists, the forum and Reddit threads and the recording counts weigh half. A tune's score is the sum, so a tune called everywhere beats one loved by a single scene, and ties go to the tune named by more sources.",
+      "Each source gives a tune a value from 0 to 1. London call counts are log scaled, so Recordame's 52 calls are 1 and a single call is 0.17. The teachers' list uses its vote scores. The Japanese jam guide's \"often\", \"sometimes\" and \"rarely\" become 1, 0.6 and 0.3. Tunes Matteo Prefumo marks as called most often in New York get 1, the rest of his 101 get 0.5. A tune on an unranked jam list gets 1. The must-know lists, the forum and Reddit threads and the recording counts weigh half. A tune's score is the sum, so a tune called everywhere beats one loved by a single scene, and ties go to the tune named by more sources, then the one called more in London, then the more recorded one.",
       "Read the top 100 as solid and the rest as a guide: past about rank 120 most tunes come from one or two sources, and every city has its own favorites. Researched December 2026.",
-      "Eight tunes that rank in the top 208 aren't in the library yet, so they are skipped: Blue Train, Lester Leaps In, Birdlike, Yes or No, Blue Seven, Better Get Hit in Your Soul, One for Daddy-O and Left Alone.",
+      "Six tunes that rank in the top 206 aren't in the library yet, so they are skipped: Blue Train, Lester Leaps In, Birdlike, Blue Seven, Yes or No and One for Daddy-O.",
     ],
     sources: [
       { label: "London jam calls, 2019 to 2021 (standardrepertoire.com)", url: "https://standardrepertoire.com/pages/the-top-25-jazz-standards.html" },
@@ -143,9 +143,9 @@ export const CURATED: CuratedPlaylist[] = [
       ["Moment's Notice", "John Coltrane"], // 91
       ["Groovin' High", "Dizzy Gillespie"], // 92
       ["One Finger Snap", "Herbie Hancock"], // 93
-      ["Sugar", "Stanley Turrentine"], // 94
-      ["Fly Me To The Moon", "Bart Howard"], // 95
-      ["Song For My Father", "Horace Silver"], // 96
+      ["Fly Me To The Moon", "Bart Howard"], // 94
+      ["Song For My Father", "Horace Silver"], // 95
+      ["Sugar", "Stanley Turrentine"], // 96
       ["Lullaby Of Birdland", "George Shearing"], // 97
       ["Afro Blue", "Mongo Santamaria"], // 98
       ["The Way You Look Tonight", "Jerome Kern"], // 99
@@ -174,19 +174,19 @@ export const CURATED: CuratedPlaylist[] = [
       ["In Your Own Sweet Way", "Dave Brubeck"], // 124
       ["Desafinado", "Antonio-Carlos Jobim"], // 125
       ["I Thought About You", "Jimmy Van-Heusen"], // 126
-      ["I'll Close My Eyes", "Reid-Kaye"], // 127
-      ["A Shade Of Jade", "Joe Henderson"], // 128
-      ["Cheryl", "Charlie Parker"], // 130
-      ["Cyclic Episode", "Sam Rivers"], // 131
+      ["Cheryl", "Charlie Parker"], // 129
+      ["Cyclic Episode", "Sam Rivers"], // 130
+      ["Eternal Triangle", "Sonny Stitt"], // 131
       ["Evidence", "Thelonious Monk"], // 132
-      ["Inner Urge", "Joe Henderson"], // 133
-      ["Milestones (Old)", "Miles Davis"], // 134
-      ["My Ideal", "Richard Whiting"], // 135
-      ["Nobody Else But Me", "Jerome Kern"], // 136
-      ["Eternal Triangle", "Sonny Stitt"], // 137
-      ["Turnaround", "Ornette Coleman"], // 138
-      ["The Theme", "Miles Davis"], // 141
-      ["Very Early", "Bill Evans"], // 142
+      ["I'll Close My Eyes", "Reid-Kaye"], // 133
+      ["Inner Urge", "Joe Henderson"], // 134
+      ["Milestones (Old)", "Miles Davis"], // 135
+      ["My Ideal", "Richard Whiting"], // 136
+      ["Nobody Else But Me", "Jerome Kern"], // 137
+      ["A Shade Of Jade", "Joe Henderson"], // 138
+      ["The Theme", "Miles Davis"], // 139
+      ["Turnaround", "Ornette Coleman"], // 140
+      ["Very Early", "Bill Evans"], // 141
       ["My Shining Hour", "Harold Arlen"], // 143
       ["Lover Man", "Davis-Ramirez-Sherman"], // 144
       ["Skylark", "Hoagy Carmichael"], // 145
@@ -221,35 +221,35 @@ export const CURATED: CuratedPlaylist[] = [
       ["I'm Old Fashioned", "Jerome Kern"], // 174
       ["Lucky Southern", "Keith Jarrett"], // 175
       ["Mercy Mercy Mercy", "Joe Zawinul"], // 176
-      ["Twisted", "Wardell Gray"], // 177
-      ["Bohemia After Dark", "Oscar Pettiford"], // 179
-      ["Lazy Bird", "John Coltrane"], // 180
-      ["I Got It Bad", "Duke Ellington"], // 181
-      ["Bessie's Blues", "John Coltrane"], // 182
-      ["I Can't Get Started", "Vernon Duke"], // 183
-      ["Angel Eyes", "Matt Dennis"], // 184
-      ["That's All", "Haymes-Brandt"], // 185
-      ["Bernie's Tune", "Bernie Miller"], // 186
-      ["Nature Boy", "Eden Ahbez"], // 187
-      ["My Romance", "Richard Rodgers"], // 188
-      ["Nardis", "Miles Davis"], // 189
-      ["Mood Indigo", "Duke Ellington"], // 191
-      ["Embraceable You", "George Gershwin"], // 192
-      ["Tenderly", "Walter Gross"], // 193
-      ["Broadway", "William-Henri-Woode"], // 194
-      ["Chameleon", "Herbie Hancock"], // 195
-      ["Sophisticated Lady", "Duke Ellington"], // 196
-      ["Ain't Misbehavin'", "Fats Waller"], // 197
-      ["Falling In Love With Love", "Richard Rodgers"], // 198
-      ["Woody'n You", "Dizzy Gillespie"], // 199
-      ["Laura", "David Raksin"], // 200
-      ["Whisper Not", "Benny Golson"], // 201
-      ["Bye-Ya", "Thelonious Monk"], // 202
-      ["Day By Day", "Cahn-Stordahl-Weston"], // 203
-      ["Dexterity", "Charlie Parker"], // 204
-      ["I Could Write A Book", "Richard Rodgers"], // 205
-      ["Isn't She Lovely?", "Stevie Wonder"], // 206
-      ["Passion Dance", "McCoy Tyner"], // 208
+      ["My Favorite Things", "Richard Rodgers"], // 177
+      ["Twisted", "Wardell Gray"], // 178
+      ["Better Git It In Your Soul", "Charles Mingus"], // 179
+      ["Bohemia After Dark", "Oscar Pettiford"], // 180
+      ["Lazy Bird", "John Coltrane"], // 181
+      ["I Got It Bad", "Duke Ellington"], // 182
+      ["Bessie's Blues", "John Coltrane"], // 183
+      ["I Can't Get Started", "Vernon Duke"], // 184
+      ["Angel Eyes", "Matt Dennis"], // 185
+      ["That's All", "Haymes-Brandt"], // 186
+      ["Bernie's Tune", "Bernie Miller"], // 187
+      ["Nature Boy", "Eden Ahbez"], // 188
+      ["My Romance", "Richard Rodgers"], // 189
+      ["Nardis", "Miles Davis"], // 190
+      ["Mood Indigo", "Duke Ellington"], // 192
+      ["Embraceable You", "George Gershwin"], // 193
+      ["They Can't Take That Away From Me", "George Gershwin"], // 194
+      ["Tenderly", "Walter Gross"], // 195
+      ["Broadway", "William-Henri-Woode"], // 196
+      ["Chameleon", "Herbie Hancock"], // 197
+      ["Sophisticated Lady", "Duke Ellington"], // 198
+      ["Ain't Misbehavin'", "Fats Waller"], // 199
+      ["Falling In Love With Love", "Richard Rodgers"], // 200
+      ["Woody'n You", "Dizzy Gillespie"], // 201
+      ["Laura", "David Raksin"], // 202
+      ["Whisper Not", "Benny Golson"], // 203
+      ["Bye-Ya", "Thelonious Monk"], // 204
+      ["Day By Day", "Cahn-Stordahl-Weston"], // 205
+      ["Dexterity", "Charlie Parker"], // 206
     ],
   },
   {
