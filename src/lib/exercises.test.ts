@@ -90,9 +90,11 @@ describe('built-in playlists', () => {
     const { lib: built } = assembleLibrary(lib.songs)
     expect(built.songs).toEqual(lib.songs)
     expect(built.playlists).toEqual(lib.playlists)
-    expect(lib.playlists.map((p) => p.id)).toEqual(['exercises', 'open-studio-57', 'top-100', 'first-tunes'])
+    expect(lib.playlists.map((p) => p.id)).toEqual(['exercises', 'jam-200', 'open-studio-57', 'top-100', 'first-tunes'])
     expect(lib.playlists[0].songs.length).toBe(EXERCISES.length)
-    expect(lib.playlists[2].songs.length).toBe(100)
+    expect(lib.playlists[1].songs.length).toBe(200)
+    expect(lib.playlists[1].about?.length).toBeGreaterThan(0)
+    expect(lib.playlists[3].songs.length).toBe(100)
   })
 
   test('titles match across spellings', () => {

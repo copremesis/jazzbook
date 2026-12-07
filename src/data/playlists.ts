@@ -7,16 +7,251 @@ export type Entry = string | [title: string, composer: string]
 export interface CuratedPlaylist {
   id: string
   name: string
-  source: string // where the list comes from, linked in the playlist header
-  sourceLabel: string
+  source?: string // where the list comes from, linked in the playlist header
+  sourceLabel?: string
   /** a line under the playlist header, e.g. a tune from the source that isn't in the library */
   note?: string
+  /** "How this list was made": paragraphs shown under a disclosure in the header */
+  about?: string[]
+  /** the sources named in `about`, linked below it */
+  sources?: { label: string; url: string }[]
   /** take at most this many matched songs (the list may hold spares to fill gaps) */
   take?: number
   songs: Entry[]
 }
 
 export const CURATED: CuratedPlaylist[] = [
+  {
+    // Ranked by how often tunes get called at jam sessions, across 12 sources (see `about`).
+    // Built 2026-12-07 with ~/tmp/jamlist/scripts/rank.ts: each source maps a tune to 0..1, the
+    // score is the weighted sum. Comments give the overall rank; ranks missing here are tunes the
+    // library lacks (named in `about`).
+    id: 'jam-200',
+    name: 'Jam Session Top 200',
+    note: 'Ranked: the most called tune comes first',
+    about: [
+      "Ranked from most to least called at jazz jam sessions. The ranking combines 12 sources from London, New York, Montreal, Japan and the US: a log of 2,038 tunes called at 160 London sessions, jam lists from working musicians and session leaders, a vote of eight jazz teachers on the tunes you'd be embarrassed not to know at a jam, jam threads on a jazz guitar forum and Reddit, two popular must-know lists and recording counts.",
+      "Each source gives a tune a value from 0 to 1. London call counts are log scaled, so Recordame's 52 calls are 1 and a single call is 0.17. The teachers' list uses its vote scores. The Japanese jam guide's \"often\", \"sometimes\" and \"rarely\" become 1, 0.6 and 0.3. Tunes Matteo Prefumo marks as called most often in New York get 1, the rest of his 101 get 0.5. A tune on an unranked jam list gets 1. The must-know lists, the forum and Reddit threads and the recording counts weigh half. A tune's score is the sum, so a tune called everywhere beats one loved by a single scene, and ties go to the tune named by more sources.",
+      "Read the top 100 as solid and the rest as a guide: past about rank 120 most tunes come from one or two sources, and every city has its own favorites. Researched December 2026.",
+      "Eight tunes that rank in the top 208 aren't in the library yet, so they are skipped: Blue Train, Lester Leaps In, Birdlike, Yes or No, Blue Seven, Better Get Hit in Your Soul, One for Daddy-O and Left Alone.",
+    ],
+    sources: [
+      { label: "London jam calls, 2019 to 2021 (standardrepertoire.com)", url: "https://standardrepertoire.com/pages/the-top-25-jazz-standards.html" },
+      { label: "100 Must-Know Tune Consensus List (eight teachers)", url: "https://neffmusic.com/blog/2017/05/100-must-know-tune-consensus-list" },
+      { label: "The Off-beat Guide to 1001 Jam-Session Tunes (Japan)", url: "https://www.stb.tsukuba.ac.jp/~jazz/material/jam-tunes/a-d.htm" },
+      { label: "Matteo Prefumo: 101 standards from New York jams", url: "https://www.matteoprefumo.com/jazz-standards-you-must-know-for-a-jam-session/" },
+      { label: "Alisdair MacRae Birch: Top Jazz Jam Session Tunes", url: "https://alisdair.com/educator/essential_tunes.html" },
+      { label: "Marc-André Seguin: common Montreal jam session songs", url: "https://learn.jazzguitarlessons.net/blog/jazz-jam-session-and-common-tunes" },
+      { label: "Mark Rapp: Top 10 jazz standards (South Carolina Public Radio)", url: "https://www.southcarolinapublicradio.org/show/rapp-on-jazz/2025-09-25/rapp-on-jazz-top-10-jazz-standards" },
+      { label: "jazzguitar.be: most often called tunes at jazz jams", url: "https://www.jazzguitar.be/forum/bandstand/13133-most-often-called-tunes-jazz-jams.html" },
+      { label: "Reddit: must-know standards for a jam session (r/jazzdrums)", url: "https://www.reddit.com/comments/1wn19k1" },
+      { label: "Learn Jazz Standards: 50 must-know standards", url: "https://www.learnjazzstandards.com/blog/50-jazz-standards-you-need-to-know/" },
+      { label: "Jazzfuel: 50 essential standards", url: "https://jazzfuel.com/essential-jazz-standards/" },
+      { label: "jazzstandards.com: top 300 by recordings", url: "https://www.jazzstandards.com/compositions/index.htm" },
+    ],
+    songs: [
+      ["Autumn Leaves", "Joseph Kosma"], // 1
+      ["There Will Never Be Another You", "Harry Warren"], // 2
+      ["All The Things You Are", "Jerome Kern"], // 3
+      ["Stella By Starlight", "Victor Young"], // 4
+      ["What Is This Thing Called Love", "Cole Porter"], // 5
+      ["Blue Bossa", "Kenny Dorham"], // 6
+      ["Take The A Train", "Billy Strayhorn"], // 7
+      ["So What", "Miles Davis"], // 8
+      ["Billie's Bounce", "Charlie Parker"], // 9
+      ["Body And Soul", "Johnny Green"], // 10
+      ["My Funny Valentine", "Richard Rodgers"], // 11
+      ["How High The Moon", "Morgan Lewis"], // 12
+      ["Summertime", "George Gershwin"], // 13
+      ["Satin Doll", "Strayhorn-Ellington"], // 14
+      ["Just Friends", "John Klenner"], // 15
+      ["Cherokee", "Ray Noble"], // 16
+      ["Misty", "Erroll Garner"], // 17
+      ["There Is No Greater Love", "Isham Jones"], // 18
+      ["Straight No Chaser", "Thelonious Monk"], // 19
+      ["Have You Met Miss Jones?", "Richard Rodgers"], // 20
+      ["On Green Dolphin Street", "Bronislau Kaper"], // 21
+      ["In a Sentimental Mood", "Duke Ellington"], // 22
+      ["Footprints", "Wayne Shorter"], // 23
+      ["Softly, As In A Morning Sunrise", "Sigmund Romberg"], // 24
+      ["Solar", "Miles Davis"], // 25
+      ["Days Of Wine And Roses", "Henry Mancini"], // 26
+      ["Four", "Miles Davis"], // 27
+      ["It Could Happen To You", "Jimmy Van-Heusen"], // 28
+      ["The Girl From Ipanema", "Antonio-Carlos Jobim"], // 29
+      ["St. Thomas", "Sonny Rollins"], // 30
+      ["Confirmation", "Charlie Parker"], // 31
+      ["I'll Remember April", "Raye-DePaul"], // 32
+      ["Lady Bird", "Tadd Dameron"], // 33
+      ["Bye Bye Blackbird", "Ray Henderson"], // 34
+      ["Giant Steps", "John Coltrane"], // 35
+      ["Recordame", "Joe Henderson"], // 36
+      ["All Of Me", "Gerald Marks"], // 37
+      ["Night And Day", "Cole Porter"], // 38
+      ["Oleo", "Sonny Rollins"], // 39
+      ["Now's The Time", "Charlie Parker"], // 40
+      ["Blue Monk", "Thelonious Monk"], // 41
+      ["Someday My Prince Will Come", "Frank Churchill"], // 42
+      ["A Night In Tunisia", "Dizzy Gillespie"], // 43
+      ["Alone Together", "Arthur Schwartz"], // 44
+      ["Tenor Madness", "Sonny Rollins"], // 45
+      ["But Not For Me", "George Gershwin"], // 46
+      ["Donna Lee", "Charlie Parker"], // 47
+      ["All Blues", "Miles Davis"], // 48
+      ["Out Of Nowhere", "Johnny Green"], // 49
+      ["Manha De Carnaval (Black Orpheus)", "Luiz Bonfa"], // 50
+      ["Caravan", "Duke Ellington"], // 51
+      ["C-Jam Blues", "Duke Ellington"], // 52
+      ["I Hear A Rhapsody", "Fragos-Baker-Gasparre"], // 53
+      ["Impressions", "John Coltrane"], // 54
+      ["My One And Only Love", "Wood-Mellin"], // 55
+      ["Blues For Alice", "Charlie Parker"], // 56
+      ["Mr. P.C.", "John Coltrane"], // 57
+      ["I Love You", "Cole Porter"], // 58
+      ["Joy Spring", "Clifford Brown"], // 59
+      ["Scrapple From The Apple", "Charlie Parker"], // 60
+      ["Au Privave", "Charlie Parker"], // 61
+      ["Love For Sale", "Cole Porter"], // 62
+      ["Doxy", "Sonny Rollins"], // 63
+      ["Well You Needn't", "Thelonious Monk"], // 64
+      ["Invitation", "Bronislau Kaper"], // 65
+      ["On The Sunny Side Of The Street", "Jimmy McHugh"], // 66
+      ["Tune Up", "Miles Davis"], // 67
+      ["Wave", "Antonio-Carlos Jobim"], // 68
+      ["Dolphin Dance", "Herbie Hancock"], // 69
+      ["Georgia On My Mind", "Hoagy Carmichael"], // 70
+      ["Corcovado", "Antonio-Carlos Jobim"], // 71
+      ["Beautiful Love", "Victor Young"], // 72
+      ["Maiden Voyage", "Herbie Hancock"], // 73
+      ["Stablemates", "Benny Golson"], // 74
+      ["Bags' Groove", "Milt Jackson"], // 75
+      ["Round Midnight", "Thelonious Monk"], // 76
+      ["Watermelon Man", "Herbie Hancock"], // 77
+      ["If I Were A Bell", "Frank Loesser"], // 78
+      ["What's New", "Bob Haggard"], // 79
+      ["How Insensitive", "Antonio-Carlos Jobim"], // 80
+      ["Milestones (New)", "Miles Davis"], // 81
+      ["Freddie Freeloader", "Miles Davis"], // 82
+      ["Cantaloupe Island", "Herbie Hancock"], // 83
+      ["Airegin", "Sonny Rollins"], // 84
+      ["Beatrice", "Sam Rivers"], // 85
+      ["I Got Rhythm", "George Gershwin"], // 86
+      ["Yesterdays", "Jerome Kern"], // 87
+      ["You Don't Know What Love Is", "Raye-DePaul"], // 88
+      ["Darn That Dream", "Jimmy Van-Heusen"], // 89
+      ["In A Mellow Tone (In A Mellotone)", "Duke Ellington"], // 90
+      ["Moment's Notice", "John Coltrane"], // 91
+      ["Groovin' High", "Dizzy Gillespie"], // 92
+      ["One Finger Snap", "Herbie Hancock"], // 93
+      ["Sugar", "Stanley Turrentine"], // 94
+      ["Fly Me To The Moon", "Bart Howard"], // 95
+      ["Song For My Father", "Horace Silver"], // 96
+      ["Lullaby Of Birdland", "George Shearing"], // 97
+      ["Afro Blue", "Mongo Santamaria"], // 98
+      ["The Way You Look Tonight", "Jerome Kern"], // 99
+      ["Valse Hot", "Sonny Rollins"], // 100
+      ["Yardbird Suite", "Charlie Parker"], // 101
+      ["Sweet Georgia Brown", "Pinkard-Casey-Bernie"], // 102
+      ["Honeysuckle Rose", "Fats Waller"], // 103
+      ["Sonnymoon For Two", "Sonny Rollins"], // 104
+      ["Jordu", "Duke Jordan"], // 105
+      ["I Mean You", "Thelonious Monk"], // 106
+      ["Sandu", "Clifford Brown"], // 107
+      ["Take Five", "Paul Desmond"], // 108
+      ["Moanin'", "Bobby Timmons"], // 109
+      ["If I Should Lose You", "Ralph Rainger"], // 110
+      ["Bolivia", "Cedar Walton"], // 111
+      ["The Nearness Of You", "Hoagy Carmichael"], // 112
+      ["Autumn In New York", "Vernon Duke"], // 113
+      ["The Chicken", "Pee-Wee Ellis"], // 115
+      ["Isfahan", "Strayhorn-Ellington"], // 116
+      ["Like Someone In Love", "Jimmy Van-Heusen"], // 118
+      ["Ornithology", "Charlie Parker"], // 119
+      ["Rhythm-a-ning", "Thelonious Monk"], // 120
+      ["How Deep Is The Ocean", "Irving Berlin"], // 121
+      ["Speak Low", "Kurt Weill"], // 122
+      ["Come Rain Or Come Shine", "Harold Arlen"], // 123
+      ["In Your Own Sweet Way", "Dave Brubeck"], // 124
+      ["Desafinado", "Antonio-Carlos Jobim"], // 125
+      ["I Thought About You", "Jimmy Van-Heusen"], // 126
+      ["I'll Close My Eyes", "Reid-Kaye"], // 127
+      ["A Shade Of Jade", "Joe Henderson"], // 128
+      ["Cheryl", "Charlie Parker"], // 130
+      ["Cyclic Episode", "Sam Rivers"], // 131
+      ["Evidence", "Thelonious Monk"], // 132
+      ["Inner Urge", "Joe Henderson"], // 133
+      ["Milestones (Old)", "Miles Davis"], // 134
+      ["My Ideal", "Richard Whiting"], // 135
+      ["Nobody Else But Me", "Jerome Kern"], // 136
+      ["Eternal Triangle", "Sonny Stitt"], // 137
+      ["Turnaround", "Ornette Coleman"], // 138
+      ["The Theme", "Miles Davis"], // 141
+      ["Very Early", "Bill Evans"], // 142
+      ["My Shining Hour", "Harold Arlen"], // 143
+      ["Lover Man", "Davis-Ramirez-Sherman"], // 144
+      ["Skylark", "Hoagy Carmichael"], // 145
+      ["Don't Get Around Much Anymore", "Duke Ellington"], // 146
+      ["Equinox", "John Coltrane"], // 147
+      ["Work Song", "Nat Adderley"], // 148
+      ["Little Sunflower", "Freddie Hubbard"], // 149
+      ["Bemsha Swing", "Thelonious Monk"], // 150
+      ["One Note Samba", "Antonio-Carlos Jobim"], // 151
+      ["500 Miles High", "Chick Corea"], // 152
+      ["Our Love is Here to Stay", "George Gershwin"], // 153
+      ["Perdido", "Juan Tizol"], // 154
+      ["Mack The Knife", "Weill-Brecht"], // 155
+      ["Everything Happens To Me", "Matt Dennis"], // 156
+      ["Epistrophy", "Thelonious Monk, Kenny Clarke"], // 157
+      ["Polkadots And Moonbeams", "Jimmy Van-Heusen"], // 158
+      ["Pent Up House", "Sonny Rollins"], // 159
+      ["A Foggy Day", "George Gershwin"], // 160
+      ["Do Nothin' Til You Hear From Me", "Duke Ellington"], // 161
+      ["It Don't Mean A Thing", "Duke Ellington"], // 162
+      ["This I Dig Of You", "Hank Mobley"], // 163
+      ["Here's That Rainy Day", "Jimmy Van-Heusen"], // 164
+      ["Anthropology", "Charlie Parker"], // 165
+      ["I Remember You", "Victor Schertzinger"], // 166
+      ["In Walked Bud", "Thelonious Monk"], // 167
+      ["Moonlight In Vermont", "Karl Suessdorf"], // 168
+      ["You'd Be So Nice To Come Home To", "Cole Porter"], // 169
+      ["Willow Weep For Me", "Ann Ronell"], // 170
+      ["E.S.P.", "Wayne Shorter"], // 171
+      ["Up Jumped Spring", "Freddie Hubbard"], // 172
+      ["Old Folks", "Willard Robison"], // 173
+      ["I'm Old Fashioned", "Jerome Kern"], // 174
+      ["Lucky Southern", "Keith Jarrett"], // 175
+      ["Mercy Mercy Mercy", "Joe Zawinul"], // 176
+      ["Twisted", "Wardell Gray"], // 177
+      ["Bohemia After Dark", "Oscar Pettiford"], // 179
+      ["Lazy Bird", "John Coltrane"], // 180
+      ["I Got It Bad", "Duke Ellington"], // 181
+      ["Bessie's Blues", "John Coltrane"], // 182
+      ["I Can't Get Started", "Vernon Duke"], // 183
+      ["Angel Eyes", "Matt Dennis"], // 184
+      ["That's All", "Haymes-Brandt"], // 185
+      ["Bernie's Tune", "Bernie Miller"], // 186
+      ["Nature Boy", "Eden Ahbez"], // 187
+      ["My Romance", "Richard Rodgers"], // 188
+      ["Nardis", "Miles Davis"], // 189
+      ["Mood Indigo", "Duke Ellington"], // 191
+      ["Embraceable You", "George Gershwin"], // 192
+      ["Tenderly", "Walter Gross"], // 193
+      ["Broadway", "William-Henri-Woode"], // 194
+      ["Chameleon", "Herbie Hancock"], // 195
+      ["Sophisticated Lady", "Duke Ellington"], // 196
+      ["Ain't Misbehavin'", "Fats Waller"], // 197
+      ["Falling In Love With Love", "Richard Rodgers"], // 198
+      ["Woody'n You", "Dizzy Gillespie"], // 199
+      ["Laura", "David Raksin"], // 200
+      ["Whisper Not", "Benny Golson"], // 201
+      ["Bye-Ya", "Thelonious Monk"], // 202
+      ["Day By Day", "Cahn-Stordahl-Weston"], // 203
+      ["Dexterity", "Charlie Parker"], // 204
+      ["I Could Write A Book", "Richard Rodgers"], // 205
+      ["Isn't She Lovely?", "Stevie Wonder"], // 206
+      ["Passion Dance", "McCoy Tyner"], // 208
+    ],
+  },
   {
     // Peter Martin plays 57 standards back to back in about seven minutes (video order; his own
     // closing tune, "Cuba...New Orleans", isn't one of them). "Crazeology" (Benny Harris) is not

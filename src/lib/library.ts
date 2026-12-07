@@ -15,6 +15,8 @@ export interface LibraryPlaylist {
   source?: string
   sourceLabel?: string
   note?: string
+  about?: string[]
+  sources?: { label: string; url: string }[]
 }
 
 export interface Library {
@@ -120,7 +122,7 @@ export function assembleLibrary(input: Row[]): { lib: Library; unmatched: { play
       if (i === null) unmatched.push({ playlist: pl.name, title: typeof entry === 'string' ? entry : entry[0] })
       else if (!list.includes(i)) list.push(i)
     }
-    playlists.push({ id: pl.id, name: pl.name, songs: list, source: pl.source, sourceLabel: pl.sourceLabel, ...(pl.note && { note: pl.note }) })
+    playlists.push({ id: pl.id, name: pl.name, songs: list, source: pl.source, sourceLabel: pl.sourceLabel, ...(pl.note && { note: pl.note }), ...(pl.about && { about: pl.about }), ...(pl.sources && { sources: pl.sources }) })
   }
   return { lib: { v: 1, songs, playlists }, unmatched }
 }

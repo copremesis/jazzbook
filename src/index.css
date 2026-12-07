@@ -874,6 +874,50 @@ svg {
 .pl-title small a {
   color: inherit;
 }
+/* how a curated list was made: closed by default, opens below the count line */
+.pl-about {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.pl-about summary {
+  width: fit-content;
+  cursor: pointer;
+  user-select: none;
+}
+.pl-about summary:hover {
+  color: var(--text);
+}
+.pl-about[open] summary {
+  color: var(--text);
+}
+.pl-about p {
+  margin: 6px 0 0;
+  max-width: 62ch;
+}
+.pl-about ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+}
+.pl-about li + li {
+  margin-top: 2px;
+}
+.pl-about a {
+  color: inherit;
+}
+@media (pointer: coarse) {
+  .pl-about {
+    font-size: 13px;
+  }
+  /* a 44px tap target without pushing the header apart */
+  .pl-about summary {
+    padding: 13px 0;
+    margin: -13px 0 -11px;
+  }
+  .pl-about li {
+    padding: 4px 0;
+  }
+}
 .topbar:has(.rename) .grow {
   display: none;
 }
