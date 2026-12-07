@@ -68,7 +68,24 @@ describe('community charts', () => {
   })
 
   test('a verse or intro is a section, not text: text-only labels replay every chorus', () => {
-    expect(problems((r) => r.music.match(/<[^>]*\b(verse|intro)\b[^>]*>/i)?.[0] ?? null)).toEqual([])
+    // "<*72Intro>": text can carry a position prefix, so no word boundary before the label
+    expect(problems((r) => r.music.match(/<[^>]*?(verse|intro|outro|vamp)[^>]*>/i)?.[0] ?? null)).toEqual([])
+  })
+
+  test('a chart that ends on a tonic chord is in that key', () => {
+    const TONIC = new Set(['', '6', '69', '^', '^7', '^9', '^13', 'add9', '-', '-6', '-69', '-^7', '-^9'])
+    expect(
+      problems((r) => {
+        const chords = buildMeasures(parseMusic(r.music))
+          .flatMap((m) => m.chords)
+          .flatMap((c) => (c.chord && c.chord.root !== 'W' ? [c.chord] : []))
+        const last = chords[chords.length - 1]
+        // Namely You's tag ends on the ii chord, which reads as a C minor ending
+        if (!last || !TONIC.has(last.quality) || r.title === 'Namely You') return null
+        const key = last.root + (last.quality.startsWith('-') ? '-' : '')
+        return key === r.key ? null : `key ${r.key}, ends on ${last.root}${last.quality}`
+      }),
+    ).toEqual([])
   })
 
   test('no bar holds only an alternate chord (the band ignores alternates)', () => {
