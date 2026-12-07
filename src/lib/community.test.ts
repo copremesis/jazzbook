@@ -3,6 +3,7 @@
 // that plays as written.
 import { describe, expect, test } from 'bun:test'
 import { buildMeasures, parseMusic, playOrder } from './chart'
+import { titleKeys } from './library'
 
 const rows = (await Bun.file(new URL('../../data/community-charts.json', import.meta.url)).json()) as {
   title: string
@@ -15,6 +16,12 @@ const rows = (await Bun.file(new URL('../../data/community-charts.json', import.
   repeats: number
   source: string
 }[]
+
+const lib = (await Bun.file(new URL('../../public/data/library.json', import.meta.url)).json()) as {
+  songs: [string, string, string, string, number, string, string, number, number, string][]
+  community: string[]
+}
+const communityIds = new Set(lib.community)
 
 const problems = (check: (r: (typeof rows)[number]) => string | null) =>
   rows.flatMap((r) => {
@@ -60,18 +67,36 @@ describe('community charts', () => {
     ).toEqual([])
   })
 
-  test('titles are unique and none repeats a main-library title', async () => {
-    const lib = (await Bun.file(new URL('../../public/data/library.json', import.meta.url)).json()) as { songs: string[][]; community: string[] }
-    const community = new Set(lib.community)
-    const main = new Set(lib.songs.filter((s) => !community.has(s[9])).map((s) => s[0].toLowerCase()))
+  test('a verse or intro is a section, not text: text-only labels replay every chorus', () => {
+    expect(problems((r) => r.music.match(/<[^>]*\b(verse|intro)\b[^>]*>/i)?.[0] ?? null)).toEqual([])
+  })
+
+  test('no bar holds only an alternate chord (the band ignores alternates)', () => {
+    expect(
+      problems((r) => {
+        const cells = parseMusic(r.music)
+        const m = buildMeasures(cells).find((m) => !m.chords.length && cells.slice(m.cellStart, m.cellEnd).some((c) => c.alt))
+        return m ? `bar ${m.index + 1}` : null
+      }),
+    ).toEqual([])
+  })
+
+  test('titles are unique and none is a main-library tune under another spelling', () => {
+    const main = new Set(lib.songs.filter((s) => !communityIds.has(s[9])).flatMap((s) => titleKeys(s[0])))
     const seen = new Set<string>()
     expect(
       problems((r) => {
-        const t = r.title.toLowerCase()
-        if (seen.has(t)) return 'twice'
-        seen.add(t)
-        return main.has(t) ? 'already in the library' : null
+        const ks = titleKeys(r.title)
+        if (ks.some((k) => seen.has(k))) return 'twice'
+        for (const k of ks) seen.add(k)
+        return ks.some((k) => main.has(k)) ? 'already in the library' : null
       }),
     ).toEqual([])
+  })
+
+  test('library.json holds exactly these charts (rebuild after editing the file)', () => {
+    const built = lib.songs.filter((s) => communityIds.has(s[9])).map((s) => JSON.stringify(s.slice(0, 9)))
+    const want = rows.map((r) => JSON.stringify([r.title, r.composer, r.style, r.key, r.transpose, r.music, r.groove, r.bpm, r.repeats]))
+    expect(built.sort()).toEqual(want.sort())
   })
 })
