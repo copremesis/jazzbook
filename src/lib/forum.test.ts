@@ -29,7 +29,7 @@ const index = prepareIndex(raw)
 describe('forum search', () => {
   test('matches every word, splits the composer off, skips closed threads', () => {
     const hits = searchForum(index, 'moonlight', new Map())
-    expect(hits).toEqual([{ id: 1, title: 'Moonlight in Vermont', by: 'Karl Suessdorf', genre: 'Jazz', collection: false }])
+    expect(hits).toEqual([{ id: 1, title: 'Moonlight in Vermont', by: 'Karl Suessdorf', genre: 'Jazz', collection: false, slug: 'moonlight-in-vermont-karl-suessdorf' }])
   })
   test('titles starting with the query come first', () => {
     expect(searchForum(index, 'moon', new Map()).map((h) => h.id)).toEqual([3, 1, 5])
@@ -51,7 +51,7 @@ describe('forum search', () => {
     expect(searchForum(index, 'fool believes', new Map()).map((h) => h.id)).toEqual([13])
   })
   test('loose dashes split the composer; collections are told apart from songs', () => {
-    expect(searchForum(index, 'sunshine', new Map())).toEqual([{ id: 14, title: "Ain't No Sunshine", by: 'Bill Withers', genre: 'Pop', collection: false }])
+    expect(searchForum(index, 'sunshine', new Map())).toEqual([{ id: 14, title: "Ain't No Sunshine", by: 'Bill Withers', genre: 'Pop', collection: false, slug: 'aint-no-sunshine-bill-withers' }])
     expect(searchForum(index, 'abba', new Map())[0].collection).toBe(true)
     expect(searchForum(index, 'christmas', new Map())[0].collection).toBe(true)
     expect(searchForum(index, 'moonlight', new Map())[0].collection).toBe(false)

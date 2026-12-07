@@ -2,6 +2,7 @@
 // The title index (public/forum-index.json, built by scripts/build-forum-index.ts) loads on first use;
 // importing a thread fetches its charts through /api/forum-chart.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { threadSlug } from '../lib/forumSlug'
 import { parseLink, type Song } from '../lib/ireal'
 
 interface ForumIndex {
@@ -17,6 +18,8 @@ export interface ForumHit {
   genre: string
   /** many songs, one per reply: import them all */
   collection: boolean
+  /** the thread's URL slug, so the forum answers without a redirect */
+  slug: string
 }
 
 export const normTitle = (s: string) =>
@@ -56,7 +59,7 @@ export function prepareIndex(index: ForumIndex): PreparedIndex {
     .filter(([, full]) => !NOT_A_CHART.test(full))
     .map(([id, full, g]) => {
       const { title, by } = splitTitle(full)
-      return { id, title, by, genre: index.genres[g] ?? '', collection: !by || COLLECTION.test(full), hay: normTitle(full), key: normTitle(title) }
+      return { id, title, by, genre: index.genres[g] ?? '', collection: !by || COLLECTION.test(full), slug: threadSlug(full), hay: normTitle(full), key: normTitle(title) }
     })
     .filter((t) => t.by || !QUESTION.test(t.title))
 }
@@ -127,7 +130,7 @@ export function searchForum(index: PreparedIndex, query: string, lib: LibraryTit
   return hits
     .sort((a, b) => a[0] - b[0] || a[1].title.localeCompare(b[1].title))
     .slice(0, max)
-    .map(([, { id, title, by, genre, collection }]) => ({ id, title, by, genre, collection }))
+    .map(([, { id, title, by, genre, collection, slug }]) => ({ id, title, by, genre, collection, slug }))
 }
 
 function parseAll(links: string[]) {
@@ -156,16 +159,20 @@ function unique(songs: Omit<Song, 'id'>[], by: (s: Omit<Song, 'id'>) => string) 
  * since later replies are usually fixes or variants. A collection ("ABBA songs", no composer in the title)
  * gives every song posted in its first pages, the first version of each title.
  */
-export async function fetchForumCharts(id: number, collection: boolean): Promise<{ name: string; songs: Omit<Song, 'id'>[] }> {
-  const res = await fetch(`/api/forum-chart?thread=${id}${collection ? '&pages=5' : ''}`).catch(() => {
+export async function fetchForumCharts(h: Pick<ForumHit, 'id' | 'slug' | 'collection'>): Promise<{ name: string; songs: Omit<Song, 'id'>[] }> {
+  const q = new URLSearchParams({ thread: String(h.id), slug: h.slug })
+  if (h.collection) q.set('pages', '5')
+  const res = await fetch(`/api/forum-chart?${q}`).catch(() => {
     throw new Error('Could not reach the forum, check your connection')
   })
   if (res.status === 429) throw new Error('Too many imports, try again in a minute')
+  if (res.status === 504) throw new Error('The forum is very slow right now, try again in a minute')
+  if (res.status === 404) throw new Error('That thread is gone from the forum')
   if (!res.ok) throw new Error('Could not reach the forum')
   const body = (await res.json().catch(() => null)) as { posts?: unknown } | null
   if (!body || !Array.isArray(body.posts)) throw new Error('Could not reach the forum')
   const posts = body.posts.filter((p): p is string[] => Array.isArray(p) && p.every((l) => typeof l === 'string'))
-  if (collection) {
+  if (h.collection) {
     const parsed = parseAll(posts.flat())
     return { name: '', songs: unique(parsed.flatMap((p) => p.songs), (s) => s.title.toLowerCase()) }
   }
@@ -219,7 +226,7 @@ export function ForumResults({ query, library, onImport, onError, onClear, fallb
     setBusy(h.id)
     const asked = query
     try {
-      const { name, songs } = await fetchForumCharts(h.id, h.collection)
+      const { name, songs } = await fetchForumCharts(h)
       if (!songs.length) onError('No chart in that thread, open it on the forum to check')
       else if (songs.length <= 20 || confirm(`“${h.title}” has ${songs.length.toLocaleString()} songs. Add them all as a playlist?`))
         onImport(songs, name || h.title, asked)
