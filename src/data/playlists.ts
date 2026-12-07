@@ -25,13 +25,13 @@ export const CURATED: CuratedPlaylist[] = [
     // Ranked by how often tunes get called at jam sessions, across 12 sources (see `about`).
     // Built 2026-12-07 with ~/tmp/jamlist/scripts/rank.ts: each source maps a tune to 0..1, the
     // score is the weighted sum. Comments give the overall rank; ranks missing here are tunes the
-    // library lacks (named in `note`).
+    // library lacks (named in `about`).
     id: 'jam-200',
     name: 'Jam Session Top 200',
     note: "Ranked: the most called tune comes first",
     about: [
-      "Ranked from most to least called at jazz jam sessions. The ranking combines 12 sources from London, New York, Montreal, Japan and the US: a log of 2,038 tunes called at 160 London sessions, jam lists from working musicians and session leaders, a vote of eight jazz teachers on the tunes you'd be embarrassed not to know at a jam, jam threads on a jazz guitar forum and Reddit, two popular must-know lists and recording counts.",
-      "Each source gives a tune a value from 0 to 1. London call counts are log scaled, so Recordame's 52 calls are 1 and a single call is 0.17. The teachers' list uses its vote scores. The Japanese jam guide's \"often\", \"sometimes\" and \"rarely\" become 1, 0.6 and 0.3. Tunes Matteo Prefumo marks as called most often in New York get 1, the rest of his 101 get 0.5. A tune on an unranked jam list gets 1. The must-know lists, the forum and Reddit threads and the recording counts weigh half. A tune's score is the sum, so a tune called everywhere beats one loved by a single scene, and ties go to the tune named by more sources, then the one called more in London, then the more recorded one.",
+      "Ranked from most to least called at jazz jam sessions. The ranking combines 12 sources from London, New York, Montreal, Japan and the US: a log of 2,038 tune calls at 160 London jam sessions, gigs and rehearsals, jam lists from working musicians and session leaders, the scored 100 Must-Know Tune Consensus List credited to eight jazz musicians, jam threads on a jazz guitar forum and Reddit, two popular must-know lists and recording counts.",
+      "Each source gives a tune a value from 0 to 1. London call counts are log scaled, so Recordame's 52 calls are 1 and a single call is 0.17. The consensus list uses its scores. The Japanese jam guide's \"often\", \"sometimes\" and \"rarely\" become 1, 0.6 and 0.3. Tunes Matteo Prefumo marks as called most often in New York get 1, the rest of his 101 get 0.5. A tune on a jam list without scores or tiers gets 1. The must-know lists, the forum and Reddit threads and the recording counts weigh half. A tune's score is the sum, so a tune called everywhere beats one loved by a single scene, and ties go to the tune named by more sources, then the one called more in London, then the more recorded one, then by title.",
       "Read the top 100 as solid and the rest as a guide: past about rank 120 most tunes come from one or two sources, and every city has its own favorites. Researched December 2026.",
       "Six tunes that rank in the top 206 aren't in the library yet, so they are skipped: Blue Train, Lester Leaps In, Birdlike, Blue Seven, Yes or No and One for Daddy-O.",
     ],

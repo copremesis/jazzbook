@@ -381,6 +381,8 @@ export default function App() {
       // an open context menu only takes Esc (or a click)
       if (menu) return
       if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return
+      // a playlist's "How this list was made" keeps its keys: Space opens it, arrows scroll its text
+      if (t.closest('.pl-about')) return
       if (e.key === ' ') {
         // space on a hidden chord reveals it; everywhere else it plays or stops
         if (t.closest('.chord-peek')) return

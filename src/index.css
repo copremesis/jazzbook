@@ -899,6 +899,17 @@ svg {
   margin-top: 2px;
   padding-right: 6px;
 }
+/* short screens (landscape phones, small tablets): leave the song list most of the height */
+@media (max-height: 700px) {
+  .pl-about-body {
+    max-height: 22vh;
+  }
+}
+@media (max-height: 450px) {
+  .pl-about-body {
+    max-height: 15vh;
+  }
+}
 .pl-about p {
   margin: 6px 0 0;
   max-width: 62ch;
