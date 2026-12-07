@@ -381,7 +381,8 @@ export default function App() {
       // an open context menu only takes Esc (or a click)
       if (menu) return
       if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return
-      // a playlist's "How this list was made" keeps its keys: Space opens it, arrows scroll its text
+      // a playlist's "How this list was made" keeps its keys while focused (Space opens it, arrows
+      // scroll its text); a mouse click doesn't focus it, so the shortcuts keep working after one
       if (t.closest('.pl-about')) return
       if (e.key === ' ') {
         // space on a hidden chord reveals it; everywhere else it plays or stops
@@ -854,7 +855,7 @@ export default function App() {
         {currentList.pl.note && <small className="pl-note">{currentList.pl.note}</small>}
         {currentList.pl.about && (
           <details className="pl-about">
-            <summary>How this list was made</summary>
+            <summary onMouseDown={(e) => e.preventDefault()}>How this list was made</summary>
             <div className="pl-about-body">
               {currentList.pl.about.map((p, i) => (
                 <p key={i}>{p}</p>
