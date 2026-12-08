@@ -1,13 +1,20 @@
 import { useMemo } from 'react'
 import { chordIntervals, chordLabel, pitchClass, voiceChord, type Chord } from '../lib/chords'
+import { frettedNotes, GUITAR, jazzFretting, type GuitarVoicings } from '../lib/guitar'
 
-const GUITAR = [40, 45, 50, 55, 59, 64] // E A D G B E
 const UKE = [67, 60, 64, 69] // G C E A (re-entrant)
 
 const fretCache = new Map<string, (number | null)[] | null>()
 
-/** Search a playable fretting: every string fretted, muted or open, max 4-fret stretch. */
-export function findFretting(chord: Chord, tuning: number[]): (number | null)[] | null {
+/**
+ * A playable fretting: on guitar a closed jazz shape unless `voicings` is 'open', otherwise
+ * every string fretted, muted or open, max 4-fret stretch.
+ */
+export function findFretting(chord: Chord, tuning: number[], voicings: GuitarVoicings = 'open'): (number | null)[] | null {
+  if (tuning.length === 6 && voicings === 'jazz') {
+    const jazz = jazzFretting(chord)
+    if (jazz) return jazz
+  }
   const key = `${tuning.length}:${chord.root}${chord.quality}/${chord.bass ?? ''}`
   if (fretCache.has(key)) return fretCache.get(key)!
   const r = searchFretting(chord, tuning)
@@ -81,8 +88,7 @@ function searchFretting(chord: Chord, tuning: number[]): (number | null)[] | nul
   return best
 }
 
-function Fretboard({ chord, tuning, leftHanded }: { chord: Chord; tuning: number[]; leftHanded?: boolean }) {
-  const frets = useMemo(() => findFretting(chord, tuning), [chord, tuning])
+function Fretboard({ frets, tuning, leftHanded }: { frets: (number | null)[] | null; tuning: number[]; leftHanded?: boolean }) {
   if (!frets) return <div className="diagram-empty">—</div>
   const strings = tuning.length
   const fretted = frets.filter((f): f is number => f !== null && f > 0)
@@ -93,9 +99,9 @@ function Fretboard({ chord, tuning, leftHanded }: { chord: Chord; tuning: number
   const sx = (s: number) => 10 + (leftHanded ? strings - 1 - s : s) * 16
   const fy = (f: number) => 18 + (f - start + 0.5) * 20
   return (
-    // symmetric side margins, so the grid sits centered and the fret number fits in the right one
-    <svg className="fretboard" viewBox={`-12 0 ${W + 24} 106`}>
-      {start === 1 ? <rect x={10} y={16} width={(strings - 1) * 16} height={3} /> : <text x={10 + (strings - 1) * 16 + 11} y={fy(start) + 4} className="fret-num">{start}</text>}
+    // symmetric side margins, so the grid sits centered and the fret number fits in the right one, clear of a dot on the edge string
+    <svg className="fretboard" viewBox={`-16 0 ${W + 32} 106`}>
+      {start === 1 ? <rect x={10} y={16} width={(strings - 1) * 16} height={3} /> : <text x={10 + (strings - 1) * 16 + 16} y={fy(start) + 4} className="fret-num">{start}</text>}
       {Array.from({ length: 5 }, (_, k) => (
         <line key={k} x1={sx(0)} x2={sx(strings - 1)} y1={18 + k * 20} y2={18 + k * 20} />
       ))}
@@ -137,12 +143,15 @@ export function Keyboard({ chords, bass = null, lo = 48, hi = 76 }: { chords: nu
   )
 }
 
-export function ChordDiagram({ chord, kind, leftHanded, onPlay }: { chord: Chord; kind: 'piano' | 'guitar' | 'ukulele'; leftHanded?: boolean; onPlay?: () => void }) {
-  const notes = useMemo(() => kind === 'piano' ? voiceChord(chord, null, true) : [], [kind, chord])
+/** A chord diagram; clicking it plays the notes it shows (MIDI, as written). */
+export function ChordDiagram({ chord, kind, leftHanded, voicings, onPlay }: { chord: Chord; kind: 'piano' | 'guitar' | 'ukulele'; leftHanded?: boolean; voicings?: GuitarVoicings; onPlay?: (notes: number[]) => void }) {
+  const tuning = kind === 'guitar' ? GUITAR : UKE
+  const frets = useMemo(() => (kind === 'piano' ? null : findFretting(chord, tuning, voicings)), [kind, chord, tuning, voicings])
+  const notes = useMemo(() => (kind === 'piano' ? voiceChord(chord, null, true) : frets ? frettedNotes(frets, tuning) : []), [kind, chord, frets, tuning])
   return (
-    <button className="diagram" onClick={onPlay} title="Play chord">
+    <button className="diagram" onClick={() => onPlay?.(notes)} title="Play chord">
       <div className="diagram-name">{chordLabel(chord)}</div>
-      {kind === 'piano' ? <Keyboard chords={notes} /> : <Fretboard chord={chord} tuning={kind === 'guitar' ? GUITAR : UKE} leftHanded={leftHanded} />}
+      {kind === 'piano' ? <Keyboard chords={notes} /> : <Fretboard frets={frets} tuning={tuning} leftHanded={leftHanded} />}
     </button>
   )
 }
