@@ -34,6 +34,8 @@ export interface PlaySettings {
   practiceTempoMode: 'up' | 'down' | 'updown'
   /** in 'updown', the choruses climbing before the tempo comes back down */
   practiceTempoUp: number
+  /** the last step chosen, kept while the practice tempo is off (`practiceTempo` 0) */
+  practiceTempoStep: number
   practiceTranspose: number // semitones added each chorus (0 = off)
   countIn: 'off' | '1' | '2'
   /** level of the count-in and metronome clicks */
@@ -69,6 +71,7 @@ export const DEFAULT_SETTINGS: PlaySettings = {
   practiceTempo: 0,
   practiceTempoMode: 'up',
   practiceTempoUp: 2,
+  practiceTempoStep: 5,
   practiceTranspose: 0,
   countIn: '1',
   countInVolume: 0.8,
@@ -458,6 +461,21 @@ export function practiceTempoAt(base: number, s: Pick<PlaySettings, 'practiceTem
     if (n > up) n = 2 * up - n
   }
   return Math.min(base + step * n, Math.max(base, MAX_PRACTICE_TEMPO))
+}
+
+/**
+ * The tempos a practice ramp goes through, for showing it: the choruses that are played (one
+ * up-and-down cycle, or the first few, when it never ends), a tempo held at the floor or the
+ * ceiling once. `more` when it goes on past them.
+ */
+export function practiceTempoRamp(base: number, s: Pick<PlaySettings, 'practiceTempo' | 'practiceTempoMode' | 'practiceTempoUp' | 'repeats' | 'loop'>): { tempos: number[]; more: boolean } {
+  const at = (c: number) => Math.round(practiceTempoAt(base, s, c))
+  const choruses = s.loop || s.repeats <= 0 ? Infinity : s.repeats
+  const n = Math.min(choruses, s.practiceTempoMode === 'updown' ? 2 * Math.max(1, s.practiceTempoUp) + 1 : 4)
+  const tempos: number[] = []
+  for (let c = 0; c < n; c++) if (at(c) !== tempos[tempos.length - 1]) tempos.push(at(c))
+  const more = s.practiceTempoMode !== 'updown' && choruses > n && at(n) !== tempos[tempos.length - 1]
+  return { tempos, more }
 }
 
 /** `practiceTranspose` value that moves to a random key each chorus */

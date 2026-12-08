@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { CLICK_SOUNDS, type ClickSound } from '../audio/drums'
-import { effectiveTempo, INSTRUMENTS, player, practiceTempoAt, RANDOM_KEY, renderMidi, renderWav, resolveStyle, type PlaySettings, type Visual } from '../audio/engine'
+import { effectiveTempo, INSTRUMENTS, player, practiceTempoRamp, RANDOM_KEY, renderMidi, renderWav, resolveStyle, type PlaySettings, type Visual } from '../audio/engine'
 import { STYLES, styleFor, type Track } from '../audio/styles'
 import { MAJOR_KEYS, MINOR_KEYS, instrumentShift, keyRoot, prettyKey, transposeKey } from '../lib/chords'
 import type { Song } from '../lib/ireal'
@@ -87,17 +87,13 @@ const PRACTICE_TEMPO = [
   { v: 'updown', n: 'Up and back down' },
 ] as const
 
-/** the first tempos of a practice tempo ramp, like "120, 140, 160, 140, 120" */
+/** a practice tempo ramp in words, like "120, 140, 160, 140, 120" or "120 to 200 and back" */
 function tempoRamp(base: number, s: PlaySettings): string {
-  const at = (c: number) => Math.round(practiceTempoAt(base, s, c))
-  if (s.practiceTempoMode === 'updown') {
-    const ts = Array.from({ length: 2 * s.practiceTempoUp + 1 }, (_, c) => at(c))
-    return ts.length > 5 ? `${ts[0]} to ${Math.max(...ts)} and back` : ts.join(', ')
-  }
-  // speeding up or slowing down: the first few, up to the ceiling or the floor
-  const ts = [at(0)]
-  for (let c = 1; c < 4 && at(c) !== ts[c - 1]; c++) ts.push(at(c))
-  return ts.join(', ') + (ts.length === 4 && at(4) !== ts[3] ? '…' : '')
+  const { tempos: ts, more } = practiceTempoRamp(base, s)
+  const top = Math.max(...ts)
+  const last = ts[ts.length - 1]
+  if (ts.length > 5) return `${ts[0]} to ${top}${last === ts[0] ? ' and back' : last < top ? ` and back to ${last}` : ''}`
+  return ts.join(', ') + (more ? '…' : '')
 }
 
 const PRACTICE_TRANSPOSE = [
@@ -395,7 +391,7 @@ export function PlayerPanel(props: PlayerProps) {
             value={settings.practiceTempo > 0 ? settings.practiceTempoMode : 'off'}
             onChange={(e) => {
               const v = e.target.value as PlaySettings['practiceTempoMode'] | 'off'
-              onChange(v === 'off' ? { practiceTempo: 0 } : { practiceTempoMode: v, practiceTempo: settings.practiceTempo || 5 }, true)
+              onChange(v === 'off' ? { practiceTempo: 0 } : { practiceTempoMode: v, practiceTempo: settings.practiceTempo || settings.practiceTempoStep || 5 }, true)
             }}
           >
             {PRACTICE_TEMPO.map((p) => (
@@ -407,7 +403,7 @@ export function PlayerPanel(props: PlayerProps) {
         </Row>
         {settings.practiceTempo > 0 && (
           <Row label="Step" sub={`${settings.practiceTempo} bpm a chorus`}>
-            <Range label="Tempo step each chorus" min={1} max={20} step={1} value={settings.practiceTempo} onChange={(v) => onChange({ practiceTempo: v }, true)} />
+            <Range label="Tempo step each chorus" min={1} max={20} step={1} value={settings.practiceTempo} onChange={(v) => onChange({ practiceTempo: v, practiceTempoStep: v }, true)} />
           </Row>
         )}
         {settings.practiceTempo > 0 && settings.practiceTempoMode === 'updown' && (

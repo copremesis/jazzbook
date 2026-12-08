@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Song } from '../lib/ireal'
 import { mergePrefs } from '../state/store'
-import { buildPerformance, DEFAULT_SETTINGS, MAX_PRACTICE_TEMPO, MIN_PRACTICE_TEMPO, practiceTempoAt, type PlaySettings, type Visual } from './engine'
+import { buildPerformance, DEFAULT_SETTINGS, MAX_PRACTICE_TEMPO, MIN_PRACTICE_TEMPO, practiceTempoAt, practiceTempoRamp, type PlaySettings, type Visual } from './engine'
 
 const lib = (await Bun.file(new URL('../../public/data/library.json', import.meta.url)).json()) as {
   songs: [string, string, string, string, number, string, string, number, number, string][]
@@ -78,11 +78,27 @@ describe('practice tempo', () => {
     const down = buildPerformance(song, { ...s, practiceTempoMode: 'down' })
     expect([...perChorus(down.visuals).values()].slice(0, 3)).toEqual([100, 90, 80])
   })
+  test('the ramp shown: the choruses played, a held tempo once', () => {
+    const s = { practiceTempo: 20, practiceTempoMode: 'updown' as Mode, practiceTempoUp: 2, repeats: 0, loop: null }
+    expect(practiceTempoRamp(120, s)).toEqual({ tempos: [120, 140, 160, 140, 120], more: false })
+    expect(practiceTempoRamp(120, { ...s, repeats: 3 }).tempos).toEqual([120, 140, 160])
+    expect(practiceTempoRamp(380, s).tempos).toEqual([380])
+    expect(practiceTempoRamp(340, s).tempos).toEqual([340, 360, 340])
+    expect(practiceTempoRamp(120, { ...s, practiceTempoMode: 'up' })).toEqual({ tempos: [120, 140, 160, 180], more: true })
+    expect(practiceTempoRamp(120, { ...s, practiceTempoMode: 'up', repeats: 4 }).more).toBe(false)
+    expect(practiceTempoRamp(80, { ...s, practiceTempoMode: 'down' })).toEqual({ tempos: [80, 60, 40], more: false })
+    expect(practiceTempoRamp(120, { ...s, practiceTempoMode: 'down', repeats: 0, loop: [0, 1] }).more).toBe(true)
+  })
   test('saved settings from before: a step means speed up', () => {
     const play = (p: Record<string, unknown>) => mergePrefs({ play: p } as Parameters<typeof mergePrefs>[0]).play
     expect(play({ practiceTempo: 5 })).toMatchObject({ practiceTempo: 5, practiceTempoMode: 'up', practiceTempoUp: 2 })
     expect(play({ practiceTempo: 0 })).toMatchObject({ practiceTempo: 0, practiceTempoMode: 'up' })
     expect(play({ practiceTempo: 5, practiceTempoMode: 'down', practiceTempoUp: 3 })).toMatchObject({ practiceTempoMode: 'down', practiceTempoUp: 3 })
     expect(play({ practiceTempoMode: 'sideways', practiceTempoUp: 0 })).toMatchObject({ practiceTempoMode: 'up', practiceTempoUp: 2 })
+    expect(play({ practiceTempoUp: 2.5 }).practiceTempoUp).toBe(2)
+    // the step is remembered while off
+    expect(play({ practiceTempo: 15 }).practiceTempoStep).toBe(15)
+    expect(play({ practiceTempo: 0, practiceTempoStep: 15 }).practiceTempoStep).toBe(15)
+    expect(play({ practiceTempo: 0 }).practiceTempoStep).toBe(5)
   })
 })
