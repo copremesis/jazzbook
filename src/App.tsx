@@ -5,6 +5,7 @@ import { AccountSettings } from './components/AccountSettings'
 import { ChartView } from './components/ChartView'
 import { ChordDiagram } from './components/ChordDiagram'
 import { Editor } from './components/Editor'
+import { ForumResults, libraryTitles } from './components/ForumSearch'
 import { canInstall, InstallHint, installLabel, shouldAutoShow } from './components/InstallHint'
 import { PlayerPanel, Transport, usePlayerState } from './components/PlayerPanel'
 import { LiveVoicing, SectionCue } from './components/PracticeDisplay'
@@ -124,6 +125,8 @@ export default function App() {
   const builtinPlaylists = useStore((s) => s.builtinPlaylists)
   const [route, go] = useRoute()
   const [query, setQuery] = useState('')
+  const queryRef = useRef(query)
+  queryRef.current = query
   const [menu, setMenu] = useState<Menu | null>(null)
   const [dialog, setDialog] = useState<null | 'import' | 'settings' | 'share' | 'about'>(null)
   // signed in on a device holding another account's data: nothing syncs until the user decides, in Settings
@@ -254,6 +257,22 @@ export default function App() {
     }
     return { songs: live, sorted: true, title: 'All Songs' }
   }, [lists, route.list, user, builtinPlaylists, viewedSnapshot])
+
+  // titles already in the library: forum search leaves those threads out
+  const forumLibrary = useMemo(() => libraryTitles(lists.live), [lists])
+  const libraryHasMatch = useMemo(() => !!query.trim() && filterSongs(lists.live, query).length > 0, [lists, query])
+  const importForum = useCallback(
+    (songs: Omit<Song, 'id'>[], name: string, asked: string) => {
+      const ids = importSongs(songs, name || undefined)
+      // the user moved on while it loaded: add it without leaving their new search
+      if (queryRef.current === asked) {
+        setQuery('')
+        go({ list: 'imported', song: ids[0] ?? null })
+      }
+      setToast(songs.length === 1 ? `Added “${songs[0].title}” from the forum` : `Added ${songs.length} songs from the forum`)
+    },
+    [go, setToast],
+  )
 
   const visibleList = useMemo(() => {
     const f = filterSongs(currentList.songs, query)
@@ -1083,13 +1102,17 @@ export default function App() {
             menuFor={menu?.songId}
             query={query}
             empty={emptyList}
-            searchEmpty={
-              <EmptyState icon="search" title={`No matches for “${query.trim()}”`} text="Try part of a title, a composer or a style.">
-                <button className="btn big" onClick={() => setQuery('')}>
-                  Clear Search
-                </button>
-              </EmptyState>
-            }
+            searchEmpty={(() => {
+              const none = (
+                <EmptyState icon="search" title={`No matches for “${query.trim()}”`} text="Try part of a title, a composer or a style.">
+                  <button className="btn big" onClick={() => setQuery('')}>
+                    Clear Search
+                  </button>
+                </EmptyState>
+              )
+              // the forum only when nothing in the whole library matches (a playlist search can miss a library song)
+              return route.list === 'trash' || libraryHasMatch ? none : <ForumResults query={query} library={forumLibrary} onImport={importForum} onError={(m) => setToast(m)} onClear={() => setQuery('')} fallback={none} />
+            })()}
             editable={userPl ? { onMove: (a, b) => movePlaylistSong(userPl.id, a, b), onRemove: (id) => removeSongs([id]) } : undefined}
             dragIds={wide ? (id) => (multiIds.includes(id) ? multiIds : [id]) : undefined}
             foot={selectionBar || undefined}
