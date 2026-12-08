@@ -1173,6 +1173,28 @@ svg {
     order: 2;
   }
 }
+/* a chord chart link pasted into the search (LinkImport in App.tsx) */
+.link-import .pl-empty p {
+  overflow-wrap: anywhere;
+}
+.link-import .link {
+  border: 0;
+  padding: 6px 10px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .link-import .btn {
+    min-height: 44px;
+  }
+  .link-import .link {
+    min-height: 44px;
+    font-size: 15px;
+  }
+}
 .btn.big {
   font-size: 14px;
   font-weight: 600;

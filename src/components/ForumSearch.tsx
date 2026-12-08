@@ -3,7 +3,7 @@
 // importing a thread fetches its charts through /api/forum-chart.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { threadSlug } from '../lib/forumSlug'
-import { parseLink, type Song } from '../lib/ireal'
+import { parseLinks, type Song } from '../lib/ireal'
 
 interface ForumIndex {
   built: string
@@ -133,16 +133,6 @@ export function searchForum(index: PreparedIndex, query: string, lib: LibraryTit
     .map(([, { id, title, by, genre, collection, slug }]) => ({ id, title, by, genre, collection, slug }))
 }
 
-function parseAll(links: string[]) {
-  return links.flatMap((l) => {
-    try {
-      return [parseLink(l)]
-    } catch {
-      return []
-    }
-  })
-}
-
 /** Each chart once: a post often has a playlist link plus a link per song, a collection thread reposts fixes. */
 function unique(songs: Omit<Song, 'id'>[], by: (s: Omit<Song, 'id'>) => string) {
   const seen = new Set<string>()
@@ -173,11 +163,11 @@ export async function fetchForumCharts(h: Pick<ForumHit, 'id' | 'slug' | 'collec
   if (!body || !Array.isArray(body.posts)) throw new Error('Could not reach the forum')
   const posts = body.posts.filter((p): p is string[] => Array.isArray(p) && p.every((l) => typeof l === 'string'))
   if (h.collection) {
-    const parsed = parseAll(posts.flat())
+    const parsed = parseLinks(posts.flat())
     return { name: '', songs: unique(parsed.flatMap((p) => p.songs), (s) => s.title.toLowerCase()) }
   }
   for (const links of posts) {
-    const parsed = parseAll(links)
+    const parsed = parseLinks(links)
     const songs = unique(parsed.flatMap((p) => p.songs), (s) => `${s.title}\n${s.music}`)
     if (songs.length) return { name: parsed.find((p) => p.name)?.name ?? '', songs }
   }

@@ -16,7 +16,7 @@ import { filterSongs, SongList, SONGS_MIME, sortSongs, type SelectMods } from '.
 import { deleteSongTakes, RecordLayer, songTakeCount, useRecordSetupOpen } from './components/Record'
 import { buildMeasures, parseMusic, resolvedChords } from './lib/chart'
 import { TRANSPOSING, chordLabel, displayChord, instrumentShift, prettyNote, transposeKey, voiceChord, type Chord, type Instrument } from './lib/chords'
-import { encodeLink, newId, parseLink, type Song } from './lib/ireal'
+import { encodeLink, findLinks, newId, parseLink, parseLinks, type Song } from './lib/ireal'
 import { useAccount } from './sync/account'
 import {
   addToPlaylist,
@@ -273,6 +273,19 @@ export default function App() {
     },
     [go, setToast],
   )
+
+  // a chord chart link pasted into the search: offer to import it instead of searching for its text
+  const queryLinks = useMemo(() => findLinks(query), [query])
+  const importLinks = useCallback(
+    (parsed: ParsedLink[]) => {
+      const { ids, n } = importParsed(parsed)
+      setQuery('')
+      setToast(`Imported ${n} song${n === 1 ? '' : 's'}`)
+      go({ list: 'imported', song: ids[0] ?? null })
+    },
+    [go, setToast],
+  )
+  const linkImport = queryLinks.length ? <LinkImport links={queryLinks} onImport={importLinks} onClear={() => setQuery('')} /> : null
 
   const visibleList = useMemo(() => {
     const f = filterSongs(currentList.songs, query)
@@ -1061,7 +1074,24 @@ export default function App() {
             )}
             {!currentList.pl && <h2>{currentList.title}</h2>}
             <span className="grow" />
-            <button className="btn-icon" title="New song" aria-label="New song" onClick={() => go({ song: 'new', edit: true })}>
+            <button
+              className="btn-icon"
+              title="New song or import"
+              aria-label="New song or import"
+              aria-haspopup="menu"
+              onClick={(e) => {
+                e.stopPropagation()
+                const r = e.currentTarget.getBoundingClientRect()
+                setMenu({
+                  x: r.right - 230,
+                  y: r.bottom + 4,
+                  items: [
+                    { label: 'New Song', action: () => go({ song: 'new', edit: true }) },
+                    { label: 'Import from iReal…', action: () => setDialog('import') },
+                  ],
+                })
+              }}
+            >
               <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2" /></svg>
             </button>
             {!wide && (
@@ -1073,7 +1103,7 @@ export default function App() {
                   // on a playlist, its own items come first: phones have this one "⋯" button, not a second in the header
                   const pl = currentList.pl
                   const items: Menu['items'] = pl ? playlistItems(pl).map((it, i) => (i ? it : { ...it, group: pl.name })) : []
-                  items.push({ label: 'Import Songs…', action: () => setDialog('import'), group: pl ? 'Jazzbook' : undefined }, { label: 'New Playlist', action: () => newPlaylist() })
+                  items.push({ label: 'Import from iReal…', action: () => setDialog('import'), group: pl ? 'Jazzbook' : undefined }, { label: 'New Playlist', action: () => newPlaylist() })
                   if (!user.playlists.length) items.push({ label: `Start “${SUGGESTED_PLAYLIST}”`, action: () => newPlaylist(SUGGESTED_PLAYLIST, false) })
                   items.push({ label: 'Settings', action: () => setDialog('settings'), sep: true })
                   // just under the button, right edges lined up (the menu measures itself and stays on screen)
@@ -1101,8 +1131,8 @@ export default function App() {
             onContext={songMenu}
             menuFor={menu?.songId}
             query={query}
-            empty={emptyList}
-            searchEmpty={(() => {
+            empty={linkImport ?? emptyList}
+            searchEmpty={linkImport ?? (() => {
               const none = (
                 <EmptyState icon="search" title={`No matches for “${query.trim()}”`} text="Try part of a title, a composer or a style.">
                   <button className="btn big" onClick={() => setQuery('')}>
@@ -1401,32 +1431,64 @@ function Sheet({ title, onClose, children, close = 'Done' }: { title: string; on
   )
 }
 
+type ParsedLink = ReturnType<typeof parseLinks>[number]
+
+/** Each link's songs, a link with many as its own playlist (like the iReal app shares them). */
+function importParsed(parsed: ParsedLink[]): { ids: string[]; n: number } {
+  let ids: string[] = []
+  for (const { name, songs } of parsed) ids = ids.concat(importSongs(songs, name || undefined))
+  return { ids, n: ids.length }
+}
+
+/** Shown in place of search results when the search box holds a chord chart link. */
+function LinkImport({ links, onImport, onClear }: { links: string[]; onImport: (parsed: ParsedLink[]) => void; onClear: () => void }) {
+  const parsed = useMemo(() => parseLinks(links).filter((p) => p.songs.length), [links])
+  const songs = parsed.flatMap((p) => p.songs)
+  if (!songs.length)
+    return (
+      <EmptyState icon="imported" title="No songs in this link" text="Copy the whole link again: it may have been cut off.">
+        <button className="btn big" onClick={onClear}>
+          Clear Search
+        </button>
+      </EmptyState>
+    )
+  const one = songs.length === 1 ? songs[0] : null
+  const name = parsed.length === 1 ? parsed[0].name : ''
+  const more = songs.length > 3 ? `, and ${(songs.length - 3).toLocaleString()} more` : ''
+  return (
+    <div className="link-import">
+      <EmptyState
+        icon="imported"
+        title={one ? one.title : name || `${songs.length.toLocaleString()} songs`}
+        text={one ? [one.composer, one.style, one.key].filter(Boolean).join(', ') : `${songs.length.toLocaleString()} songs: ${songs.slice(0, 3).map((s) => s.title).join(', ')}${more}`}
+      >
+        <button className="btn primary big" onClick={() => onImport(parsed)}>
+          {one ? 'Import This Song' : name ? 'Import This Playlist' : `Import ${songs.length.toLocaleString()} Songs`}
+        </button>
+        <button className="link" onClick={onClear}>
+          Clear search
+        </button>
+      </EmptyState>
+    </div>
+  )
+}
+
 function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported: (ids: string[], n: number) => void }) {
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
   const run = (src: string) => {
     setErr('')
-    const links = src.replace(/&amp;/g, '&').match(/irealb(?:ook)?:\/\/[^\s"'<>]+/g)
-    if (!links) {
+    const links = findLinks(src)
+    if (!links.length) {
       setErr('No chord chart links found. Paste an irealb:// link, or open an exported .html file.')
       return
     }
-    let all: string[] = []
-    let n = 0
-    for (const l of links) {
-      try {
-        const { name, songs } = parseLink(l)
-        all = all.concat(importSongs(songs, name || undefined))
-        n += songs.length
-      } catch {
-        /* skip bad link */
-      }
-    }
+    const { ids, n } = importParsed(parseLinks(links))
     if (!n) setErr('Those links had no songs in them.')
-    else onImported(all, n)
+    else onImported(ids, n)
   }
   return (
-    <Sheet title="Import" onClose={onClose} close="Cancel">
+    <Sheet title="Import from iReal" onClose={onClose} close="Cancel">
       <p className="muted">Paste chord chart links (irealb://…) from forums, emails or exported playlists, or open a saved .html/.txt file. Everything stays on this device.</p>
       <textarea className="import-text" value={text} onChange={(e) => setText(e.target.value)} placeholder="irealb://…" />
       {err && <div className="editor-errors">{err}</div>}

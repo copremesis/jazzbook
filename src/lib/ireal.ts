@@ -98,6 +98,28 @@ function decodeSong(data: string, oldFormat: boolean): Omit<Song, 'id'> | null {
   }
 }
 
+/**
+ * Every irealb:// or irealbook:// link in pasted text: bare, HTML-escaped (an exported .html file), or
+ * percent-encoded inside another URL (a Jazzbook share link, https://jazzbook.app/#import=irealb%3A%2F%2F…).
+ */
+export function findLinks(text: string): string[] {
+  const out: string[] = []
+  for (const [l] of text.replace(/&amp;/g, '&').matchAll(/irealb(?:ook)?(?::\/\/|%3A%2F%2F)[^\s"'<>]+/gi)) {
+    if (/^irealb(?:ook)?:\/\//.test(l)) {
+      out.push(l)
+      continue
+    }
+    // encoded: the link ends where the outer URL's next parameter starts
+    try {
+      const d = decodeURIComponent(l.split(/[&#]/)[0])
+      if (/^irealb(?:ook)?:\/\//.test(d)) out.push(d)
+    } catch {
+      /* not a link after all */
+    }
+  }
+  return out
+}
+
 /** Parse an irealb:// or irealbook:// link (song or playlist). */
 export function parseLink(link: string): { name: string; songs: Omit<Song, 'id'>[] } {
   let s = link.trim()
@@ -115,6 +137,17 @@ export function parseLink(link: string): { name: string; songs: Omit<Song, 'id'>
   if (parts.length > 1) name = parts.pop() || ''
   const songs = parts.map((x) => decodeSong(x, oldFormat)).filter((x): x is Omit<Song, 'id'> => !!x)
   return { name, songs }
+}
+
+/** Each link that reads, with its songs and playlist name; broken links are skipped. */
+export function parseLinks(links: string[]): { name: string; songs: Omit<Song, 'id'>[] }[] {
+  return links.flatMap((l) => {
+    try {
+      return [parseLink(l)]
+    } catch {
+      return []
+    }
+  })
 }
 
 /** "Herbie Hancock" -> "Hancock Herbie" (link format stores last name first) */
