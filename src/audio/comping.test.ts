@@ -3,7 +3,7 @@ import { buildMeasures, parseMusic, resolvedChords } from '../lib/chart'
 import { bassNote, type Chord } from '../lib/chords'
 import type { Song } from '../lib/ireal'
 import { buildPerformance, DEFAULT_SETTINGS } from './engine'
-import { voiceFor } from './voicing'
+import { chordNotes, corpusVoice, voiceFor } from './voicing'
 
 const lib = (await Bun.file(new URL('../../public/data/library.json', import.meta.url)).json()) as {
   songs: [string, string, string, string, number, string, string, number, number, string][]
@@ -288,5 +288,49 @@ describe('band arrangement', () => {
     // resuming at a play-order position lands on that bar
     const r = buildPerformance(song, s, lastA.order)
     expect(r.visuals.find((v) => v.order >= 0)!.measure).toBe(lastA.measure)
+  })
+})
+
+describe('voicings from the recorded pianist', () => {
+  // every chord quality the library writes, on every root
+  const qualities = new Set<string>()
+  for (const s of songs) for (const m of s.music.matchAll(/[A-G][b#]?((?:sus|alt|add|[+\-^\dhob#])*)/g)) qualities.add(m[1])
+  const ROOTS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
+  let seed = 11
+  const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+  test('sound every written note, never one the symbol rules out, and sit above the bass', () => {
+    let voiced = 0
+    for (const q of qualities) {
+      const { allowed, required, anyOf } = chordNotes(q)
+      for (const [r, root] of ROOTS.entries()) for (const rich of [false, true]) for (let i = 0; i < 6; i++) {
+        const v = corpusVoice(ch(root + q), null, 67, false, random, rich)
+        if (!v) continue
+        voiced++
+        const rel = new Set(v.map((n) => (n - r + 120) % 12))
+        const where = `${root}${q} ${v.join(' ')}`
+        expect([...rel].filter((x) => !allowed.has(x)), where).toEqual([])
+        expect(required.filter((x) => !rel.has(x)), where).toEqual([])
+        if (anyOf.length) expect(anyOf.some((x) => rel.has(x)), where).toBe(true)
+        expect(v[0], where).toBeGreaterThanOrEqual(48)
+        // no second or minor third at the bottom under F3
+        expect(v[0] < 53 && v[1] - v[0] <= 3, where).toBe(false)
+        if (rich) expect(v.length, where).toBeGreaterThanOrEqual(4)
+      }
+    }
+    expect(voiced).toBeGreaterThan(1000)
+  })
+  test('the symbol decides the notes', () => {
+    const has = (q: string, x: number) => chordNotes(q).allowed.has(x)
+    // C11 is a suspended sound and C9#5 keeps its natural ninth
+    expect(chordNotes('11').required).toEqual(expect.arrayContaining([5]))
+    expect(chordNotes('9#5').required).toEqual(expect.arrayContaining([2, 8]))
+    expect(has('9#5', 1) || has('9#5', 3) || has('9#5', 7) || has('9#5', 9)).toBe(false)
+    // 13b9 keeps its 13th and never takes a b13 or a natural ninth
+    expect(chordNotes('13b9').required).toEqual(expect.arrayContaining([1, 9]))
+    expect(has('13b9', 8) || has('13b9', 2)).toBe(false)
+    // a minor sixth chord never takes a flat seventh; a minor-major one must have its major seventh
+    expect(has('-6', 10)).toBe(false)
+    expect(chordNotes('-^7').required).toContain(11)
+    expect(chordNotes('alt').anyOf.length).toBeGreaterThan(1)
   })
 })

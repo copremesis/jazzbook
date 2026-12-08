@@ -237,12 +237,34 @@ export function compClass(t: ChordTones): string {
   return 'other'
 }
 
-const CLASS_ALLOWED: Record<string, number[]> = {
-  maj7: [0, 2, 4, 6, 7, 9, 11], six: [0, 2, 4, 6, 7, 9, 11], dom: [0, 2, 4, 6, 7, 9, 10],
-  alt: [0, 1, 3, 4, 6, 8, 10], min7: [0, 2, 3, 5, 7, 9, 10],
-  min: [0, 2, 3, 5, 7, 9, 10, 11], minmaj: [0, 2, 3, 5, 7, 9, 11], hdim: [0, 2, 3, 5, 6, 8, 10],
-  dim: [0, 2, 3, 5, 6, 8, 9, 11],
-  // sus and aug chords have no corpus data: they keep the hand-built voicings
+/**
+ * What a voicing of this chord symbol may and must hold, as pitch classes above the root. Every note the symbol
+ * writes sounds (bar the root and a plain fifth; "alt" needs any one alteration); the colours a pianist adds are
+ * allowed only where they cannot contradict it (no 9 beside a b9 or #9, no 13 beside a b13 or #5, no b13 beside a 13,
+ * no plain fifth beside an altered one), and a plain triad also takes the seventh a jazz pianist adds to it.
+ */
+export function chordNotes(q: string): { allowed: Set<number>; required: number[]; anyOf: number[] } {
+  const t = chordTones(q)
+  const written = chordIntervals(q)
+  const alt = /alt/.test(q)
+  const altered = [...t.tensions.filter((x) => x === 1 || x === 3 || x === 6 || x === 8), ...(t.fifth !== 7 ? [t.fifth] : [])]
+  const plain = t.seventh === null && t.tensions.length === 0
+  const colours = t.third === 3 && t.fifth === 6 ? [2, 5, 8, ...(t.seventh === 10 ? [] : [9, 11])] // half-diminished, diminished
+    : alt ? [1, 3, 6, 8]
+      : t.third === 4 && t.seventh === 10 ? [2, 9] // dominant: 9, 13
+        : t.third === 4 ? [2, 9, ...(plain ? [11] : [])] // major: 9, 6, a triad's major 7th
+          : t.third === 3 ? [2, 5, ...(plain ? [9, 10] : [])] // minor: 9, 11, a triad's 6th or 7th
+            : []
+  const allowed = new Set([0, ...written])
+  for (const x of colours) {
+    if (x === 2 && !alt && (t.tensions.includes(1) || t.tensions.includes(3))) continue
+    if (x === 9 && (t.fifth === 8 || t.tensions.includes(8))) continue
+    if (x === 8 && t.tensions.includes(9)) continue
+    allowed.add(x)
+  }
+  if (t.fifth !== 7) allowed.delete(7)
+  const required = written.filter((x) => x !== 0 && x !== 7 && !(alt && altered.includes(x)))
+  return { allowed, required, anyOf: alt ? altered : [] }
 }
 
 const parsedCorpus = new Map<string, { shape: number[]; n: number }[]>()
@@ -262,42 +284,26 @@ const lowTotal = CORPUS_LOW.reduce((a, b) => a + b, 0)
 const lowCost = CORPUS_LOW.map((n) => -Math.log((n + 0.5) / (lowTotal + 20)))
 
 const corpusCache = new Map<string, { shape: number[]; prior: number }[]>()
-/** the corpus shapes that fit this chord symbol, with a cost for how rarely he played each */
+/** the corpus shapes that fit this chord symbol (chordNotes), with a cost for how rarely he played each */
 function corpusShapes(c: Chord): { shape: number[]; prior: number }[] {
   const q = c.quality
   const hit = corpusCache.get(q)
   if (hit) return hit
-  const t = chordTones(q)
-  const cls = compClass(t)
-  const allowed = new Set([...(CLASS_ALLOWED[cls] ?? []), ...chordIntervals(q)])
-  // the plain note an alteration replaces: a b5 or #5 rules out the fifth, a #5 or b13 (b6) the 13th, a 13th the b13
-  if (t.fifth !== 7) allowed.delete(7)
-  if (t.fifth === 8 || t.tensions.includes(8)) allowed.delete(9)
-  if (t.tensions.includes(9)) allowed.delete(8)
-  for (const x of chordIntervals(q)) if (x !== 7 || t.fifth === 7) allowed.add(x)
-  // the notes that name the chord must sound: every written alteration (any one of them for "alt") and a minor chord's major 7th;
-  // when the corpus has too few such voicings the hand-built ones play the chord
-  const altered = [...new Set([...t.tensions.filter((x) => x === 1 || x === 3 || x === 6 || x === 8), ...(t.fifth !== 7 ? [t.fifth] : [])])]
-  const named = (shape: number[]) => {
+  const { allowed, required, anyOf } = chordNotes(q)
+  // the hand-built voicings play the chord when too few of his fit the symbol (sus and aug chords have no corpus data)
+  const rows = corpusClass(compClass(chordTones(q))).filter(({ shape }) => {
     const pcs = new Set(shape.map((x) => x % 12))
-    if (/alt/.test(q)) return altered.some((x) => pcs.has(x))
-    return altered.every((x) => pcs.has(x)) && (t.third !== 3 || t.seventh !== 11 || pcs.has(11))
-  }
-  const guide = [t.third ?? 5, ...(t.seventh !== null ? [t.seventh] : [])]
-  const rows = corpusClass(cls).filter(({ shape }) => shape.every((n) => allowed.has(n % 12)) && named(shape))
-  const total = rows.reduce((a, r) => a + r.n, 0)
-  const out = rows.map(({ shape, n }) => {
-    let prior = -Math.log(n / total)
-    if (!guide.some((g) => shape.some((s) => s % 12 === g))) prior += 2.5
-    return { shape, prior }
+    return [...pcs].every((x) => allowed.has(x)) && required.every((x) => pcs.has(x)) && (!anyOf.length || anyOf.some((x) => pcs.has(x)))
   })
+  const total = rows.reduce((a, r) => a + r.n, 0)
+  const out = rows.map(({ shape, n }) => ({ shape, prior: -Math.log(n / total) }))
   corpusCache.set(q, out)
   return out
 }
 
 export const CORPUS_TUNING = { prior: 1.2, low: 0.83, lead: 0.63, top: 0.22, anchor: 0.056, same: 0.61, noise: 1.2, minLow: 48, hold: 0.11, topSame: 0.88, rich: 2 }
 
-/** A voicing the pianist played on this kind of chord, placed near the last one; `rich` favours his five- and six-note ones.
+/** A voicing the pianist played on this kind of chord, placed near the last one; `rich` takes four notes or more and favours five.
  * Null when the corpus has too few for the chord. */
 export function corpusVoice(c: Chord, prev: number[] | null, anchor: number, vary: boolean, random: () => number, rich = false): number[] | null {
   const shapes = corpusShapes(c)
@@ -314,7 +320,7 @@ export function corpusVoice(c: Chord, prev: number[] | null, anchor: number, var
       const lo = base + shape[0]
       const top = base + span
       // no close cluster at the bottom of the left hand, where it turns to mud against the bass
-      if (lo < T.minLow || lo >= 80 || top > 88 || (lo < 53 && shape[1] - shape[0] <= 3)) continue
+      if (lo < T.minLow || lo >= 80 || top > 88 || (lo < 53 && shape[1] - shape[0] <= 3) || (rich && shape.length < 4)) continue
       let cost = T.prior * prior + T.low * lowCost[Math.min(lowCost.length - 1, Math.max(0, lo - 40))] + T.anchor * Math.abs(top - anchor) + (rich && shape.length < 5 ? T.rich : 0)
       cost += Math.log(-Math.log(Math.max(1e-6, random()))) * T.noise
       if (prev?.length) {

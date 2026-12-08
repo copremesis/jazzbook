@@ -534,8 +534,7 @@ function chooseRhythm(energy: number, head: boolean, tempo: number, density: num
     const target = FIGURE_MEAN + (energy - .55) * RHYTHM_TUNING.energy - (head ? .5 : 0) - Math.max(0, tempo - 180) / 50 + density * (density < 0 ? RHYTHM_TUNING.sparse : RHYTHM_TUNING.density)
     const spread = density === 0 ? RHYTHM_TUNING.normalSpread : RHYTHM_TUNING.spread
     const weights = base.map((w, i) => w * Math.exp(-((FIGURES[i].hits.length - target) ** 2) / (2 * spread ** 2)))
-    compRhythmIndex = weightedIndex(weights)
-    compRhythm = FIGURES[compRhythmIndex].hits
+    compRhythm = FIGURES[weightedIndex(weights)].hits
     return
   }
   if (compRhythmIndex >= 0 && rand() < .16) return
