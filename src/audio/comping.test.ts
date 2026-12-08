@@ -3,7 +3,7 @@ import { buildMeasures, parseMusic, resolvedChords } from '../lib/chart'
 import { bassNote, type Chord } from '../lib/chords'
 import type { Song } from '../lib/ireal'
 import { buildPerformance, DEFAULT_SETTINGS, makeLoop } from './engine'
-import { chordNotes, corpusVoice, voiceFor } from './voicing'
+import { chordNotes, compChordNotes, corpusVoice, voiceFor } from './voicing'
 
 const lib = (await Bun.file(new URL('../../public/data/library.json', import.meta.url)).json()) as {
   songs: [string, string, string, string, number, string, string, number, number, string][]
@@ -420,7 +420,7 @@ describe('voicings from the recorded pianist', () => {
   test('sound every written note, never one the symbol rules out, and sit above the bass', () => {
     let voiced = 0
     for (const q of qualities) {
-      const { allowed, required, anyOf } = chordNotes(q)
+      const { allowed, required, anyOf } = compChordNotes(q)
       for (const [r, root] of ROOTS.entries()) for (const rich of [false, true]) for (let i = 0; i < 6; i++) {
         const v = corpusVoice(ch(root + q), null, 67, false, random, rich)
         if (!v) continue

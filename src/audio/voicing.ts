@@ -246,24 +246,22 @@ export function compClass(t: ChordTones): string {
  * allowed only where they cannot contradict it (no 9 beside a b9 or #9, no 13 beside a b13 or #5, no b13 beside a 13,
  * no plain fifth beside an altered one), and a plain triad also takes the seventh a jazz pianist adds to it.
  */
+/**
+ * Strict notes for a chord symbol (used by chord diagrams and explicit-alteration checks): every written note
+ * sounds (bar the root and a plain fifth; "alt" needs any one alteration), and added colours never contradict it.
+ */
 export function chordNotes(q: string, bass: number | null = null): { allowed: Set<number>; required: number[]; anyOf: number[] } {
   const t = chordTones(q)
   const written = chordIntervals(q)
   const alt = /alt/.test(q)
   const altered = [...t.tensions.filter((x) => x === 1 || x === 3 || x === 6 || x === 8), ...(t.fifth !== 7 ? [t.fifth] : [])]
   const plain = t.seventh === null && t.tensions.length === 0
-  const plainMaj7 = t.third === 4 && t.seventh === 11 && t.fifth === 7 && t.tensions.length === 0
-  const plainDom7 = t.third === 4 && t.seventh === 10 && t.fifth === 7 && t.tensions.length === 0 && !alt
-  const plainMin7 = t.third === 3 && t.seventh === 10 && t.fifth === 7 && t.tensions.length === 0
-  const plainHdim = t.third === 3 && t.fifth === 6 && t.seventh === 10 && t.tensions.length === 0
-  const plainSix = t.third === 4 && t.seventh === null && t.fifth === 7 && t.tensions.length === 1 && t.tensions[0] === 9
   const colours = t.third === 3 && t.fifth === 6 ? [2, 5, 8, ...(t.seventh === 10 ? [] : [9, 11])] // half-diminished, diminished
     : alt ? [1, 3, 6, 8]
-      : plainDom7 ? [1, 2, 3, 6, 8, 9] // plain 7: pianist chooses natural or altered tensions from context
-        : t.third === 4 && t.seventh === 10 ? [2, 9] // explicit dominant: 9, 13 (unless contradicted below)
-          : t.third === 4 ? [2, 9, ...(plain ? [11] : [])] // major: 9, 6, a triad's major 7th (keep #11 only when written)
-            : t.third === 3 ? [2, 5, ...(plain || plainMin7 ? [9] : []), ...(plain ? [10] : [])] // minor: 9, 11, Dorian 13 on plain -7
-              : []
+      : t.third === 4 && t.seventh === 10 ? [2, 9] // dominant: 9, 13
+        : t.third === 4 ? [2, 9, ...(plain ? [11] : [])] // major: 9, 6, a triad's major 7th
+          : t.third === 3 ? [2, 5, ...(plain ? [9, 10] : [])] // minor: 9, 11, a triad's 6th or 7th
+            : []
   const allowed = new Set([0, ...written])
   for (const x of colours) {
     if (x === 2 && !alt && (t.tensions.includes(1) || t.tensions.includes(3))) continue
@@ -272,29 +270,44 @@ export function chordNotes(q: string, bass: number | null = null): { allowed: Se
     allowed.add(x)
   }
   if (t.fifth !== 7) allowed.delete(7)
-  // plain jazz symbols allow 6/9 substitutions and 2-note shells while preserving unmistakable chord quality;
-  // explicit extensions/alterations must all sound
-  let required = written.filter((x) => x !== 0 && x !== 7 && !(alt && altered.includes(x)))
-  let anyOf = alt ? altered : []
-  if (plainMaj7) {
-    required = []
-    anyOf = [4, 11]
-  } else if (plainDom7) {
-    required = []
-    anyOf = [4, 10]
-  } else if (plainMin7) {
-    required = []
-    anyOf = [3, 10]
-  } else if (plainHdim) {
-    required = []
-    anyOf = [6, 10]
-  } else if (plainSix) {
-    required = []
-    anyOf = [4, 9]
-  }
+  const required = written.filter((x) => x !== 0 && x !== 7 && !(alt && altered.includes(x)))
   // a slash chord's bass (as an interval above the root): no added note a half step from it
   if (bass !== null) for (const x of allowed) if (!written.includes(x) && ((x - bass + 12) % 12 === 1 || (bass - x + 12) % 12 === 1)) allowed.delete(x)
-  return { allowed, required, anyOf }
+  return { allowed, required, anyOf: alt ? altered : [] }
+}
+
+/**
+ * Comping notes for a chord symbol: like chordNotes(), except plain jazz symbols (^7, 7, -7, h7, 6) allow authentic
+ * pianist substitutions (6/9 on ^7, Dorian 13 on -7, contextual tensions on plain 7, and 2-note shells) while
+ * explicit extensions and alterations stay strictly required.
+ */
+export function compChordNotes(q: string, bass: number | null = null): { allowed: Set<number>; required: number[]; anyOf: number[] } {
+  const base = chordNotes(q, bass)
+  const t = chordTones(q)
+  const alt = /alt/.test(q)
+  const plainMaj7 = t.third === 4 && t.seventh === 11 && t.fifth === 7 && t.tensions.length === 0
+  const plainDom7 = t.third === 4 && t.seventh === 10 && t.fifth === 7 && t.tensions.length === 0 && !alt
+  const plainMin7 = t.third === 3 && t.seventh === 10 && t.fifth === 7 && t.tensions.length === 0
+  const plainHdim = t.third === 3 && t.fifth === 6 && t.seventh === 10 && t.tensions.length === 0
+  const plainSix = t.third === 4 && t.seventh === null && t.fifth === 7 && t.tensions.length === 1 && t.tensions[0] === 9
+  const addAllowed = (xs: number[]) => {
+    for (const x of xs) {
+      if (bass !== null && ((x - bass + 12) % 12 === 1 || (bass - x + 12) % 12 === 1)) continue
+      base.allowed.add(x)
+    }
+  }
+  if (plainMaj7) return { allowed: base.allowed, required: [], anyOf: [4, 11] }
+  if (plainDom7) {
+    addAllowed([1, 3, 6, 8])
+    return { allowed: base.allowed, required: [], anyOf: [4, 10] }
+  }
+  if (plainMin7) {
+    addAllowed([9])
+    return { allowed: base.allowed, required: [], anyOf: [3, 10] }
+  }
+  if (plainHdim) return { allowed: base.allowed, required: [], anyOf: [6, 10] }
+  if (plainSix) return { allowed: base.allowed, required: [], anyOf: [4, 9] }
+  return base
 }
 
 const toLogCost = (counts: number[], smooth = 0.5) => {
@@ -367,7 +380,7 @@ function corpusShapes(c: Chord, next: Chord | null): CorpusRow[] {
   const key = `${q}|${bucket}|${iiv ? 1 : 0}/${bass ?? ''}`
   const hit = corpusCache.get(key)
   if (hit) return hit
-  const { allowed, required, anyOf } = chordNotes(q, bass)
+  const { allowed, required, anyOf } = compChordNotes(q, bass)
   const plainDom = cls === 'dom' && t.fifth === 7 && t.tensions.length === 0
   const plainMin = cls === 'min7' && t.fifth === 7 && t.tensions.length === 0
   const plainHdim = cls === 'hdim' && t.tensions.length === 0
