@@ -98,49 +98,74 @@ function decodeSong(data: string, oldFormat: boolean): Omit<Song, 'id'> | null {
   }
 }
 
+/** decodeURIComponent for links that may be cut off: a half escape at the end ("%2", "%E2%80") is dropped,
+ *  a stray "%" elsewhere is kept as is. null when it still can't be read. */
+function decodeLenient(s: string): string | null {
+  s = s.replace(/%[0-9a-f]?$/i, '')
+  for (const t of [s, s.replace(/%(?![0-9a-f]{2})/gi, '%25')])
+    for (const u of [t, t.replace(/(%[89a-f][0-9a-f])+$/i, '')]) {
+      try {
+        return decodeURIComponent(u)
+      } catch {
+        /* try the next repair */
+      }
+    }
+  return null
+}
+
+const SCHEME = /^irealb(?:ook)?:\/\//i
+
 /**
  * Every irealb:// or irealbook:// link in pasted text: bare, HTML-escaped (an exported .html file), or
- * percent-encoded inside another URL (a Jazzbook share link, https://jazzbook.app/#import=irealb%3A%2F%2F…).
+ * inside another URL (a Jazzbook share link, https://jazzbook.app/#import=irealb%3A%2F%2F…).
  */
 export function findLinks(text: string): string[] {
   const out: string[] = []
-  for (const [l] of text.replace(/&amp;/g, '&').matchAll(/irealb(?:ook)?(?::\/\/|%3A%2F%2F)[^\s"'<>]+/gi)) {
-    if (/^irealb(?:ook)?:\/\//.test(l)) {
-      out.push(l)
+  const src = text.replace(/&amp;/g, '&')
+  for (const m of src.matchAll(/irealb(?:ook)?(?::\/\/|%3A%2F%2F)[^\s"'<>]+/gi)) {
+    const l = m[0]
+    if (SCHEME.test(l)) {
+      // a URL parameter's value (?u=irealb://…&utm_source=x): the link ends where the next parameter starts
+      out.push(src[m.index - 1] === '=' ? l.replace(/&[a-z_][\w.-]*=.*$/is, '') : l)
       continue
     }
     // encoded: the link ends where the outer URL's next parameter starts
-    try {
-      const d = decodeURIComponent(l.split(/[&#]/)[0])
-      if (/^irealb(?:ook)?:\/\//.test(d)) out.push(d)
-    } catch {
-      /* not a link after all */
-    }
+    const d = decodeLenient(l.split(/[&#]/)[0])
+    if (d && SCHEME.test(d)) out.push(d)
   }
   return out
 }
 
+export interface ParsedLink {
+  name: string
+  songs: Omit<Song, 'id'>[]
+  /** the link was cut off (copied in part): its last song is missing */
+  truncated?: boolean
+}
+
 /** Parse an irealb:// or irealbook:// link (song or playlist). */
-export function parseLink(link: string): { name: string; songs: Omit<Song, 'id'>[] } {
-  let s = link.trim()
-  const m = /^(irealb(?:ook)?):\/\/(.*)$/s.exec(s)
+export function parseLink(link: string): ParsedLink {
+  const m = /^(irealb(?:ook)?):\/\/(.*)$/is.exec(link.trim())
   if (!m) throw new Error('Not an iReal link')
-  const oldFormat = m[1] === 'irealbook'
-  s = m[2]
-  try {
-    s = decodeURIComponent(s)
-  } catch {
-    s = decodeURIComponent(s.replace(/%(?![0-9a-f]{2})/gi, '%25'))
-  }
+  const oldFormat = m[1].toLowerCase() === 'irealbook'
+  const s = decodeLenient(m[2])
+  if (s === null) throw new Error('Not an iReal link')
   const parts = s.split('===')
   let name = ''
-  if (parts.length > 1) name = parts.pop() || ''
+  // a playlist name has no "=": a last part with one is a song cut off part way
+  if (parts.length > 1 && !parts[parts.length - 1].includes('=')) name = parts.pop() || ''
+  // every song has 10 fields (6 in the old format): a last song with fewer was cut off
+  let truncated = false
+  if (parts[parts.length - 1].split('=').length < (oldFormat ? 6 : 10)) {
+    parts.pop()
+    truncated = true
+  }
   const songs = parts.map((x) => decodeSong(x, oldFormat)).filter((x): x is Omit<Song, 'id'> => !!x)
-  return { name, songs }
+  return truncated ? { name, songs, truncated } : { name, songs }
 }
 
 /** Each link that reads, with its songs and playlist name; broken links are skipped. */
-export function parseLinks(links: string[]): { name: string; songs: Omit<Song, 'id'>[] }[] {
+export function parseLinks(links: string[]): ParsedLink[] {
   return links.flatMap((l) => {
     try {
       return [parseLink(l)]

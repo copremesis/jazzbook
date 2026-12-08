@@ -329,7 +329,7 @@ svg {
   margin-top: auto;
   padding-top: 16px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 6px;
 }
 
@@ -1176,6 +1176,10 @@ svg {
 /* a chord chart link pasted into the search (LinkImport in App.tsx) */
 .link-import .pl-empty p {
   overflow-wrap: anywhere;
+}
+.link-import .pl-empty p.link-cut {
+  color: var(--danger);
+  font-size: 13px;
 }
 .link-import .link {
   border: 0;

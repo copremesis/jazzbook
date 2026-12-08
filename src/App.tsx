@@ -16,7 +16,7 @@ import { filterSongs, SongList, SONGS_MIME, sortSongs, type SelectMods } from '.
 import { deleteSongTakes, RecordLayer, songTakeCount, useRecordSetupOpen } from './components/Record'
 import { buildMeasures, parseMusic, resolvedChords } from './lib/chart'
 import { TRANSPOSING, chordLabel, displayChord, instrumentShift, prettyNote, transposeKey, voiceChord, type Chord, type Instrument } from './lib/chords'
-import { encodeLink, findLinks, newId, parseLink, parseLinks, type Song } from './lib/ireal'
+import { encodeLink, findLinks, newId, parseLink, parseLinks, type ParsedLink, type Song } from './lib/ireal'
 import { useAccount } from './sync/account'
 import {
   addToPlaylist,
@@ -831,7 +831,7 @@ export default function App() {
       )}
       <div className="nav-foot">
         <button className="btn" onClick={() => setDialog('import')}>
-          Import
+          Import from iReal…
         </button>
         <button className="btn" onClick={() => setDialog('settings')}>
           Settings
@@ -1431,8 +1431,6 @@ function Sheet({ title, onClose, children, close = 'Done' }: { title: string; on
   )
 }
 
-type ParsedLink = ReturnType<typeof parseLinks>[number]
-
 /** Each link's songs, a link with many as its own playlist (like the iReal app shares them). */
 function importParsed(parsed: ParsedLink[]): { ids: string[]; n: number } {
   let ids: string[] = []
@@ -1442,8 +1440,10 @@ function importParsed(parsed: ParsedLink[]): { ids: string[]; n: number } {
 
 /** Shown in place of search results when the search box holds a chord chart link. */
 function LinkImport({ links, onImport, onClear }: { links: string[]; onImport: (parsed: ParsedLink[]) => void; onClear: () => void }) {
-  const parsed = useMemo(() => parseLinks(links).filter((p) => p.songs.length), [links])
+  const all = useMemo(() => parseLinks(links), [links])
+  const parsed = all.filter((p) => p.songs.length)
   const songs = parsed.flatMap((p) => p.songs)
+  const cut = all.some((p) => p.truncated)
   if (!songs.length)
     return (
       <EmptyState icon="imported" title="No songs in this link" text="Copy the whole link again: it may have been cut off.">
@@ -1460,13 +1460,14 @@ function LinkImport({ links, onImport, onClear }: { links: string[]; onImport: (
       <EmptyState
         icon="imported"
         title={one ? one.title : name || `${songs.length.toLocaleString()} songs`}
-        text={one ? [one.composer, one.style, one.key].filter(Boolean).join(', ') : `${songs.length.toLocaleString()} songs: ${songs.slice(0, 3).map((s) => s.title).join(', ')}${more}`}
+        text={one ? [one.composer, one.style, one.key].filter(Boolean).join(', ') : `${name ? `${songs.length.toLocaleString()} songs: ` : ''}${songs.slice(0, 3).map((s) => s.title).join(', ')}${more}`}
       >
+        {cut && <p className="link-cut">The link looks cut off, so its last song is missing. Copy the whole link again to get it.</p>}
         <button className="btn primary big" onClick={() => onImport(parsed)}>
           {one ? 'Import This Song' : name ? 'Import This Playlist' : `Import ${songs.length.toLocaleString()} Songs`}
         </button>
         <button className="link" onClick={onClear}>
-          Clear search
+          Clear Search
         </button>
       </EmptyState>
     </div>
