@@ -53,3 +53,7 @@ bun run build      # typecheck and production build
 - Drums and percussion: [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums) by Versilian Studios and Karoryfer Samples (CC0). Brushes and the Beep click are synthesized.
 - Count-in sticks: [Drumsticks small room](https://freesound.org/people/voxlab/sounds/653344/) takes 1, 2, 6, 7 and 8 by voxlab on Freesound (CC0).
 - Chord font: Open Sans (SIL Open Font License).
+
+## License
+
+The code is MIT licensed (see `LICENSE`). The sounds, font and chord charts keep their own licenses, listed under Credits.
