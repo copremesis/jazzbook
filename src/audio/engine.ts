@@ -25,8 +25,8 @@ export interface PlaySettings {
   style: string // style id ('' = from song)
   barLength: 0.5 | 1 | 2
   rich: boolean
-  /** how often the piano plays in swing styles */
-  comping: 'sparse' | 'normal' | 'busy'
+  /** how often the piano plays in swing styles; long: each chord once, held to the next change */
+  comping: 'sparse' | 'normal' | 'busy' | 'long'
   /** in swing, the bass plays half notes through the head (band arrangement) and walks from the solos */
   twoFeel: boolean
   practiceTempo: number // bpm added each chorus
@@ -254,6 +254,10 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     if (inst('drums')) for (const d of drums) events.push({ time: at + d.t * spb, kind: 'drum', drum: d.drum, vel: d.v })
   }
   const group = (x: Slot) => (x.intro ? -1 : x.chorus)
+  const isTrade = (x: Slot) => !x.intro && drumsFour(x.chorus, x.k - (chorusFirst.get(x.chorus) ?? 0))
+  const long = s.comping === 'long'
+  // long notes: a bar that starts by holding the last bar's chord does not strike it again
+  let heldIn = false
   let finalChord: Chord | null = null
   let finalBeats = 4
   let finalSpb = 0.5
@@ -304,7 +308,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     const trade = !slot.intro && drumsFour(chorus, pos)
     // nothing rings over into the drummer's four, also when it opens the next block of an endless performance
     const nextTrade = nextSlot
-      ? !nextSlot.intro && drumsFour(nextSlot.chorus, nextSlot.k - (chorusFirst.get(nextSlot.chorus) ?? 0))
+      ? isTrade(nextSlot)
       : forever && !slot.intro && drumsFour(chorus + 1, 0) // an endless block ends at the end of a chorus
     const newGroup = !nextSlot || group(nextSlot) !== group(slot)
     // where chords start over this bar and the next ones, for the pianist's two-bar figures
@@ -313,6 +317,24 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
       const am = measures[slots[j].measure]
       for (const c of j === i ? effective : resolvedChords(measures, slots[j].measure)) if (c.chord && c.cell !== -1) ahead.push(off + c.beat)
       off += am.beats
+    }
+    // long notes: how far the bar's last chord rings on through the next bars of this chorus, to the next change
+    let ringOn = 0
+    const held = effective.at(-1)?.chord
+    if (long && held && !trade) {
+      const same = (c: Chord | null) => {
+        const t = tr(c)
+        return !!t && t.root === held.root && t.quality === held.quality && t.bass === held.bass
+      }
+      scan: for (let j = i + 1; j < slots.length && group(slots[j]) === group(slot) && !isTrade(slots[j]); j++) {
+        for (const c of resolvedChords(measures, slots[j].measure)) {
+          if (!same(c.chord)) {
+            ringOn += c.beat
+            break scan
+          }
+        }
+        ringOn += measures[slots[j].measure].beats
+      }
     }
     const gen = generate(
       style,
@@ -326,6 +348,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
         lastOfChorus: phrased && newGroup,
         rich: s.rich,
         density: s.comping === 'sparse' ? -1 : s.comping === 'busy' ? 1 : 0,
+        long: long ? { heldIn, ringOn } : undefined,
         twoFeel: s.twoFeel && arrange,
         pad: !!inst('pad'),
         bass: !!inst('bass'),
@@ -341,6 +364,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
       },
       tempo,
     )
+    heldIn = ringOn > 0
     if (nextTrade && !trade) for (const n of gen.notes) n.d = Math.max(0.1, Math.min(n.d, m.beats - n.t - 0.05))
     emit(gen.notes, gen.drums, time, spb)
     if (s.metronome && s.clickBackbeat) {

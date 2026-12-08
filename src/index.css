@@ -2157,6 +2157,13 @@ select.popup {
   background: var(--accent);
   color: #fff;
 }
+/* a longer label takes the room it needs, on one line */
+.seg-group.fit {
+  grid-auto-columns: auto;
+}
+.seg-group.fit button {
+  white-space: nowrap;
+}
 .checks {
   display: flex;
   flex-direction: column;

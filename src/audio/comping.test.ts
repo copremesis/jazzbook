@@ -291,6 +291,95 @@ describe('band arrangement', () => {
   })
 })
 
+describe('long notes comping', () => {
+  /** each chord struck once when it changes (or the band comes back in), held until the next change */
+  const check = (song: Song, s: Partial<typeof DEFAULT_SETTINGS>, track = 'chords', startAt = 0, firstPass = 0) => {
+    const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', ...s, comping: 'long' }, startAt, firstPass)
+    const measures = buildMeasures(parseMusic(song.music))
+    const bars = perf.visuals.filter((v) => v.beat === 0 && (v.order >= 0 || v.intro))
+    const barLength = s.barLength ?? 1
+    // the expected attacks, each with the time it is held until
+    const want: { time: number; until: number; spb: number }[] = []
+    const keyOf = (c: Chord | null) => (c ? `${c.root}${c.quality}/${c.bass ?? ''}` : '')
+    let key = ''
+    let group: string | null = null
+    const stop = (t: number) => {
+      const last = want.at(-1)
+      if (last && last.until < 0) last.until = t
+    }
+    for (const v of bars) {
+      const spb = 60 / v.tempo
+      const g = v.intro ? 'intro' : String(v.chorus)
+      const chords = resolvedChords(measures, v.measure)
+      if (v.trade) {
+        // the piano drops out for the drummer's four
+        stop(v.time)
+        group = null
+        if (chords.length) key = keyOf(chords.at(-1)!.chord)
+        continue
+      }
+      if (g !== group) {
+        // a new chorus (or the band coming back after the drums) strikes the chord sounding at its start
+        stop(v.time)
+        group = g
+        if (key && (!chords.length || chords[0].beat > 0)) want.push({ time: v.time, until: -1, spb })
+        else key = ''
+      }
+      for (const c of chords) {
+        const k = keyOf(c.chord)
+        if (k === key) continue
+        const t = v.time + c.beat * barLength * spb
+        stop(t)
+        key = k
+        if (k) want.push({ time: t, until: -1, spb })
+      }
+    }
+    const lastBar = bars.at(-1)!
+    const end = lastBar.time + measures[lastBar.measure].beats * barLength * 60 / lastBar.tempo
+    stop(end)
+    // rolled chords (a guitar strums) count as one attack
+    const hits: { time: number; dur: number }[] = []
+    for (const e of perf.events.filter((e) => e.kind === 'note' && e.track === track && e.time < end - 0.01) as { time: number; dur: number }[]) {
+      const h = hits.at(-1)
+      if (h && e.time - h.time < 0.1) h.dur = Math.max(h.dur, e.time - h.time + e.dur)
+      else hits.push({ time: e.time, dur: e.dur })
+    }
+    expect(hits.length).toBe(want.length)
+    for (const [i, w] of want.entries()) {
+      expect(hits[i].time).toBeCloseTo(w.time, 3)
+      expect(Math.abs(hits[i].time + hits[i].dur - w.until)).toBeLessThan(0.1 * w.spb)
+    }
+    return hits.length
+  }
+  const autumn = songs.find((s) => s.title === 'Autumn Leaves')!
+  const styles = ['Jazz-Medium Swing', 'Jazz-Up Tempo Swing', 'Jazz-Ballad Swing', 'Jazz-Ballad Even', 'Jazz-Waltz', 'Jazz-Bossa Nova', 'Jazz-Latin', 'Jazz-Afro 12/8', 'Jazz-Gypsy Jazz', 'Pop-Rock', 'Pop-Funk', 'Latin-Argentina: Tango']
+  test('every style strikes each change once and holds it, at every bar length', () => {
+    for (const title of ['Autumn Leaves', 'Satin Doll', 'Someday My Prince Will Come', 'Blue Bossa', 'Giant Steps']) {
+      const song = songs.find((s) => s.title === title)!
+      for (const style of styles) for (const barLength of [0.5, 1, 2] as const) expect(check(song, { style, barLength, repeats: 2 })).toBeGreaterThan(5)
+    }
+  })
+  test('the pad holds the same long notes', () => {
+    check(autumn, { style: 'Jazz-Ballad Even', repeats: 2 }, 'pad')
+    check(autumn, { style: 'Pop-Soul', barLength: 0.5, repeats: 2 }, 'pad')
+  })
+  test('with an intro, trading fours, a loop and until stopped', () => {
+    for (const barLength of [0.5, 1] as const) {
+      check(autumn, { barLength, repeats: 4, intro: true, trade4: true })
+      check(autumn, { barLength, loop: [4, 9] })
+      const forever = buildPerformance(autumn, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 0, comping: 'long', barLength })
+      check(autumn, { barLength, repeats: 0 })
+      check(autumn, { barLength, repeats: 0, trade4: true }, 'chords', 0, forever.nextPass)
+    }
+  })
+  test('the final chord still rings after the last bar', () => {
+    const perf = buildPerformance(autumn, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 1, comping: 'long' })
+    const lastBar = perf.visuals.at(-1)!
+    const barEnd = lastBar.time + 60 / lastBar.tempo
+    expect(perf.events.some((e) => e.kind === 'note' && e.track === 'chords' && Math.abs(e.time - barEnd) < 0.01 && e.dur > 1)).toBe(true)
+  })
+})
+
 describe('voicings from the recorded pianist', () => {
   // every chord quality the library writes, on every root
   const qualities = new Set<string>()

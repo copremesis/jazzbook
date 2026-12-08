@@ -146,6 +146,8 @@ export interface MeasureInput {
   lastOfChorus: boolean
   rich: boolean // embellished chords
   density?: number // -1 sparse, 0 normal, 1 busy comping
+  /** long notes: each change struck once and held; heldIn: the bar starts on the chord the last bar held, ringOn: beats the last chord rings past the bar */
+  long?: { heldIn: boolean; ringOn: number }
   twoFeel?: boolean // swing heads in two
   pad: boolean // pad track enabled
   bass?: boolean // bass track enabled
@@ -564,6 +566,7 @@ function resetSwingPhrase() {
 
 /** Two-bar figures from real pianists, with pushes and landings added where a change would go unheard. */
 function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
+  if (m.long) return
   const B = m.beats
   const energy = m.energy ?? .55
   const gap = Math.max(.22, .061 * tempo / 60)
@@ -672,6 +675,7 @@ function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
 }
 
 function comp(m: MeasureInput, out: NoteEvent[], hits: [number, number, number?][], track: 'chords' | 'pad' = 'chords') {
+  if (m.long) return
   for (const [t, d, vv] of hits) {
     if (t >= m.beats) continue
     const c = chordFor(m, t)
@@ -686,6 +690,19 @@ function padTrack(m: MeasureInput, out: NoteEvent[]) {
     if (!ch.chord) continue
     const v = voiceChord(ch.chord, null).map((n) => n + 12)
     out.push({ t: ch.beat, d: ch.beats, notes: v, v: 0.35, track: 'pad' })
+  }
+}
+
+/** long notes: each change struck once and held until the next one, over the bar line when the next bars hold it */
+function longNotes(m: MeasureInput, out: NoteEvent[], track: 'chords' | 'pad', voice: (c: Chord) => number[], v: number) {
+  const { heldIn, ringOn } = m.long!
+  const key = (i: number) => (m.chords[i]?.chord ? keyOf(m.chords[i].chord!) : '')
+  for (const [i, ch] of m.chords.entries()) {
+    if (!ch.chord || (i ? key(i - 1) === key(i) : heldIn && ch.beat === 0)) continue
+    let j = i + 1
+    while (j < m.chords.length && key(j) === key(i)) j++
+    const end = j < m.chords.length ? m.chords[j].beat : m.beats + ringOn
+    out.push({ t: ch.beat, d: end - ch.beat - 0.05, notes: voice(ch.chord), v: track === 'chords' ? hum(v) : v, track })
   }
 }
 
@@ -814,7 +831,7 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
     case 'popBallad': {
       rootFifthBass(m, notes, [[0, 'r', 1.9], [2, '5', 1.9]])
       // arpeggiated / sustained
-      for (const ch of m.chords) {
+      if (!m.long) for (const ch of m.chords) {
         if (!ch.chord) continue
         const v = richVoicing(ch.chord, m.rich)
         out(notes, ch.beat, ch.beats - 0.05, v, 0.45)
@@ -1018,7 +1035,9 @@ export function generate(style: StyleDef, input: MeasureInput, tempo: number): {
       break
     }
   }
-  if (m.pad) padTrack(m, notes)
+  if (m.long) longNotes(m, notes, 'chords', (c) => richVoicing(c, m.rich), 0.5)
+  if (m.pad && m.long) longNotes(m, notes, 'pad', (c) => voiceChord(c, null).map((n) => n + 12), 0.35)
+  else if (m.pad) padTrack(m, notes)
   // backbeat styles set up a new section with a fill and land it with a crash
   if (BACKBEAT.has(style.family) && B >= 3) {
     if (m.final || (m.sectionEnd && rand() < 0.35 + 0.55 * e)) {
