@@ -3,7 +3,10 @@
 // and Wynton Kelly comping), chosen per chord for the smoothest move from the last voicing,
 // which gives the A/B/A alternation through a ii-V-I. Pop: close triads and sevenths with the root.
 import { chordIntervals, chordTones, pitchClass, type Chord, type ChordTones } from '../lib/chords'
-import { CORPUS_LOW, CORPUS_SHAPES } from './compCorpus'
+import {
+  CORPUS_LOW_CLOSE, CORPUS_LOW_MOVE_NEW, CORPUS_LOW_MOVE_SAME, CORPUS_LOW_OPEN, CORPUS_SHAPES,
+  CORPUS_SIZE_TRANS, CORPUS_TOP_MOVE_NEW, CORPUS_TOP_MOVE_SAME,
+} from './compCorpus'
 
 export type VoiceMode = 'jazz' | 'pop'
 
@@ -42,7 +45,7 @@ export function jazzForms(c: Chord): number[][] {
   // minor family
   const f = t.fifth
   if (f === 6) {
-    if (/^o\^/.test(q)) return [[3, 6, 11, 12], [11, 12, 15, 18]] // diminished major 7
+    if (q.startsWith('o^')) return [[3, 6, 11, 12], [11, 12, 15, 18]] // diminished major 7
     if (t.seventh === 10) return ten.includes(2) ? [[3, 6, 10, 14], [10, 14, 15, 18]] : [[3, 6, 10, 12], [10, 12, 15, 18]] // half-diminished
     return [[3, 6, 9, 12], [9, 12, 15, 18]] // diminished
   }
@@ -249,12 +252,18 @@ export function chordNotes(q: string, bass: number | null = null): { allowed: Se
   const alt = /alt/.test(q)
   const altered = [...t.tensions.filter((x) => x === 1 || x === 3 || x === 6 || x === 8), ...(t.fifth !== 7 ? [t.fifth] : [])]
   const plain = t.seventh === null && t.tensions.length === 0
+  const plainMaj7 = t.third === 4 && t.seventh === 11 && t.fifth === 7 && t.tensions.length === 0
+  const plainDom7 = t.third === 4 && t.seventh === 10 && t.fifth === 7 && t.tensions.length === 0 && !alt
+  const plainMin7 = t.third === 3 && t.seventh === 10 && t.fifth === 7 && t.tensions.length === 0
+  const plainHdim = t.third === 3 && t.fifth === 6 && t.seventh === 10 && t.tensions.length === 0
+  const plainSix = t.third === 4 && t.seventh === null && t.fifth === 7 && t.tensions.length === 1 && t.tensions[0] === 9
   const colours = t.third === 3 && t.fifth === 6 ? [2, 5, 8, ...(t.seventh === 10 ? [] : [9, 11])] // half-diminished, diminished
     : alt ? [1, 3, 6, 8]
-      : t.third === 4 && t.seventh === 10 ? [2, 9] // dominant: 9, 13
-        : t.third === 4 ? [2, 9, ...(plain ? [11] : [])] // major: 9, 6, a triad's major 7th
-          : t.third === 3 ? [2, 5, ...(plain ? [9, 10] : [])] // minor: 9, 11, a triad's 6th or 7th
-            : []
+      : plainDom7 ? [1, 2, 3, 6, 8, 9] // plain 7: pianist chooses natural or altered tensions from context
+        : t.third === 4 && t.seventh === 10 ? [2, 9] // explicit dominant: 9, 13 (unless contradicted below)
+          : t.third === 4 ? [2, 9, ...(plain ? [11] : []), ...(t.seventh === 11 && t.fifth === 7 ? [6] : [])] // major: 9, 6, Lydian #11 on maj7
+            : t.third === 3 ? [2, 5, ...(plain || plainMin7 ? [9] : []), ...(plain ? [10] : [])] // minor: 9, 11, Dorian 13 on plain -7
+              : []
   const allowed = new Set([0, ...written])
   for (const x of colours) {
     if (x === 2 && !alt && (t.tensions.includes(1) || t.tensions.includes(3))) continue
@@ -263,98 +272,276 @@ export function chordNotes(q: string, bass: number | null = null): { allowed: Se
     allowed.add(x)
   }
   if (t.fifth !== 7) allowed.delete(7)
-  const required = written.filter((x) => x !== 0 && x !== 7 && !(alt && altered.includes(x)))
+  // plain jazz symbols allow 6/9 substitutions and 2-note shells; explicit extensions/alterations must all sound
+  let required = written.filter((x) => x !== 0 && x !== 7 && !(alt && altered.includes(x)))
+  let anyOf = alt ? altered : []
+  if (plainMaj7) {
+    required = []
+    anyOf = [4, 11, 9]
+  } else if (plainDom7) {
+    required = []
+    anyOf = [4, 10]
+  } else if (plainMin7) {
+    required = []
+    anyOf = [3, 10]
+  } else if (plainHdim) {
+    required = []
+    anyOf = [6, 10]
+  } else if (plainSix) {
+    required = []
+    anyOf = [4, 9]
+  }
   // a slash chord's bass (as an interval above the root): no added note a half step from it
-  if (bass !== null) for (const x of [...allowed]) if (!written.includes(x) && ((x - bass + 12) % 12 === 1 || (bass - x + 12) % 12 === 1)) allowed.delete(x)
-  return { allowed, required, anyOf: alt ? altered : [] }
+  if (bass !== null) for (const x of allowed) if (!written.includes(x) && ((x - bass + 12) % 12 === 1 || (bass - x + 12) % 12 === 1)) allowed.delete(x)
+  return { allowed, required, anyOf }
 }
 
-const parsedCorpus = new Map<string, { shape: number[]; n: number }[]>()
+const toLogCost = (counts: number[], smooth = 0.5) => {
+  const total = counts.reduce((a, b) => a + b, 0) + smooth * counts.length
+  return counts.map((n) => -Math.log((n + smooth) / total))
+}
+
+const lowOpenCost = toLogCost(CORPUS_LOW_OPEN)
+const lowCloseCost = toLogCost(CORPUS_LOW_CLOSE)
+const topMoveNewCost = toLogCost(CORPUS_TOP_MOVE_NEW)
+const topMoveSameCost = toLogCost(CORPUS_TOP_MOVE_SAME)
+const lowMoveNewCost = toLogCost(CORPUS_LOW_MOVE_NEW)
+const lowMoveSameCost = toLogCost(CORPUS_LOW_MOVE_SAME)
+// expected cost of topMove so 2-note shells (which skip top-voice motion) stay neutral relative to 3+ note voicings
+const meanCost = (counts: number[], costs: number[]) => {
+  const tot = counts.reduce((a, b) => a + b, 0) || 1
+  return counts.reduce((s, n, i) => s + (n / tot) * costs[i], 0)
+}
+const topMoveNewMean = meanCost(CORPUS_TOP_MOVE_NEW, topMoveNewCost)
+const topMoveSameMean = meanCost(CORPUS_TOP_MOVE_SAME, topMoveSameCost)
+// Pointwise mutual information -log(P(curSize | prevSize) / P(curSize)): preserves marginal size distribution while keeping texture continuity
+const sizeMarginal = CORPUS_SIZE_TRANS[0].map((_, j) => CORPUS_SIZE_TRANS.reduce((s, r) => s + r[j], 0) + 6)
+const sizeGrand = sizeMarginal.reduce((a, b) => a + b, 0)
+const sizePmiCost = CORPUS_SIZE_TRANS.map((row) => {
+  const rowSum = row.reduce((a, b) => a + b, 0) + 6
+  return row.map((n, j) => -Math.log(((n + 1) / rowSum) / (sizeMarginal[j] / sizeGrand)))
+})
+
+type CorpusRow = { shape: number[]; prior: number; lo0: number; hi0: number; homeLo: number; open: boolean; minLo: number; sizeIdx: number }
+
+const parsedCorpus = new Map<string, { shape: number[]; n: number; homeLo: number }[]>()
 function corpusClass(cls: string) {
   let hit = parsedCorpus.get(cls)
   if (!hit) {
     hit = (CORPUS_SHAPES[cls] ?? '').split(' ').filter(Boolean).map((e) => {
-      const [s, n] = e.split('*')
-      return { shape: s.split('.').map(Number), n: Number(n) }
+      const [s, rest] = e.split('*')
+      const [n, lo] = rest.split('@')
+      return { shape: s.split('.').map(Number), n: Number(n), homeLo: lo ? Number(lo) : 54 }
     })
     parsedCorpus.set(cls, hit)
   }
   return hit
 }
 
-const lowTotal = CORPUS_LOW.reduce((a, b) => a + b, 0)
-const lowCost = CORPUS_LOW.map((n) => -Math.log((n + 0.5) / (lowTotal + 20)))
+function domContext(c: Chord, next: Chord | null): string {
+  if (!next || next.root === 'W') return 'dom_other'
+  const iv = (pitchClass(next.root) - pitchClass(c.root) + 12) % 12
+  const nc = compClass(chordTones(next.quality))
+  if (iv === 5) {
+    if (nc === 'min7' || nc === 'min' || nc === 'minmaj' || nc === 'hdim') return 'dom_min'
+    if (nc === 'maj7' || nc === 'six') return 'dom_maj'
+  }
+  if (iv === 11) return 'dom_sub'
+  return 'dom_other'
+}
 
-const corpusCache = new Map<string, { shape: number[]; prior: number }[]>()
+const corpusCache = new Map<string, CorpusRow[]>()
 /** the corpus shapes that fit this chord symbol (chordNotes), with a cost for how rarely he played each */
-function corpusShapes(c: Chord): { shape: number[]; prior: number }[] {
+function corpusShapes(c: Chord, next: Chord | null): CorpusRow[] {
   const q = c.quality
+  const t = chordTones(q)
+  const cls = compClass(t)
+  // plain dominant 7 picks from resolution-specific shapes (V7->min, V7->maj, tritone sub, other)
+  const bucket = cls === 'dom' && t.fifth === 7 && t.tensions.length === 0 ? domContext(c, next) : cls
+  // ii-7 resolving up a 4th to V7 keeps its b7 so the b7 -> 3 guide-tone line resolves cleanly
+  const iiv = cls === 'min7' && t.fifth === 7 && t.tensions.length === 0 && !!next && next.root !== 'W'
+    && (pitchClass(next.root) - pitchClass(c.root) + 12) % 12 === 5
+    && ['dom', 'alt'].includes(compClass(chordTones(next.quality)))
   const bass = c.bass ? (pitchClass(c.bass) - pitchClass(c.root) + 12) % 12 : null
-  const key = `${q}/${bass ?? ''}`
+  const key = `${q}|${bucket}|${iiv ? 1 : 0}/${bass ?? ''}`
   const hit = corpusCache.get(key)
   if (hit) return hit
   const { allowed, required, anyOf } = chordNotes(q, bass)
-  // the hand-built voicings play the chord when too few of his fit the symbol (sus and aug chords have no corpus data)
-  const rows = corpusClass(compClass(chordTones(q))).filter(({ shape }) => {
+  const filterRows = (src: string) => corpusClass(src).filter(({ shape }) => {
     const pcs = new Set(shape.map((x) => x % 12))
-    // at least two different notes, and none of the clashes the hand-built voicings avoid (a minor ninth, the root rubbing a half step)
-    return pcs.size >= 2 && !harsh(shape) && [...pcs].every((x) => allowed.has(x)) && required.every((x) => pcs.has(x))
+    // at least two different notes, no harsh clashes, and no natural+altered clash on the same degree
+    if (pcs.size < 2 || harsh(shape)) return false
+    if (iiv && !pcs.has(10)) return false
+    // 3+ note plain dominants always carry the dominant tritone (3rd + b7) so they never read as a plain triad or minor chord
+    if (cls === 'dom' && shape.length >= 3 && (!pcs.has(4) || !pcs.has(10))) return false
+    if (cls === 'dom' && ((pcs.has(2) && (pcs.has(1) || pcs.has(3))) || (pcs.has(8) && pcs.has(9)))) return false
+    return [...pcs].every((x) => allowed.has(x)) && required.every((x) => pcs.has(x))
       && (!anyOf.length || anyOf.some((x) => pcs.has(x)))
   })
+  let rows = filterRows(bucket)
+  if (rows.length < 10 && bucket !== cls) rows = filterRows(cls)
   const total = rows.reduce((a, r) => a + r.n, 0)
-  const out = rows.map(({ shape, n }) => ({ shape, prior: -Math.log(n / total) }))
+  const out = rows.map(({ shape, n, homeLo }) => {
+    const gap0 = shape[1] - shape[0]
+    const loPc = shape[0] % 12
+    // acoustic low-interval limits: close clusters stay above F3, 3rds/4ths above C3, tritones above A2,
+    // wide open shells down to E2 only when the bottom note is a stable chord tone (never a tension in the bass)
+    const bassStable = loPc === 0 || loPc === 3 || loPc === 4 || loPc === 6 || loPc === 7 || loPc === 9 || loPc === 10 || loPc === 11
+    const minLo = gap0 >= 7 && bassStable ? 40 : gap0 >= 6 && bassStable ? 45 : gap0 >= 4 ? 48 : 53
+    return {
+      shape,
+      prior: -Math.log(n / total),
+      lo0: shape[0],
+      hi0: shape[shape.length - 1],
+      homeLo,
+      open: gap0 >= 6,
+      minLo,
+      sizeIdx: Math.min(5, Math.max(0, shape.length - 2)),
+    }
+  })
   corpusCache.set(key, out)
   return out
 }
 
 // weights fitted against the recordings; the offline corpus scripts adjust them to compare settings
-export const CORPUS_TUNING = { prior: 1.2, low: 0.83, lead: 0.63, top: 0.22, anchor: 0.056, same: 0.61, noise: 1.2, minLow: 48, hold: 0.11, topSame: 0.88, rich: 2 }
+export const CORPUS_TUNING = {
+  prior: 1.0, home: 0.95, low: 0.28, anchor: 0.02, octNoise: 0.58,
+  octTopMove: 0.45, octLowMove: 0.25, lead: 0.16,
+  shapeTopMove: 0.65, shapeLowMove: 0.25, shapeLead: 0.0, shapeHome: 0.50,
+  sizePmi: 0.85, same: 1.8, noise: 1.0, minLow: 40, hold: 0.0, rich: 2,
+}
 
-/** A voicing the pianist played on this kind of chord, placed near the last one; `rich` takes four notes or more and favours five.
- * Null when the corpus has too few for the chord. */
-export function corpusVoice(c: Chord, prev: number[] | null, anchor: number, vary: boolean, random: () => number, rich = false): number[] | null {
-  const shapes = corpusShapes(c)
+/**
+ * Two-level hierarchical voicing picker:
+ * 1) For each candidate shape, sample its octave placement around its own home keyboard register + voice-leading.
+ * 2) Choose the shape from its empirical frequency, PMI texture continuity, and top-voice / inner-voice motion
+ *    (2-note left-hand shells stay neutral on top-voice motion so dropping the right hand out isn't penalized).
+ */
+export function corpusVoice(
+  c: Chord, prev: number[] | null, anchor: number, vary: boolean, random: () => number, rich = false, next: Chord | null = null,
+): number[] | null {
+  const shapes = corpusShapes(c, next)
   if (shapes.length < 3) return null
   const T = CORPUS_TUNING
   const root = pitchClass(c.root)
   let bestShape: number[] | null = null
   let bestBase = 0
   let bestCost = Infinity
-  const prevTop = prev?.length ? prev[prev.length - 1] : 0
-  for (const { shape, prior } of shapes) {
-    const span = shape[shape.length - 1]
-    for (let base = root + 24; base < 84; base += 12) {
-      const lo = base + shape[0]
-      const top = base + span
-      // no close cluster at the bottom of the left hand, where it turns to mud against the bass
-      if (lo < T.minLow || lo >= 80 || top > 88 || (lo < 53 && shape[1] - shape[0] <= 3) || (rich && shape.length < 4)) continue
-      let cost = T.prior * prior + T.low * lowCost[Math.min(lowCost.length - 1, Math.max(0, lo - 40))] + T.anchor * Math.abs(top - anchor) + (rich && shape.length < 5 ? T.rich : 0)
-      cost += Math.log(-Math.log(Math.max(1e-6, random()))) * T.noise
-      if (prev?.length) {
-        const topMove = Math.abs(top - prevTop)
-        cost += T.top * topMove + (topMove === 0 ? T.topSame : 0)
-        // the voice-leading terms only add: skip them when this placement has already lost
-        if (cost >= bestCost) continue
-        // average distance each voice moves, so fuller voicings are not penalised for having more voices
-        let lead = 0
-        let same = vary && shape.length === prev.length
-        for (let i = 0; i < shape.length; i++) {
-          const n = base + shape[i]
-          let move = 99
-          for (const p of prev) {
-            const d = n > p ? n - p : p - n
-            if (d < move) move = d
+  const hasPrev = !!(prev && prev.length)
+  const prevLo = hasPrev ? prev[0] : 0
+  const prevTop = hasPrev ? prev[prev.length - 1] : 0
+  const prevHasTop = hasPrev && prev.length >= 3
+  const prevSizeIdx = hasPrev ? Math.min(5, Math.max(0, prev.length - 2)) : 0
+  const tMoveCost = vary ? topMoveSameCost : topMoveNewCost
+  const tMoveMean = vary ? topMoveSameMean : topMoveNewMean
+  const lMoveCost = vary ? lowMoveSameCost : lowMoveNewCost
+  const pmiRow = hasPrev ? sizePmiCost[prevSizeIdx] : null
+  for (let si = 0; si < shapes.length; si++) {
+    const row = shapes[si]
+    const shape = row.shape
+    if (rich && shape.length < 4) continue
+    const loFloor = Math.max(T.minLow, row.minLo)
+    const kMin = Math.ceil((loFloor - root - row.lo0) / 12)
+    const kMax = Math.min(Math.floor((79 - root - row.lo0) / 12), Math.floor((91 - root - row.hi0) / 12))
+    if (kMin > kMax) continue
+    // exact early-exit pruning: all Level-1 terms added to Level-2 are non-negative, so skip Level 1 if static cost already loses
+    const baseShapeCost = T.prior * row.prior
+      + (pmiRow ? T.sizePmi * pmiRow[row.sizeIdx] : 0)
+      + (rich && shape.length < 5 ? T.rich : 0)
+      + Math.log(-Math.log(Math.max(1e-6, random()))) * T.noise
+    if (baseShapeCost >= bestCost) continue
+    const lCost = row.open ? lowOpenCost : lowCloseCost
+    const useTop = prevHasTop && shape.length >= 3
+    // Level 1: place this shape in an octave around its own home register
+    let chosenBase = 0
+    let chosenTm = tMoveMean
+    let chosenLm = 0
+    let chosenLead = 0
+    let chosenHome = 0
+    let chosenSame = false
+    if (kMin === kMax) {
+      // single valid octave: skip octave comparison and inner-voice lead calculation when unused in Level 2
+      chosenBase = root + kMin * 12
+      const lo = chosenBase + row.lo0
+      const top = chosenBase + row.hi0
+      chosenHome = ((lo - row.homeLo) ** 2) / 12
+      if (hasPrev) {
+        if (useTop) chosenTm = tMoveCost[Math.min(15, Math.abs(top - prevTop))]
+        chosenLm = lMoveCost[Math.min(15, Math.abs(lo - prevLo))]
+        if (T.shapeLead > 0 || vary) {
+          let lead = 0
+          chosenSame = vary && shape.length === prev!.length
+          for (let i = 0; i < shape.length; i++) {
+            const n = chosenBase + shape[i]
+            if (T.shapeLead > 0) {
+              let move = 99
+              for (let j = 0; j < prev!.length; j++) {
+                const d = n > prev![j] ? n - prev![j] : prev![j] - n
+                if (d < move) move = d
+              }
+              lead += move
+            }
+            if (chosenSame && n !== prev![i]) chosenSame = false
           }
-          lead += move
-          if (same && n !== prev[i]) same = false
+          chosenLead = lead / shape.length
         }
-        cost += T.lead * lead / shape.length + (same ? T.same : 0)
       }
-      if (cost < bestCost) {
-        bestCost = cost
-        bestBase = base
-        bestShape = shape
+    } else {
+      let bestOct = Infinity
+      for (let k = kMin; k <= kMax; k++) {
+        const base = root + k * 12
+        const lo = base + row.lo0
+        const top = base + row.hi0
+        const mid = (lo + top) >> 1
+        const lc = lCost[Math.min(lCost.length - 1, Math.max(0, lo - 40))]
+        const hc = ((lo - row.homeLo) ** 2) / 12
+        let tm = tMoveMean
+        let lm = 0
+        let meanLead = 0
+        let same = false
+        if (hasPrev) {
+          if (useTop) tm = tMoveCost[Math.min(15, Math.abs(top - prevTop))]
+          lm = lMoveCost[Math.min(15, Math.abs(lo - prevLo))]
+          if (T.lead > 0 || T.shapeLead > 0 || vary) {
+            let lead = 0
+            same = vary && shape.length === prev!.length
+            for (let i = 0; i < shape.length; i++) {
+              const n = base + shape[i]
+              if (T.lead > 0 || T.shapeLead > 0) {
+                let move = 99
+                for (let j = 0; j < prev!.length; j++) {
+                  const d = n > prev![j] ? n - prev![j] : prev![j] - n
+                  if (d < move) move = d
+                }
+                lead += move
+              }
+              if (same && n !== prev![i]) same = false
+            }
+            meanLead = lead / shape.length
+          }
+        }
+        const octScore = T.home * hc + T.low * lc + T.anchor * Math.abs(mid - anchor)
+          + T.octTopMove * tm + T.octLowMove * lm + T.lead * meanLead
+          + Math.log(-Math.log(Math.max(1e-6, random()))) * T.octNoise
+        if (octScore < bestOct) {
+          bestOct = octScore
+          chosenBase = base
+          chosenTm = tm
+          chosenLm = lm
+          chosenLead = meanLead
+          chosenHome = hc
+          chosenSame = same
+        }
       }
+    }
+    // Level 2: pick the shape from its own empirical prior + PMI texture continuity + voice-leading
+    const shapeCost = baseShapeCost
+      + T.shapeTopMove * chosenTm + T.shapeLowMove * chosenLm + T.shapeLead * chosenLead + T.shapeHome * chosenHome
+      + (chosenSame ? T.same : 0)
+    if (shapeCost < bestCost) {
+      bestCost = shapeCost
+      bestBase = chosenBase
+      bestShape = shape
     }
   }
   return bestShape ? bestShape.map((s) => bestBase + s) : null

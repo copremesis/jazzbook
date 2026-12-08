@@ -430,9 +430,11 @@ describe('voicings from the recorded pianist', () => {
         expect([...rel].filter((x) => !allowed.has(x)), where).toEqual([])
         expect(required.filter((x) => !rel.has(x)), where).toEqual([])
         if (anyOf.length) expect(anyOf.some((x) => rel.has(x)), where).toBe(true)
-        expect(v[0], where).toBeGreaterThanOrEqual(48)
-        // no second or minor third at the bottom under F3
-        expect(v[0] < 53 && v[1] - v[0] <= 3, where).toBe(false)
+        expect(v[0], where).toBeGreaterThanOrEqual(40)
+        // acoustic low-interval limits: wide open shells below C3, no close clusters below F3
+        if (v[0] < 45) expect(v[1] - v[0], where).toBeGreaterThanOrEqual(7)
+        else if (v[0] < 48) expect(v[1] - v[0], where).toBeGreaterThanOrEqual(6)
+        else if (v[0] < 53) expect(v[1] - v[0], where).toBeGreaterThan(3)
         if (rich) expect(v.length, where).toBeGreaterThanOrEqual(4)
         expect(rel.size, where).toBeGreaterThanOrEqual(2)
       }

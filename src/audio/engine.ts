@@ -257,8 +257,11 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
       // a chord is rolled a hair from the bottom up (a guitar strums), and its top voice sings a little louder
       const roll = n.track === 'chords' ? ROLL[instrument] ?? 0 : 0
       const top = n.notes.length > 2 ? Math.max(...n.notes) : -1
-      for (const [i, midi] of [...n.notes].sort((x, y) => x - y).entries())
-        events.push({ time: at + n.t * spb + i * roll, kind: 'note', track: n.track, inst: instrument, midi, dur: Math.max(0.05, n.d * spb - i * roll), vel: midi === top ? Math.min(1, n.v + 0.07) : n.v })
+      for (const [i, midi] of [...n.notes].sort((x, y) => x - y).entries()) {
+        // top voice sings slightly louder; wide open left-hand bass notes below C3 sit softer against the upright bass
+        const vel = midi === top ? Math.min(1, n.v + 0.07) : n.track === 'chords' && midi < 48 ? n.v * 0.84 : n.v
+        events.push({ time: at + n.t * spb + i * roll, kind: 'note', track: n.track, inst: instrument, midi, dur: Math.max(0.05, n.d * spb - i * roll), vel })
+      }
     }
     if (inst('drums')) for (const d of drums) events.push({ time: at + d.t * spb, kind: 'drum', drum: d.drum, vel: d.v })
   }
@@ -300,12 +303,21 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     // the last bar of a loop block leads back into the loop's first bar; an endless one into the next chorus
     const nextIdx = nextSlot ?? (s.loop ? { measure: Math.min(s.loop[0], s.loop[1]), chorus: chorus + 1 } : forever ? { measure: expandForm(measures, { first: false, last: false })[0] ?? 0, chorus: chorus + 1 } : undefined)
     let next: Chord | null = null
+    let afterNext: Chord | null = null
     if (nextIdx) {
       const nc = resolvedChords(measures, nextIdx.measure)
       // in the next chorus's key; a bar that starts by holding this chord leads into this chord
       const ntp = s.transpose + practiceShift(s.practiceTranspose, nextIdx.chorus)
-      if (nc.length && nc[0].beat === 0) next = nc[0].chord ? transposeChord(nc[0].chord, ntp, useSharps(keyAt(ntp))) : null
-      else next = effective.length ? effective[effective.length - 1].chord : null
+      const nSharps = useSharps(keyAt(ntp))
+      if (nc.length && nc[0].beat === 0) {
+        next = nc[0].chord ? transposeChord(nc[0].chord, ntp, nSharps) : null
+        if (nc.length > 1 && nc[1].chord) afterNext = transposeChord(nc[1].chord, ntp, nSharps)
+        else if (slots[i + 2]) {
+          const nc2 = resolvedChords(measures, slots[i + 2].measure)
+          const ntp2 = s.transpose + practiceShift(s.practiceTranspose, slots[i + 2].chorus)
+          if (nc2.length && nc2[0].chord) afterNext = transposeChord(nc2[0].chord, ntp2, useSharps(keyAt(ntp2)))
+        }
+      } else next = effective.length ? effective[effective.length - 1].chord : null
     } else if (final) {
       finalChord = endingChord(effective.length ? effective[effective.length - 1].chord : null, keyAt(transpose), style, sharps)
       finalBeats = m.beats
@@ -352,6 +364,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
         chords: effective,
         beats: m.beats,
         next,
+        afterNext,
         barInPhrase: pos,
         first: phrased ? !!m.section || i === 0 || group(slots[i - 1]) !== group(slot) : k === startAt && firstPass === 0,
         lastOfChorus: phrased && newGroup,
