@@ -29,7 +29,11 @@ export interface PlaySettings {
   comping: 'sparse' | 'normal' | 'busy'
   /** in swing, the bass plays half notes through the head (band arrangement) and walks from the solos */
   twoFeel: boolean
-  practiceTempo: number // bpm added each chorus
+  practiceTempo: number // bpm the tempo moves each chorus (0 = off)
+  /** which way the practice tempo moves: up, down, or up for `practiceTempoUp` choruses and back down */
+  practiceTempoMode: 'up' | 'down' | 'updown'
+  /** in 'updown', the choruses climbing before the tempo comes back down */
+  practiceTempoUp: number
   practiceTranspose: number // semitones added each chorus (0 = off)
   countIn: 'off' | '1' | '2'
   /** level of the count-in and metronome clicks */
@@ -63,6 +67,8 @@ export const DEFAULT_SETTINGS: PlaySettings = {
   comping: 'normal',
   twoFeel: false,
   practiceTempo: 0,
+  practiceTempoMode: 'up',
+  practiceTempoUp: 2,
   practiceTranspose: 0,
   countIn: '1',
   countInVolume: 0.8,
@@ -131,9 +137,9 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
   // the play-order index of order[0]: a block of an endless performance starts further into it
   let base = 0
   let order: { measure: number; chorus: number }[]
-  if (s.loop) order = loopOrder(measures, s.loop, practiceTempoAt(baseTempo, s.practiceTempo, firstPass), firstPass)
+  if (s.loop) order = loopOrder(measures, s.loop, practiceTempoAt(baseTempo, s, firstPass), firstPass)
   else if (forever) {
-    const blk = foreverBlock(measures, firstPass, startAt, (c) => practiceTempoAt(baseTempo, s.practiceTempo, c))
+    const blk = foreverBlock(measures, firstPass, startAt, (c) => practiceTempoAt(baseTempo, s, c))
     order = blk.order
     base = blk.base
     startAt = blk.startAt
@@ -234,7 +240,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
   const firstM = measures[slots[0]?.measure ?? 0]
   const beatsPerBar = firstM ? Math.max(2, Math.round(firstM.beats)) : 4
   const ciBars = s.countIn === 'off' ? 0 : Number(s.countIn)
-  const startTempo = practiceTempoAt(baseTempo, s.practiceTempo, slots[0]?.chorus ?? 0)
+  const startTempo = practiceTempoAt(baseTempo, s, slots[0]?.chorus ?? 0)
   const spbStart = 60 / startTempo
   for (let b = 0; b < ciBars * beatsPerBar; b++) {
     if (countInClick(ciBars, beatsPerBar, b)) events.push(click(s, time, b % beatsPerBar === 0, b, 1))
@@ -262,7 +268,7 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
     const { measure: mi, chorus, k } = slot
     const nextSlot = slots[i + 1]
     const m = measures[mi]
-    const tempo = practiceTempoAt(baseTempo, s.practiceTempo, chorus)
+    const tempo = practiceTempoAt(baseTempo, s, chorus)
     const spb = 60 / tempo
     const transpose = s.transpose + practiceShift(s.practiceTranspose, chorus)
     const sharps = useSharps(keyAt(transpose))
@@ -433,11 +439,25 @@ export function formOrder(measures: Measure[], repeats: number): { measure: numb
 
 const ROLL: Record<string, number> = { guitar: 0.012, piano: 0.003, epiano: 0.002, vibes: 0.002 }
 
-/** Practice tempo climbs each chorus (or loop pass) but stops at a playable ceiling. */
+/**
+ * The practice tempo of a chorus (or loop pass): it climbs, drops, or climbs for
+ * `practiceTempoUp` choruses and comes back down to the start (120, 140, 160, 140, 120, 140...),
+ * staying between a playable floor and ceiling.
+ */
 export const MAX_PRACTICE_TEMPO = 360
-function practiceTempoAt(base: number, step: number, chorus: number): number {
-  const t = base + step * chorus
-  return step > 0 ? Math.min(t, Math.max(base, MAX_PRACTICE_TEMPO)) : t
+/** the slowest a tempo slows down to: the bottom of a metronome, still a pulse you can feel (a slower tune starts and stays at its own tempo) */
+export const MIN_PRACTICE_TEMPO = 40
+export function practiceTempoAt(base: number, s: Pick<PlaySettings, 'practiceTempo' | 'practiceTempoMode' | 'practiceTempoUp'>, chorus: number): number {
+  const step = s.practiceTempo
+  if (!(step > 0)) return base
+  if (s.practiceTempoMode === 'down') return Math.max(base - step * chorus, Math.min(base, MIN_PRACTICE_TEMPO))
+  let n = chorus
+  if (s.practiceTempoMode === 'updown') {
+    const up = Math.max(1, Math.round(s.practiceTempoUp) || 1)
+    n = chorus % (2 * up)
+    if (n > up) n = 2 * up - n
+  }
+  return Math.min(base + step * n, Math.max(base, MAX_PRACTICE_TEMPO))
 }
 
 /** `practiceTranspose` value that moves to a random key each chorus */

@@ -179,6 +179,9 @@ export function mergePrefs(saved: SavedPrefs | undefined): AppPrefs {
   }
   if (typeof play.clickBackbeat !== 'boolean') play.clickBackbeat = DEFAULT_SETTINGS.clickBackbeat
   if (!['sparse', 'normal', 'busy'].includes(play.comping)) play.comping = DEFAULT_SETTINGS.comping
+  // "speed up each chorus" from before the tempo could also slow down: a step set means speed up
+  if (!['up', 'down', 'updown'].includes(play.practiceTempoMode)) play.practiceTempoMode = 'up'
+  if (!(typeof play.practiceTempoUp === 'number' && play.practiceTempoUp >= 1)) play.practiceTempoUp = DEFAULT_SETTINGS.practiceTempoUp
   if (!CLICK_SOUNDS.some((c) => c.id === play.click1)) play.click1 = DEFAULT_SETTINGS.click1
   if (!CLICK_SOUNDS.some((c) => c.id === play.click2)) play.click2 = DEFAULT_SETTINGS.click2
   const merged = { ...DEFAULT_PREFS, ...prefs, play, version: DEFAULT_PREFS.version }
