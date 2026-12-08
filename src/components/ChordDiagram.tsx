@@ -93,20 +93,24 @@ function Fretboard({ frets, tuning, leftHanded }: { frets: (number | null)[] | n
   const strings = tuning.length
   const fretted = frets.filter((f): f is number => f !== null && f > 0)
   const min = fretted.length ? Math.min(...fretted) : 1
-  const start = Math.max(...(fretted.length ? fretted : [1])) <= 4 ? 1 : min
+  const max = Math.max(...(fretted.length ? fretted : [1]))
+  const start = max <= 4 ? 1 : min
+  // four frets, five for the rare jazz shape that reaches that far
+  const rows = Math.max(4, max - start + 1)
+  const bottom = 18 + rows * 20
   const W = 20 + (strings - 1) * 16
   // left-handed: the mirror image, lowest string on the right
   const sx = (s: number) => 10 + (leftHanded ? strings - 1 - s : s) * 16
   const fy = (f: number) => 18 + (f - start + 0.5) * 20
   return (
     // symmetric side margins, so the grid sits centered and the fret number fits in the right one, clear of a dot on the edge string
-    <svg className="fretboard" viewBox={`-16 0 ${W + 32} 106`}>
+    <svg className="fretboard" viewBox={`-16 0 ${W + 32} ${bottom + 8}`}>
       {start === 1 ? <rect x={10} y={16} width={(strings - 1) * 16} height={3} /> : <text x={10 + (strings - 1) * 16 + 16} y={fy(start) + 4} className="fret-num">{start}</text>}
-      {Array.from({ length: 5 }, (_, k) => (
+      {Array.from({ length: rows + 1 }, (_, k) => (
         <line key={k} x1={sx(0)} x2={sx(strings - 1)} y1={18 + k * 20} y2={18 + k * 20} />
       ))}
       {Array.from({ length: strings }, (_, s) => (
-        <line key={s} x1={sx(s)} x2={sx(s)} y1={18} y2={98} />
+        <line key={s} x1={sx(s)} x2={sx(s)} y1={18} y2={bottom} />
       ))}
       {frets.map((f, s) =>
         f === null ? (
