@@ -190,7 +190,8 @@ export function usePaneWidth(key: string, min: number, max: number, share = 1) {
 }
 
 // Places a popover at (x, y), then moves it so its measured box stays 12px inside the window.
-export function useOnScreen<T extends HTMLElement>(x: number, y: number, deps: unknown[] = []) {
+// `alignRight`: x is where its right edge goes (under a toolbar button's right edge).
+export function useOnScreen<T extends HTMLElement>(x: number, y: number, deps: unknown[] = [], alignRight = false) {
   const ref = useRef<T>(null)
   const [pos, setPos] = useState({ left: x, top: y })
   // measure again when the window changes size (a phone turned sideways with a menu open)
@@ -206,10 +207,10 @@ export function useOnScreen<T extends HTMLElement>(x: number, y: number, deps: u
     const r = el.getBoundingClientRect()
     const m = 12
     setPos({
-      left: Math.max(m, Math.min(x, innerWidth - r.width - m)),
+      left: Math.max(m, Math.min(alignRight ? x - r.width : x, innerWidth - r.width - m)),
       top: Math.max(m, Math.min(y, innerHeight - r.height - m)),
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [x, y, size, ...deps])
+  }, [x, y, size, alignRight, ...deps])
   return [ref, pos] as const
 }

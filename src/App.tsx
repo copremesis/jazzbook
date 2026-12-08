@@ -1197,7 +1197,7 @@ export default function App() {
                 onClick={(e) => {
                   e.stopPropagation()
                   const r = e.currentTarget.getBoundingClientRect()
-                  setDiagramMenu({ x: r.right - 220, y: r.bottom + 6 })
+                  setDiagramMenu({ x: r.right, y: r.bottom + 6 })
                 }}
               >
                 <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M5 8h14M9.6 3v18M14.4 3v18" stroke="currentColor" strokeWidth="1.2" /><circle cx="9.6" cy="11" r="1.6" /><circle cx="14.4" cy="14" r="1.6" /></svg>
@@ -1635,7 +1635,8 @@ function NavIcon({ kind }: { kind: string }) {
 
 /** picks how chord diagrams show: every choice listed, the current one checked */
 function DiagramMenu({ x, y, value, onPick, onClose }: { x: number; y: number; value: AppPrefs['diagrams']; onPick: (mode: AppPrefs['diagrams']) => void; onClose: (refocus: boolean) => void }) {
-  const [ref, pos] = useOnScreen<HTMLDivElement>(x, y)
+  // x is the button's right edge: the menu lines up under it
+  const [ref, pos] = useOnScreen<HTMLDivElement>(x, y, [], true)
   // the latest onClose, so the app redrawing while the menu is open (the player ticking) doesn't move focus back
   const close = useRef(onClose)
   close.current = onClose
