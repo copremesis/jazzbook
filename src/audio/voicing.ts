@@ -243,7 +243,7 @@ export function compClass(t: ChordTones): string {
  * allowed only where they cannot contradict it (no 9 beside a b9 or #9, no 13 beside a b13 or #5, no b13 beside a 13,
  * no plain fifth beside an altered one), and a plain triad also takes the seventh a jazz pianist adds to it.
  */
-export function chordNotes(q: string): { allowed: Set<number>; required: number[]; anyOf: number[] } {
+export function chordNotes(q: string, bass: number | null = null): { allowed: Set<number>; required: number[]; anyOf: number[] } {
   const t = chordTones(q)
   const written = chordIntervals(q)
   const alt = /alt/.test(q)
@@ -264,6 +264,8 @@ export function chordNotes(q: string): { allowed: Set<number>; required: number[
   }
   if (t.fifth !== 7) allowed.delete(7)
   const required = written.filter((x) => x !== 0 && x !== 7 && !(alt && altered.includes(x)))
+  // a slash chord's bass (as an interval above the root): no added note a half step from it
+  if (bass !== null) for (const x of [...allowed]) if (!written.includes(x) && ((x - bass + 12) % 12 === 1 || (bass - x + 12) % 12 === 1)) allowed.delete(x)
   return { allowed, required, anyOf: alt ? altered : [] }
 }
 
@@ -287,20 +289,25 @@ const corpusCache = new Map<string, { shape: number[]; prior: number }[]>()
 /** the corpus shapes that fit this chord symbol (chordNotes), with a cost for how rarely he played each */
 function corpusShapes(c: Chord): { shape: number[]; prior: number }[] {
   const q = c.quality
-  const hit = corpusCache.get(q)
+  const bass = c.bass ? (pitchClass(c.bass) - pitchClass(c.root) + 12) % 12 : null
+  const key = `${q}/${bass ?? ''}`
+  const hit = corpusCache.get(key)
   if (hit) return hit
-  const { allowed, required, anyOf } = chordNotes(q)
+  const { allowed, required, anyOf } = chordNotes(q, bass)
   // the hand-built voicings play the chord when too few of his fit the symbol (sus and aug chords have no corpus data)
   const rows = corpusClass(compClass(chordTones(q))).filter(({ shape }) => {
     const pcs = new Set(shape.map((x) => x % 12))
-    return [...pcs].every((x) => allowed.has(x)) && required.every((x) => pcs.has(x)) && (!anyOf.length || anyOf.some((x) => pcs.has(x)))
+    // at least two different notes, and none of the clashes the hand-built voicings avoid (a minor ninth, the root rubbing a half step)
+    return pcs.size >= 2 && !harsh(shape) && [...pcs].every((x) => allowed.has(x)) && required.every((x) => pcs.has(x))
+      && (!anyOf.length || anyOf.some((x) => pcs.has(x)))
   })
   const total = rows.reduce((a, r) => a + r.n, 0)
   const out = rows.map(({ shape, n }) => ({ shape, prior: -Math.log(n / total) }))
-  corpusCache.set(q, out)
+  corpusCache.set(key, out)
   return out
 }
 
+// weights fitted against the recordings; the offline corpus scripts adjust them to compare settings
 export const CORPUS_TUNING = { prior: 1.2, low: 0.83, lead: 0.63, top: 0.22, anchor: 0.056, same: 0.61, noise: 1.2, minLow: 48, hold: 0.11, topSame: 0.88, rich: 2 }
 
 /** A voicing the pianist played on this kind of chord, placed near the last one; `rich` takes four notes or more and favours five.

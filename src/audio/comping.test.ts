@@ -315,13 +315,14 @@ describe('voicings from the recorded pianist', () => {
         // no second or minor third at the bottom under F3
         expect(v[0] < 53 && v[1] - v[0] <= 3, where).toBe(false)
         if (rich) expect(v.length, where).toBeGreaterThanOrEqual(4)
+        expect(rel.size, where).toBeGreaterThanOrEqual(2)
       }
     }
     expect(voiced).toBeGreaterThan(1000)
   })
   test('the symbol decides the notes', () => {
     const has = (q: string, x: number) => chordNotes(q).allowed.has(x)
-    // C11 is a suspended sound and C9#5 keeps its natural ninth
+    // C11 keeps its 11th and C9#5 its natural ninth
     expect(chordNotes('11').required).toEqual(expect.arrayContaining([5]))
     expect(chordNotes('9#5').required).toEqual(expect.arrayContaining([2, 8]))
     expect(has('9#5', 1) || has('9#5', 3) || has('9#5', 7) || has('9#5', 9)).toBe(false)
@@ -332,5 +333,8 @@ describe('voicings from the recorded pianist', () => {
     expect(has('-6', 10)).toBe(false)
     expect(chordNotes('-^7').required).toContain(11)
     expect(chordNotes('alt').anyOf.length).toBeGreaterThan(1)
+    // over a slash bass, no added note a half step from it: C/Bb takes no major 7th, C-/Ab no natural 6th
+    expect(chordNotes('', 10).allowed.has(11)).toBe(false)
+    expect(chordNotes('-', 8).allowed.has(9)).toBe(false)
   })
 })

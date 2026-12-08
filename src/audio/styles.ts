@@ -512,28 +512,31 @@ const FIGURES = CORPUS_RHYTHMS.map(([sig, fig, n]) => ({
   n,
 }))
 const FIGURE_MEAN = FIGURES.reduce((a, f) => a + f.hits.length * f.n, 0) / Math.max(1, FIGURES.reduce((a, f) => a + f.n, 0))
+// weights fitted against the recordings; the offline corpus scripts adjust them (and switch the corpus off) to compare
 export const RHYTHM_TUNING = { mismatch: 1.1, spread: 1.3, normalSpread: 2, energy: 2.5, density: 2.6, sparse: 2.1, corpus: true }
 const figureWeights = new Map<string, number[]>()
 
 /** the next two-bar figure: one he played over chords that changed where these do, about as busy as the moment wants */
 function chooseRhythm(energy: number, head: boolean, tempo: number, density: number, changes: number[] | null) {
   if (RHYTHM_TUNING.corpus && FIGURES.length && changes) {
-    const key = changes.join('.')
-    let base = figureWeights.get(key)
-    if (!base) {
+    // busier as the band builds, lighter in the head and at fast tempos; the density setting moves it further and holds it tighter
+    const target = Math.max(1.4, FIGURE_MEAN + (energy - .55) * RHYTHM_TUNING.energy - (head ? .5 : 0) - Math.max(0, tempo - 180) / 60
+      + density * (density < 0 ? RHYTHM_TUNING.sparse : RHYTHM_TUNING.density))
+    const spread = density === 0 ? RHYTHM_TUNING.normalSpread : RHYTHM_TUNING.spread
+    // weights depend only on the change pattern and the target, which is rounded so they can be reused
+    const key = `${changes.join('.')}|${Math.round(target * 4)}|${spread}|${RHYTHM_TUNING.mismatch}`
+    let weights = figureWeights.get(key)
+    if (!weights) {
       const want = new Set(changes)
-      base = FIGURES.map((f) => {
+      const goal = Math.round(target * 4) / 4
+      weights = FIGURES.map((f) => {
         let miss = 0
         for (const x of want) if (!f.changes.has(x)) miss++
         for (const x of f.changes) if (!want.has(x)) miss++
-        return f.n * Math.exp(-RHYTHM_TUNING.mismatch * miss)
+        return f.n * Math.exp(-RHYTHM_TUNING.mismatch * miss - ((f.hits.length - goal) ** 2) / (2 * spread ** 2))
       })
-      figureWeights.set(key, base)
+      figureWeights.set(key, weights)
     }
-    // busier as the band builds, lighter in the head and at fast tempos; the density setting moves it further and holds it tighter
-    const target = FIGURE_MEAN + (energy - .55) * RHYTHM_TUNING.energy - (head ? .5 : 0) - Math.max(0, tempo - 180) / 50 + density * (density < 0 ? RHYTHM_TUNING.sparse : RHYTHM_TUNING.density)
-    const spread = density === 0 ? RHYTHM_TUNING.normalSpread : RHYTHM_TUNING.spread
-    const weights = base.map((w, i) => w * Math.exp(-((FIGURES[i].hits.length - target) ** 2) / (2 * spread ** 2)))
     compRhythm = FIGURES[weightedIndex(weights)].hits
     return
   }
