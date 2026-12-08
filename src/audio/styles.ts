@@ -1,8 +1,9 @@
 // Accompaniment styles: turn a measure of chords into note and drum events.
 import { bassNote, chordTones, pitchClass, voiceChord, type Chord } from '../lib/chords'
-import { swingVoice, voiceFor, type VoiceMode } from './voicing'
+import { CORPUS_TUNING, corpusVoice, swingVoice, voiceFor, type VoiceMode } from './voicing'
 import type { Drum } from './drums'
 import { COMP_RHYTHMS } from './compRhythms'
+import { CORPUS_RHYTHMS } from './compCorpus'
 
 export type Track = 'chords' | 'pad' | 'bass' | 'drums'
 
@@ -155,6 +156,8 @@ export interface MeasureInput {
   drumSolo?: boolean // trading fours: the drums play alone
   soloBar?: number // which bar of the drummer's four (0-3)
   final?: boolean // last bar before the ending
+  /** beats (from this bar's start) where chords start over the next bars, for matching comping figures */
+  ahead?: number[]
 }
 
 /** intro: the band plays the last bars in; head: the tune (lighter comping); solo: choruses that build; out: the last head */
@@ -491,7 +494,8 @@ function rootFifthBass(m: MeasureInput, out: NoteEvent[], pattern: [number, 'r' 
   }
 }
 
-// Voicing sizes and spreads from scripts/swing-reference.json; rhythms come from compRhythms.ts.
+// Voicing sizes and spreads from scripts/swing-reference.json, for chords the corpus lacks; rhythms come from compCorpus.ts
+// (compRhythms.ts when a bar has no look-ahead).
 const COMP_SIZE = [13, 23, 38, 21, 5]
 const COMP_SPREAD = [8, 11, 12, 14, 16, 19, 22]
 let compTie = false
@@ -501,8 +505,37 @@ let compRhythm: number[][] = []
 let compRhythmIndex = -1
 const RHYTHMS = COMP_RHYTHMS.map((r) => r.split(' ').map((h) => [parseInt(h[0], 16), Number(h.slice(1))]))
 
-/** the next two-bar figure: about as busy as the moment wants, sometimes the same one again */
-function chooseRhythm(energy: number, head: boolean, tempo: number, density: number) {
+// Two-bar figures from a pianist comping 40 standards (compCorpus.ts), each with the beats its chords changed on.
+const FIGURES = CORPUS_RHYTHMS.map(([sig, fig, n]) => ({
+  changes: new Set(sig ? sig.split('.').map(Number) : []),
+  hits: fig ? fig.split(' ').map((h) => [parseInt(h[0], 16), Number(h.slice(1))]) : [],
+  n,
+}))
+const FIGURE_MEAN = FIGURES.reduce((a, f) => a + f.hits.length * f.n, 0) / Math.max(1, FIGURES.reduce((a, f) => a + f.n, 0))
+export const RHYTHM_TUNING = { mismatch: 1.1, spread: 1.3, density: 2.6, corpus: true }
+const figureWeights = new Map<string, number[]>()
+
+/** the next two-bar figure: one he played over chords that changed where these do, about as busy as the moment wants */
+function chooseRhythm(energy: number, head: boolean, tempo: number, density: number, changes: number[] | null) {
+  if (RHYTHM_TUNING.corpus && FIGURES.length && changes) {
+    const key = changes.join('.')
+    let base = figureWeights.get(key)
+    if (!base) {
+      const want = new Set(changes)
+      base = FIGURES.map((f) => {
+        let miss = 0
+        for (const x of want) if (!f.changes.has(x)) miss++
+        for (const x of f.changes) if (!want.has(x)) miss++
+        return f.n * Math.exp(-RHYTHM_TUNING.mismatch * miss)
+      })
+      figureWeights.set(key, base)
+    }
+    const target = FIGURE_MEAN + (energy - .55) * 2 - (head ? .4 : 0) - Math.max(0, tempo - 200) / 60 + density * RHYTHM_TUNING.density
+    const weights = density === 0 ? base : base.map((w, i) => w * Math.exp(-((FIGURES[i].hits.length - target) ** 2) / (2 * RHYTHM_TUNING.spread ** 2)))
+    compRhythmIndex = weightedIndex(weights)
+    compRhythm = FIGURES[compRhythmIndex].hits
+    return
+  }
   if (compRhythmIndex >= 0 && rand() < .16) return
   const normal = 2.4 + energy * 3 - (head ? .6 : 0) - Math.max(0, tempo - 180) / 60
   const target = density < 0 ? normal * .45 : normal + density * 2.4
@@ -554,7 +587,7 @@ function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
     if (m.first || m.barInPhrase === 0) compClock = 0
     const head = m.role === 'head' || m.role === 'intro'
     for (let at = 0; at < B;) {
-      if (compClock === 0) chooseRhythm(energy, head, tempo, m.density ?? 0)
+      if (compClock === 0) chooseRhythm(energy, head, tempo, m.density ?? 0, m.ahead ? m.ahead.filter((x) => x >= at - 1e-6 && x < at + 8 - 1e-6).map((x) => Math.round(x - at)) : null)
       const span = Math.min(B - at, 8 - compClock)
       for (const [slot, eighths] of compRhythm) {
         const pos = slot / 2 - compClock
@@ -609,7 +642,7 @@ function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
       ?? (push || !m.blockEnd && m.next && keyOf(m.next) === k ? B + Math.min(.9, B / 4) : B)
     const end = Math.min(boundary, hits[i + 1] ?? Infinity)
     const written = rings.get(t)
-    const length = written === 1 ? .1 + rand() ** 1.5 * (tempo >= 150 ? .2 : .26)
+    const length = written === 1 ? (RHYTHM_TUNING.corpus ? .1 + rand() ** 1.3 * .5 : .1 + rand() ** 1.5 * (tempo >= 150 ? .2 : .26))
       : written ? written / 2 * (.7 + rand() * .3)
         : rand() < (push ? .53 : .19) ? .59 + rand() * 1.17 : .09 + rand() ** 1.8 * (tempo >= 150 ? .28 : .34)
     const d = Math.max(.09, Math.min(end - time - .042, length))
@@ -618,8 +651,8 @@ function swingComp(m: MeasureInput, out: NoteEvent[], tempo: number) {
     const spread = pick(COMP_SPREAD) + (m.rich ? 3 : 0)
     const top = compTop + Math.floor(rand() * 11) - 5
     const same = prevVoiced === k
-    const holdShape = same && prevVoicing && rand() < (t - compLast < .9 ? .48 : .19)
-    const notes = holdShape ? prevVoicing! : swingVoice(c, prevVoicing, size, top, spread, same, rand)
+    const holdShape = same && prevVoicing && rand() < (t - compLast < .9 ? .48 : .19) * (RHYTHM_TUNING.corpus ? CORPUS_TUNING.hold : 1)
+    const notes = holdShape ? prevVoicing! : (RHYTHM_TUNING.corpus ? corpusVoice(c, prevVoicing, top, same, rand, m.rich) : null) ?? swingVoice(c, prevVoicing, size, top, spread, same, rand)
     prevVoicing = notes
     prevVoiced = k
     compLast = t

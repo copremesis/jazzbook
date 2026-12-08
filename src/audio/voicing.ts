@@ -2,7 +2,8 @@
 // Jazz: the two classic rootless left-hand forms (3-5-7-9 and 7-9-3-5 style, as in Bill Evans
 // and Wynton Kelly comping), chosen per chord for the smoothest move from the last voicing,
 // which gives the A/B/A alternation through a ii-V-I. Pop: close triads and sevenths with the root.
-import { chordTones, pitchClass, type Chord } from '../lib/chords'
+import { chordIntervals, chordTones, pitchClass, type Chord, type ChordTones } from '../lib/chords'
+import { CORPUS_LOW, CORPUS_SHAPES } from './compCorpus'
 
 export type VoiceMode = 'jazz' | 'pop'
 
@@ -213,4 +214,123 @@ export function swingVoice(
     }
   }
   return best.length ? best : voiceFor(c, prev, 'jazz')
+}
+
+// ---------------- corpus voicings ----------------
+// Shapes a working pianist played on each chord type (src/audio/compCorpus.ts), placed for the
+// smoothest move from the last voicing and the register he comps in.
+
+/** the chord types the corpus is grouped by; mirrors chordclass.py in the corpus scripts */
+export function compClass(t: ChordTones): string {
+  if (t.sus) return 'sus'
+  if (t.third === 4) {
+    if (t.fifth === 8 && t.seventh === null) return 'aug'
+    if (t.seventh === 11) return 'maj7'
+    if (t.seventh === 10) return t.fifth === 8 || t.tensions.some((x) => x === 1 || x === 3 || x === 8) ? 'alt' : 'dom'
+    return 'six'
+  }
+  if (t.third === 3) {
+    if (t.fifth === 6) return t.seventh === 10 ? 'hdim' : 'dim'
+    if (t.seventh === 11) return 'minmaj'
+    return t.seventh === 10 ? 'min7' : 'min'
+  }
+  return 'other'
+}
+
+const CLASS_ALLOWED: Record<string, number[]> = {
+  maj7: [0, 2, 4, 6, 7, 9, 11], six: [0, 2, 4, 6, 7, 9, 11], dom: [0, 2, 4, 6, 7, 9, 10],
+  alt: [0, 1, 3, 4, 6, 8, 10], sus: [0, 2, 5, 7, 9, 10], min7: [0, 2, 3, 5, 7, 9, 10],
+  min: [0, 2, 3, 5, 7, 9, 10, 11], minmaj: [0, 2, 3, 5, 7, 9, 11], hdim: [0, 2, 3, 5, 6, 8, 10],
+  dim: [0, 2, 3, 5, 6, 8, 9, 11], aug: [0, 2, 4, 6, 8, 10],
+}
+
+const parsedCorpus = new Map<string, { shape: number[]; n: number }[]>()
+function corpusClass(cls: string) {
+  let hit = parsedCorpus.get(cls)
+  if (!hit) {
+    hit = (CORPUS_SHAPES[cls] ?? '').split(' ').filter(Boolean).map((e) => {
+      const [s, n] = e.split('*')
+      return { shape: s.split('.').map(Number), n: Number(n) }
+    })
+    parsedCorpus.set(cls, hit)
+  }
+  return hit
+}
+
+const lowTotal = CORPUS_LOW.reduce((a, b) => a + b, 0)
+const lowCost = CORPUS_LOW.map((n) => -Math.log((n + 0.5) / (lowTotal + 20)))
+
+const corpusCache = new Map<string, { shape: number[]; prior: number }[]>()
+/** the corpus shapes that fit this chord symbol, with a cost for how rarely he played each */
+function corpusShapes(c: Chord): { shape: number[]; prior: number }[] {
+  const q = c.quality
+  const hit = corpusCache.get(q)
+  if (hit) return hit
+  const t = chordTones(q)
+  const cls = compClass(t)
+  const allowed = new Set([...(CLASS_ALLOWED[cls] ?? []), ...chordIntervals(q)])
+  // the alterations the symbol asks for (b9, #9, #11, b13, a raised fifth): voicings that show one come first
+  const asked = [...t.tensions.filter((x) => x === 1 || x === 3 || x === 6 || x === 8), ...(t.fifth !== 7 ? [t.fifth] : [])]
+  const guide = [t.third ?? 5, ...(t.seventh !== null ? [t.seventh] : [])]
+  const rows = corpusClass(cls).filter(({ shape }) => shape.every((n) => allowed.has(n % 12)))
+  const total = rows.reduce((a, r) => a + r.n, 0)
+  const out = rows.map(({ shape, n }) => {
+    let prior = -Math.log(n / total)
+    if (asked.length && !asked.some((x) => shape.some((s) => s % 12 === x))) prior += 1.6
+    if (!guide.some((g) => shape.some((s) => s % 12 === g))) prior += 2.5
+    return { shape, prior }
+  })
+  corpusCache.set(q, out)
+  return out
+}
+
+export const CORPUS_TUNING = { prior: 1.2, low: 0.83, lead: 0.63, top: 0.22, anchor: 0.056, same: 0.61, noise: 1.2, minLow: 43, hold: 0.11, topSame: 0.88, rich: 2 }
+
+/** A voicing the pianist played on this kind of chord, placed near the last one; `rich` favours his five- and six-note ones.
+ * Null when the corpus has too few for the chord. */
+export function corpusVoice(c: Chord, prev: number[] | null, anchor: number, vary: boolean, random: () => number, rich = false): number[] | null {
+  const shapes = corpusShapes(c)
+  if (shapes.length < 3) return null
+  const T = CORPUS_TUNING
+  const root = pitchClass(c.root)
+  let bestShape: number[] | null = null
+  let bestBase = 0
+  let bestCost = Infinity
+  const prevTop = prev?.length ? prev[prev.length - 1] : 0
+  for (const { shape, prior } of shapes) {
+    const span = shape[shape.length - 1]
+    for (let base = root + 24; base < 84; base += 12) {
+      const lo = base + shape[0]
+      const top = base + span
+      if (lo < T.minLow || lo >= 80 || top > 88) continue
+      let cost = T.prior * prior + T.low * lowCost[lo - 40] + T.anchor * Math.abs(top - anchor) + (rich && shape.length < 5 ? T.rich : 0)
+      cost += Math.log(-Math.log(Math.max(1e-6, random()))) * T.noise
+      if (prev?.length) {
+        const topMove = Math.abs(top - prevTop)
+        cost += T.top * topMove + (topMove === 0 ? T.topSame : 0)
+        // the voice-leading terms only add: skip them when this placement has already lost
+        if (cost >= bestCost) continue
+        // average distance each voice moves, so fuller voicings are not penalised for having more voices
+        let lead = 0
+        let same = vary && shape.length === prev.length
+        for (let i = 0; i < shape.length; i++) {
+          const n = base + shape[i]
+          let move = 99
+          for (const p of prev) {
+            const d = n > p ? n - p : p - n
+            if (d < move) move = d
+          }
+          lead += move
+          if (same && n !== prev[i]) same = false
+        }
+        cost += T.lead * lead / shape.length + (same ? T.same : 0)
+      }
+      if (cost < bestCost) {
+        bestCost = cost
+        bestBase = base
+        bestShape = shape
+      }
+    }
+  }
+  return bestShape ? bestShape.map((s) => bestBase + s) : null
 }

@@ -307,9 +307,17 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
       ? !nextSlot.intro && drumsFour(nextSlot.chorus, nextSlot.k - (chorusFirst.get(nextSlot.chorus) ?? 0))
       : forever && !slot.intro && drumsFour(chorus + 1, 0) // an endless block ends at the end of a chorus
     const newGroup = !nextSlot || group(nextSlot) !== group(slot)
+    // where chords start over this bar and the next ones, for the pianist's two-bar figures
+    const ahead: number[] = []
+    for (let j = i, off = 0; j < slots.length && off < 12; j++) {
+      const am = measures[slots[j].measure]
+      for (const c of j === i ? effective : resolvedChords(measures, slots[j].measure)) if (c.chord && c.cell !== -1) ahead.push(off + c.beat)
+      off += am.beats
+    }
     const gen = generate(
       style,
       {
+        ahead,
         chords: effective,
         beats: m.beats,
         next,
