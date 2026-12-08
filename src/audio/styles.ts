@@ -512,7 +512,7 @@ const FIGURES = CORPUS_RHYTHMS.map(([sig, fig, n]) => ({
   n,
 }))
 const FIGURE_MEAN = FIGURES.reduce((a, f) => a + f.hits.length * f.n, 0) / Math.max(1, FIGURES.reduce((a, f) => a + f.n, 0))
-export const RHYTHM_TUNING = { mismatch: 1.1, spread: 1.3, normalSpread: 2, energy: 2.5, density: 2.6, sparse: 1.8, corpus: true }
+export const RHYTHM_TUNING = { mismatch: 1.1, spread: 1.3, normalSpread: 2, energy: 2.5, density: 2.6, sparse: 2.1, corpus: true }
 const figureWeights = new Map<string, number[]>()
 
 /** the next two-bar figure: one he played over chords that changed where these do, about as busy as the moment wants */

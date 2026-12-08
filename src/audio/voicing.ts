@@ -239,9 +239,10 @@ export function compClass(t: ChordTones): string {
 
 const CLASS_ALLOWED: Record<string, number[]> = {
   maj7: [0, 2, 4, 6, 7, 9, 11], six: [0, 2, 4, 6, 7, 9, 11], dom: [0, 2, 4, 6, 7, 9, 10],
-  alt: [0, 1, 3, 4, 6, 8, 10], sus: [0, 2, 5, 7, 9, 10], min7: [0, 2, 3, 5, 7, 9, 10],
+  alt: [0, 1, 3, 4, 6, 8, 10], min7: [0, 2, 3, 5, 7, 9, 10],
   min: [0, 2, 3, 5, 7, 9, 10, 11], minmaj: [0, 2, 3, 5, 7, 9, 11], hdim: [0, 2, 3, 5, 6, 8, 10],
-  dim: [0, 2, 3, 5, 6, 8, 9, 11], aug: [0, 2, 4, 6, 8, 10],
+  dim: [0, 2, 3, 5, 6, 8, 9, 11],
+  // sus and aug chords have no corpus data: they keep the hand-built voicings
 }
 
 const parsedCorpus = new Map<string, { shape: number[]; n: number }[]>()
@@ -269,19 +270,24 @@ function corpusShapes(c: Chord): { shape: number[]; prior: number }[] {
   const t = chordTones(q)
   const cls = compClass(t)
   const allowed = new Set([...(CLASS_ALLOWED[cls] ?? []), ...chordIntervals(q)])
-  // the plain note an alteration replaces: a b5 or #5 rules out the fifth, a b13 (b6) the 13th, a 13th the b13
+  // the plain note an alteration replaces: a b5 or #5 rules out the fifth, a #5 or b13 (b6) the 13th, a 13th the b13
   if (t.fifth !== 7) allowed.delete(7)
-  if (t.tensions.includes(8)) allowed.delete(9)
+  if (t.fifth === 8 || t.tensions.includes(8)) allowed.delete(9)
   if (t.tensions.includes(9)) allowed.delete(8)
   for (const x of chordIntervals(q)) if (x !== 7 || t.fifth === 7) allowed.add(x)
-  // the alterations the symbol asks for (b9, #9, #11, b13, a raised fifth): voicings that show one come first
-  const asked = [...t.tensions.filter((x) => x === 1 || x === 3 || x === 6 || x === 8), ...(t.fifth !== 7 ? [t.fifth] : [])]
+  // the notes that name the chord must sound: every written alteration (any one of them for "alt") and a minor chord's major 7th;
+  // when the corpus has too few such voicings the hand-built ones play the chord
+  const altered = [...new Set([...t.tensions.filter((x) => x === 1 || x === 3 || x === 6 || x === 8), ...(t.fifth !== 7 ? [t.fifth] : [])])]
+  const named = (shape: number[]) => {
+    const pcs = new Set(shape.map((x) => x % 12))
+    if (/alt/.test(q)) return altered.some((x) => pcs.has(x))
+    return altered.every((x) => pcs.has(x)) && (t.third !== 3 || t.seventh !== 11 || pcs.has(11))
+  }
   const guide = [t.third ?? 5, ...(t.seventh !== null ? [t.seventh] : [])]
-  const rows = corpusClass(cls).filter(({ shape }) => shape.every((n) => allowed.has(n % 12)))
+  const rows = corpusClass(cls).filter(({ shape }) => shape.every((n) => allowed.has(n % 12)) && named(shape))
   const total = rows.reduce((a, r) => a + r.n, 0)
   const out = rows.map(({ shape, n }) => {
     let prior = -Math.log(n / total)
-    if (asked.length && !asked.some((x) => shape.some((s) => s % 12 === x))) prior += 1.6
     if (!guide.some((g) => shape.some((s) => s % 12 === g))) prior += 2.5
     return { shape, prior }
   })
@@ -307,8 +313,9 @@ export function corpusVoice(c: Chord, prev: number[] | null, anchor: number, var
     for (let base = root + 24; base < 84; base += 12) {
       const lo = base + shape[0]
       const top = base + span
-      if (lo < T.minLow || lo >= 80 || top > 88) continue
-      let cost = T.prior * prior + T.low * lowCost[lo - 40] + T.anchor * Math.abs(top - anchor) + (rich && shape.length < 5 ? T.rich : 0)
+      // no close cluster at the bottom of the left hand, where it turns to mud against the bass
+      if (lo < T.minLow || lo >= 80 || top > 88 || (lo < 53 && shape[1] - shape[0] <= 3)) continue
+      let cost = T.prior * prior + T.low * lowCost[Math.min(lowCost.length - 1, Math.max(0, lo - 40))] + T.anchor * Math.abs(top - anchor) + (rich && shape.length < 5 ? T.rich : 0)
       cost += Math.log(-Math.log(Math.max(1e-6, random()))) * T.noise
       if (prev?.length) {
         const topMove = Math.abs(top - prevTop)
