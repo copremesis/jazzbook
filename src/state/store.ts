@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { CLICK_SOUNDS } from '../audio/drums'
 import { DEFAULT_SETTINGS, type PlaySettings } from '../audio/engine'
 import { TRANSPOSING, type ChordNames, type Instrument, type Spelling } from '../lib/chords'
+import type { GuitarVoicings } from '../lib/guitar'
 import { newId, type Song } from '../lib/ireal'
 import * as pl from './playlists'
 
@@ -41,6 +42,8 @@ export interface AppPrefs {
   instrument: Instrument
   /** guitar and ukulele diagrams mirrored for left-handed players */
   leftHanded: boolean
+  /** guitar diagrams as closed jazz shapes (shells, drop 2, drop 3) or open-position chords */
+  guitarVoicings: GuitarVoicings
   /** settings format: 2 = recorded sticks are the default clicks */
   version?: number
 }
@@ -78,6 +81,7 @@ const DEFAULT_PREFS: AppPrefs = {
   memorize: false,
   instrument: 'C',
   leftHanded: false,
+  guitarVoicings: 'jazz',
   version: 2,
 }
 
@@ -190,6 +194,7 @@ export function mergePrefs(saved: SavedPrefs | undefined): AppPrefs {
   const merged = { ...DEFAULT_PREFS, ...prefs, play, version: DEFAULT_PREFS.version }
   if (!Object.hasOwn(TRANSPOSING, merged.instrument)) merged.instrument = DEFAULT_PREFS.instrument
   if (typeof merged.leftHanded !== 'boolean') merged.leftHanded = DEFAULT_PREFS.leftHanded
+  if (merged.guitarVoicings !== 'jazz' && merged.guitarVoicings !== 'open') merged.guitarVoicings = DEFAULT_PREFS.guitarVoicings
   return merged
 }
 

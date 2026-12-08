@@ -15,7 +15,7 @@ import { SongPicker } from './components/SongPicker'
 import { filterSongs, SongList, SONGS_MIME, sortSongs, type SelectMods } from './components/SongList'
 import { deleteSongTakes, RecordLayer, songTakeCount, useRecordSetupOpen } from './components/Record'
 import { buildMeasures, parseMusic, resolvedChords } from './lib/chart'
-import { TRANSPOSING, chordLabel, displayChord, instrumentShift, prettyNote, transposeKey, voiceChord, type Chord, type Instrument } from './lib/chords'
+import { TRANSPOSING, chordLabel, displayChord, instrumentShift, prettyNote, transposeKey, type Chord, type Instrument } from './lib/chords'
 import { encodeLink, findLinks, newId, parseLink, parseLinks, type ParsedLink, type Song } from './lib/ireal'
 import { useAccount } from './sync/account'
 import {
@@ -1274,7 +1274,7 @@ export default function App() {
             {diagramKind && (
               <div className="diagrams">
                 {(ps.playing ? (currentChord ? [currentChord] : []) : uniqueChords).map((c, i) => (
-                  <ChordDiagram key={i + c.root + c.quality + (c.bass ?? '')} chord={c} kind={diagramKind} leftHanded={prefs.leftHanded} onPlay={() => void player.preview(voiceChord(c, null, true).map((n) => n - writtenShift), 'piano')} />
+                  <ChordDiagram key={i + c.root + c.quality + (c.bass ?? '')} chord={c} kind={diagramKind} leftHanded={prefs.leftHanded} voicings={prefs.guitarVoicings} onPlay={(notes) => void player.preview(notes.map((n) => n - writtenShift), 'piano')} />
                 ))}
               </div>
             )}
@@ -1600,6 +1600,12 @@ function SettingsDialog({ prefs, onClose, onToast, onInstall }: { prefs: AppPref
           <select value={prefs.leftHanded ? 'left' : 'right'} onChange={(e) => setPrefs((p) => ({ ...p, leftHanded: e.target.value === 'left' }))}>
             <option value="right">Right-handed</option>
             <option value="left">Left-handed</option>
+          </select>
+        </SetRow>
+        <SetRow label="Guitar voicings">
+          <select value={prefs.guitarVoicings} onChange={(e) => setPrefs((p) => ({ ...p, guitarVoicings: e.target.value as AppPrefs['guitarVoicings'] }))}>
+            <option value="jazz">Jazz</option>
+            <option value="open">Open</option>
           </select>
         </SetRow>
         <label className="set-row check">
