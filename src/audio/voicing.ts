@@ -388,10 +388,10 @@ function corpusShapes(c: Chord, next: Chord | null): CorpusRow[] {
         if (!pcs.has(4) || !pcs.has(10)) return false
       } else if (!((pcs.has(4) && pcs.has(10)) || (pcs.has(0) && (pcs.has(4) || pcs.has(10))))) return false
     }
-    // - plain minor 7: 3+ notes require b3 (never reads as sus4/C5); 2-note shells forbid bare b3+13 tritone
+    // - plain minor 7: 3+ notes require b3 (never reads as sus4/C5); forbid bare b3+13 tritone (even octave-doubled)
     if (plainMin) {
       if (shape.length >= 3 && !pcs.has(3)) return false
-      if (shape.length === 2 && pcs.has(3) && pcs.has(9)) return false
+      if (pcs.size === 2 && pcs.has(3) && pcs.has(9)) return false
     }
     // - plain half-dim: 3+ notes require b5 (never reads as plain m7)
     if (plainHdim && shape.length >= 3 && !pcs.has(6)) return false
