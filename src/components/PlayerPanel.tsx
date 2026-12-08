@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { CLICK_SOUNDS, type ClickSound } from '../audio/drums'
-import { effectiveTempo, INSTRUMENTS, player, RANDOM_KEY, renderMidi, renderWav, resolveStyle, type PlaySettings, type Visual } from '../audio/engine'
+import { effectiveTempo, INSTRUMENTS, player, practiceTempoRamp, RANDOM_KEY, renderMidi, renderWav, resolveStyle, type PlaySettings, type Visual } from '../audio/engine'
 import { STYLES, styleFor, type Track } from '../audio/styles'
 import { MAJOR_KEYS, MINOR_KEYS, instrumentShift, keyRoot, prettyKey, transposeKey } from '../lib/chords'
 import type { Song } from '../lib/ireal'
@@ -79,6 +79,22 @@ const TRACKS: { id: Track; name: string }[] = [
   { id: 'bass', name: 'Bass' },
   { id: 'drums', name: 'Drums' },
 ]
+
+const PRACTICE_TEMPO = [
+  { v: 'off', n: 'Off' },
+  { v: 'up', n: 'Speed up' },
+  { v: 'down', n: 'Slow down' },
+  { v: 'updown', n: 'Up and back down' },
+] as const
+
+/** a practice tempo ramp in words, like "120, 140, 160, 140, 120" or "120 to 200 and back" */
+function tempoRamp(base: number, s: PlaySettings): string {
+  const { tempos: ts, more } = practiceTempoRamp(base, s)
+  const top = Math.max(...ts)
+  const last = ts[ts.length - 1]
+  if (ts.length > 5) return `${ts[0]} to ${top}${last === ts[0] ? ' and back' : last < top ? ` and back to ${last}` : ''}`
+  return ts.join(', ') + (more ? '…' : '')
+}
 
 const PRACTICE_TRANSPOSE = [
   { v: 0, n: 'Off' },
@@ -368,9 +384,39 @@ export function PlayerPanel(props: PlayerProps) {
         </div>
       </Group>
       <Group title="Practice">
-        <Row label="Speed up" sub={settings.practiceTempo ? `+${settings.practiceTempo} bpm a chorus` : undefined}>
-          <Range label="Speed up each chorus" min={0} max={20} step={1} value={settings.practiceTempo} onChange={(v) => onChange({ practiceTempo: v }, true)} />
+        <Row label="Tempo" sub={settings.practiceTempo > 0 ? tempoRamp(effectiveTempo(song, settings), settings) : undefined}>
+          <select
+            className="popup"
+            aria-label="Tempo each chorus"
+            value={settings.practiceTempo > 0 ? settings.practiceTempoMode : 'off'}
+            onChange={(e) => {
+              const v = e.target.value as PlaySettings['practiceTempoMode'] | 'off'
+              onChange(v === 'off' ? { practiceTempo: 0 } : { practiceTempoMode: v, practiceTempo: settings.practiceTempo || settings.practiceTempoStep || 5 }, true)
+            }}
+          >
+            {PRACTICE_TEMPO.map((p) => (
+              <option key={p.v} value={p.v}>
+                {p.n}
+              </option>
+            ))}
+          </select>
         </Row>
+        {settings.practiceTempo > 0 && (
+          <Row label="Step" sub={`${settings.practiceTempo} bpm a chorus`}>
+            <Range label="Tempo step each chorus" min={1} max={20} step={1} value={settings.practiceTempo} onChange={(v) => onChange({ practiceTempo: v, practiceTempoStep: v }, true)} />
+          </Row>
+        )}
+        {settings.practiceTempo > 0 && settings.practiceTempoMode === 'updown' && (
+          <Row label="Choruses up">
+            <select className="popup" aria-label="Choruses up" value={settings.practiceTempoUp} onChange={(e) => onChange({ practiceTempoUp: Number(e.target.value) }, true)}>
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </Row>
+        )}
         <Row label="Change key" sub={settings.practiceTranspose ? 'Each chorus' : undefined}>
           <select className="popup" value={settings.practiceTranspose} onChange={(e) => onChange({ practiceTranspose: Number(e.target.value) }, true)} aria-label="Change key each chorus">
             {PRACTICE_TRANSPOSE.map((p) => (
