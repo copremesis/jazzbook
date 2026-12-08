@@ -457,5 +457,42 @@ describe('voicings from the recorded pianist', () => {
     // over a slash bass, no added note a half step from it: C/Bb takes no major 7th, C-/Ab no natural 6th
     expect(chordNotes('', 10).allowed.has(11)).toBe(false)
     expect(chordNotes('-', 8).allowed.has(9)).toBe(false)
+    // plain maj7 does not add #11 unasked
+    expect(chordNotes('^7').allowed.has(6)).toBe(false)
+  })
+  test('plain chords keep their defining identity, low shells stay on chord/slash bass, and vibes stays in range', () => {
+    const pick = (c: Chord, next: Chord | null = null, range?: [number, number]) => corpusVoice(c, null, 59, false, random, false, next, range)
+    for (let i = 0; i < 300; i++) {
+      const h = pick(ch('Bh7'), ch('E7'))!
+      const hp = new Set(h.map((x) => (x - 11 + 120) % 12))
+      if (h.length >= 3) expect(hp.has(6)).toBe(true)
+      const m = pick(ch('D-7'), ch('G7'))!
+      const mp = new Set(m.map((x) => (x - 2 + 120) % 12))
+      if (m.length >= 3) expect(mp.has(3)).toBe(true)
+      expect(mp.has(10)).toBe(true)
+      const mj = pick(ch('C^7'))!
+      const mjp = new Set(mj.map((x) => x % 12))
+      expect(mjp.has(4) || mjp.has(11)).toBe(true)
+      expect(mjp.has(6)).toBe(false)
+      if (mj[0] < 48) expect([0, 4, 7, 11]).toContain(mj[0] % 12)
+      const d = pick(ch('G7'), ch('C^7'))!
+      const dp = new Set(d.map((x) => (x - 7 + 120) % 12))
+      if (d.length >= 3) expect(dp.has(4) && dp.has(10)).toBe(true)
+      if (d[0] < 48) expect([0, 4, 7, 10]).toContain((d[0] - 7 + 120) % 12)
+      const sl = pick({ root: 'Bb', quality: '^7', bass: 'D' })!
+      if (sl[0] < 48) expect(sl[0] % 12).toBe(2)
+    }
+    // vibraphone voicings stay >= 48 (no octave-folding duplicates)
+    const satin = songs.find((s) => s.title === 'Satin Doll')!
+    const vp = buildPerformance(satin, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 2, instruments: { ...DEFAULT_SETTINGS.instruments, chords: 'vibes' } })
+    for (const e of vp.events) if (e.kind === 'note' && e.track === 'chords') {
+      expect(e.midi).toBeGreaterThanOrEqual(48)
+      expect(e.midi).toBeLessThanOrEqual(85)
+    }
+    // balladSwing at swing tempo keeps walking bass independent of comping density
+    const al = songs.find((s) => s.title === 'Autumn Leaves')!
+    const bassOf = (comping: 'normal' | 'busy') => buildPerformance(al, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 2, style: 'Jazz-Ballad Swing', tempo: 110, comping })
+      .events.filter((e) => e.kind === 'note' && e.track === 'bass')
+    expect(bassOf('normal')).toEqual(bassOf('busy'))
   })
 })

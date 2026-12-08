@@ -261,7 +261,7 @@ export function chordNotes(q: string, bass: number | null = null): { allowed: Se
     : alt ? [1, 3, 6, 8]
       : plainDom7 ? [1, 2, 3, 6, 8, 9] // plain 7: pianist chooses natural or altered tensions from context
         : t.third === 4 && t.seventh === 10 ? [2, 9] // explicit dominant: 9, 13 (unless contradicted below)
-          : t.third === 4 ? [2, 9, ...(plain ? [11] : []), ...(t.seventh === 11 && t.fifth === 7 ? [6] : [])] // major: 9, 6, Lydian #11 on maj7
+          : t.third === 4 ? [2, 9, ...(plain ? [11] : [])] // major: 9, 6, a triad's major 7th (keep #11 only when written)
             : t.third === 3 ? [2, 5, ...(plain || plainMin7 ? [9] : []), ...(plain ? [10] : [])] // minor: 9, 11, Dorian 13 on plain -7
               : []
   const allowed = new Set([0, ...written])
@@ -272,12 +272,13 @@ export function chordNotes(q: string, bass: number | null = null): { allowed: Se
     allowed.add(x)
   }
   if (t.fifth !== 7) allowed.delete(7)
-  // plain jazz symbols allow 6/9 substitutions and 2-note shells; explicit extensions/alterations must all sound
+  // plain jazz symbols allow 6/9 substitutions and 2-note shells while preserving unmistakable chord quality;
+  // explicit extensions/alterations must all sound
   let required = written.filter((x) => x !== 0 && x !== 7 && !(alt && altered.includes(x)))
   let anyOf = alt ? altered : []
   if (plainMaj7) {
     required = []
-    anyOf = [4, 11, 9]
+    anyOf = [4, 11]
   } else if (plainDom7) {
     required = []
     anyOf = [4, 10]
@@ -367,14 +368,37 @@ function corpusShapes(c: Chord, next: Chord | null): CorpusRow[] {
   const hit = corpusCache.get(key)
   if (hit) return hit
   const { allowed, required, anyOf } = chordNotes(q, bass)
+  const plainDom = cls === 'dom' && t.fifth === 7 && t.tensions.length === 0
+  const plainMin = cls === 'min7' && t.fifth === 7 && t.tensions.length === 0
+  const plainHdim = cls === 'hdim' && t.tensions.length === 0
+  const plainSix = cls === 'six' && t.fifth === 7 && t.tensions.length === 1 && t.tensions[0] === 9
+  // chord-specific tones permitted as the bass note of an open low shell (< C3): never a tension (#11, 13, #9)
+  const stablePcs = new Set<number>([0, t.fifth])
+  if (t.third !== null) stablePcs.add(t.third)
+  if (t.seventh !== null) stablePcs.add(t.seventh)
   const filterRows = (src: string) => corpusClass(src).filter(({ shape }) => {
     const pcs = new Set(shape.map((x) => x % 12))
-    // at least two different notes, no harsh clashes, and no natural+altered clash on the same degree
+    // at least two different notes, no harsh clashes
     if (pcs.size < 2 || harsh(shape)) return false
     if (iiv && !pcs.has(10)) return false
-    // 3+ note plain dominants always carry the dominant tritone (3rd + b7) so they never read as a plain triad or minor chord
-    if (cls === 'dom' && shape.length >= 3 && (!pcs.has(4) || !pcs.has(10))) return false
-    if (cls === 'dom' && ((pcs.has(2) && (pcs.has(1) || pcs.has(3))) || (pcs.has(8) && pcs.has(9)))) return false
+    // preserve unmistakable chord identity on plain symbols while allowing authentic 2-note shells:
+    // - plain dominant: 3+ notes require the tritone (3+b7); 2-note shells must be 3+b7 or root+guide (no bare D-F/B-D#)
+    if (plainDom) {
+      if (shape.length >= 3) {
+        if (!pcs.has(4) || !pcs.has(10)) return false
+      } else if (!((pcs.has(4) && pcs.has(10)) || (pcs.has(0) && (pcs.has(4) || pcs.has(10))))) return false
+    }
+    // - plain minor 7: 3+ notes require b3 (never reads as sus4/C5); 2-note shells forbid bare b3+13 tritone
+    if (plainMin) {
+      if (shape.length >= 3 && !pcs.has(3)) return false
+      if (shape.length === 2 && pcs.has(3) && pcs.has(9)) return false
+    }
+    // - plain half-dim: 3+ notes require b5 (never reads as plain m7)
+    if (plainHdim && shape.length >= 3 && !pcs.has(6)) return false
+    // - plain major 6: 3+ notes require the major 3rd
+    if (plainSix && shape.length >= 3 && !pcs.has(4)) return false
+    // no natural+altered rub on the same degree on dominant chords (9+b9/#9, 13+b13, 5+b13)
+    if (cls === 'dom' && ((pcs.has(2) && (pcs.has(1) || pcs.has(3))) || (pcs.has(8) && (pcs.has(9) || pcs.has(7))))) return false
     return [...pcs].every((x) => allowed.has(x)) && required.every((x) => pcs.has(x))
       && (!anyOf.length || anyOf.some((x) => pcs.has(x)))
   })
@@ -385,9 +409,9 @@ function corpusShapes(c: Chord, next: Chord | null): CorpusRow[] {
     const gap0 = shape[1] - shape[0]
     const loPc = shape[0] % 12
     // acoustic low-interval limits: close clusters stay above F3, 3rds/4ths above C3, tritones above A2,
-    // wide open shells down to E2 only when the bottom note is a stable chord tone (never a tension in the bass)
-    const bassStable = loPc === 0 || loPc === 3 || loPc === 4 || loPc === 6 || loPc === 7 || loPc === 9 || loPc === 10 || loPc === 11
-    const minLo = gap0 >= 7 && bassStable ? 40 : gap0 >= 6 && bassStable ? 45 : gap0 >= 4 ? 48 : 53
+    // wide open shells down to E2 only when the bottom note is a chord tone (and matches the slash bass when written)
+    const bassOk = stablePcs.has(loPc) && (bass === null || loPc === bass)
+    const minLo = gap0 >= 7 && bassOk ? 40 : gap0 >= 6 && bassOk ? 45 : gap0 >= 4 ? 48 : 53
     return {
       shape,
       prior: -Math.log(n / total),
@@ -418,11 +442,13 @@ export const CORPUS_TUNING = {
  *    (2-note left-hand shells stay neutral on top-voice motion so dropping the right hand out isn't penalized).
  */
 export function corpusVoice(
-  c: Chord, prev: number[] | null, anchor: number, vary: boolean, random: () => number, rich = false, next: Chord | null = null,
+  c: Chord, prev: number[] | null, anchor: number, vary: boolean, random: () => number, rich = false, next: Chord | null = null, range?: [number, number],
 ): number[] | null {
   const shapes = corpusShapes(c, next)
   if (shapes.length < 3) return null
   const T = CORPUS_TUNING
+  const instLo = range ? Math.max(T.minLow, range[0]) : T.minLow
+  const instHi = range ? range[1] : 85
   const root = pitchClass(c.root)
   let bestShape: number[] | null = null
   let bestBase = 0
@@ -440,9 +466,9 @@ export function corpusVoice(
     const row = shapes[si]
     const shape = row.shape
     if (rich && shape.length < 4) continue
-    const loFloor = Math.max(T.minLow, row.minLo)
+    const loFloor = Math.max(instLo, row.minLo)
     const kMin = Math.ceil((loFloor - root - row.lo0) / 12)
-    const kMax = Math.min(Math.floor((79 - root - row.lo0) / 12), Math.floor((91 - root - row.hi0) / 12))
+    const kMax = Math.min(Math.floor((79 - root - row.lo0) / 12), Math.floor((instHi - root - row.hi0) / 12))
     if (kMin > kMax) continue
     // exact early-exit pruning: all Level-1 terms added to Level-2 are non-negative, so skip Level 1 if static cost already loses
     const baseShapeCost = T.prior * row.prior

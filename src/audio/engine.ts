@@ -311,13 +311,23 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
       const nSharps = useSharps(keyAt(ntp))
       if (nc.length && nc[0].beat === 0) {
         next = nc[0].chord ? transposeChord(nc[0].chord, ntp, nSharps) : null
-        if (nc.length > 1 && nc[1].chord) afterNext = transposeChord(nc[1].chord, ntp, nSharps)
-        else if (slots[i + 2]) {
-          const nc2 = resolvedChords(measures, slots[i + 2].measure)
-          const ntp2 = s.transpose + practiceShift(s.practiceTranspose, slots[i + 2].chorus)
-          if (nc2.length && nc2[0].chord) afterNext = transposeChord(nc2[0].chord, ntp2, useSharps(keyAt(ntp2)))
+        if (nc.length > 1) afterNext = nc[1].chord ? transposeChord(nc[1].chord, ntp, nSharps) : null
+        else {
+          const next2Idx = slots[i + 2]
+            ?? (i === slots.length - 2 && s.loop ? { measure: Math.min(s.loop[0], s.loop[1]), chorus: nextIdx.chorus + 1 }
+              : i === slots.length - 2 && forever ? { measure: expandForm(measures, { first: false, last: false })[0] ?? 0, chorus: nextIdx.chorus + 1 } : undefined)
+          if (next2Idx) {
+            const nc2 = resolvedChords(measures, next2Idx.measure)
+            const ntp2 = s.transpose + practiceShift(s.practiceTranspose, next2Idx.chorus)
+            if (nc2.length && nc2[0].chord) afterNext = transposeChord(nc2[0].chord, ntp2, useSharps(keyAt(ntp2)))
+          } else if (arrange && !forever && i === slots.length - 2) {
+            afterNext = endingChord(next, keyAt(ntp), style, nSharps)
+          }
         }
-      } else next = effective.length ? effective[effective.length - 1].chord : null
+      } else {
+        next = effective.length ? effective[effective.length - 1].chord : null
+        if (nc.length && nc[0].chord) afterNext = transposeChord(nc[0].chord, ntp, nSharps)
+      }
     } else if (final) {
       finalChord = endingChord(effective.length ? effective[effective.length - 1].chord : null, keyAt(transpose), style, sharps)
       finalBeats = m.beats
@@ -357,10 +367,13 @@ export function buildPerformance(song: Song, s: PlaySettings, startAt = 0, first
         ringOn += measures[slots[j].measure].beats
       }
     }
+    const chInst = INSTRUMENTS[inst('chords')]
+    const chordsRange: [number, number] | undefined = chInst ? [Math.max(40, chInst.lo), Math.min(85, chInst.hi + 1)] : undefined
     const gen = generate(
       style,
       {
         ahead,
+        chordsRange,
         chords: effective,
         beats: m.beats,
         next,
