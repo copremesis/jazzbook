@@ -159,6 +159,9 @@ export default function App() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [picker, setPicker] = useState<string | null>(null) // playlist id
   const [plMenu, setPlMenu] = useState<{ ids: string[]; x: number; y: number } | null>(null)
+  // the chord diagrams menu, under its toolbar button
+  const [diagramMenu, setDiagramMenu] = useState<{ x: number; y: number } | null>(null)
+  const diagramBtn = useRef<HTMLButtonElement>(null)
   // songs picked with Cmd/Ctrl/Shift click, and where a Shift range starts
   const [multi, setMulti] = useState<Set<string>>(() => new Set())
   const [anchor, setAnchor] = useState<string | null>(null)
@@ -361,7 +364,7 @@ export default function App() {
 
   // first visit on a phone or tablet: show how to add Jazzbook to the Home Screen,
   // after any import toast, and only once nothing else (a dialog, the editor) is open
-  const busy = !!dialog || !!menu || route.edit || installOpen
+  const busy = !!dialog || !!menu || !!diagramMenu || route.edit || installOpen
   useEffect(() => {
     if (!ready || busy || !shouldAutoShow()) return
     const t = setTimeout(() => shouldAutoShow() && setInstallOpen(true), 3000)
@@ -1184,7 +1187,19 @@ export default function App() {
                   {prefs.memorize && <path d="M4 20 20 4" />}
                 </svg>
               </button>
-              <button className={`btn-icon${prefs.diagrams !== 'off' ? ' on' : ''}`} title={`Chord diagrams: ${DIAGRAM_LABELS[prefs.diagrams]}`} aria-label={`Chord diagrams: ${DIAGRAM_LABELS[prefs.diagrams]}`} onClick={() => setPrefs((p) => ({ ...p, diagrams: DIAGRAM_MODES[(DIAGRAM_MODES.indexOf(p.diagrams) + 1) % DIAGRAM_MODES.length] }))}>
+              <button
+                ref={diagramBtn}
+                className={`btn-icon${prefs.diagrams !== 'off' ? ' on' : ''}`}
+                title={`Chord diagrams: ${DIAGRAM_LABELS[prefs.diagrams]}`}
+                aria-label={`Chord diagrams: ${DIAGRAM_LABELS[prefs.diagrams]}`}
+                aria-haspopup="menu"
+                aria-expanded={!!diagramMenu}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  const r = e.currentTarget.getBoundingClientRect()
+                  setDiagramMenu({ x: r.right - 220, y: r.bottom + 6 })
+                }}
+              >
                 <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M5 8h14M9.6 3v18M14.4 3v18" stroke="currentColor" strokeWidth="1.2" /><circle cx="9.6" cy="11" r="1.6" /><circle cx="14.4" cy="14" r="1.6" /></svg>
               </button>
               <button
@@ -1309,6 +1324,18 @@ export default function App() {
       )}
       {picker && userPl?.id === picker && <SongPicker playlist={userPl} songs={lists.live} favorites={user.favorites} viewed={user.viewed} onClose={() => setPicker(null)} />}
       {plMenu && <PlaylistMenu songIds={plMenu.ids} playlists={user.playlists} x={plMenu.x} y={plMenu.y} onClose={() => setPlMenu(null)} onToast={setToast} />}
+      {diagramMenu && (
+        <DiagramMenu
+          x={diagramMenu.x}
+          y={diagramMenu.y}
+          value={prefs.diagrams}
+          onPick={(diagrams) => setPrefs((p) => ({ ...p, diagrams }))}
+          onClose={(refocus) => {
+            setDiagramMenu(null)
+            if (refocus) diagramBtn.current?.focus()
+          }}
+        />
+      )}
       {installOpen && <InstallHint onClose={() => setInstallOpen(false)} />}
       {menu && (
         <ContextMenu menu={menu} onClose={() => setMenu(null)} />
@@ -1603,6 +1630,60 @@ function NavIcon({ kind }: { kind: string }) {
     <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden>
       <path d={d[kind] ?? d.playlist} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  )
+}
+
+/** picks how chord diagrams show: every choice listed, the current one checked */
+function DiagramMenu({ x, y, value, onPick, onClose }: { x: number; y: number; value: AppPrefs['diagrams']; onPick: (mode: AppPrefs['diagrams']) => void; onClose: (refocus: boolean) => void }) {
+  const [ref, pos] = useOnScreen<HTMLDivElement>(x, y)
+  // the latest onClose, so the app redrawing while the menu is open (the player ticking) doesn't move focus back
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    const items = () => [...(ref.current?.querySelectorAll<HTMLElement>('button') ?? [])]
+    items().find((b) => b.getAttribute('aria-checked') === 'true')?.focus()
+    // Esc and Tab close it and give focus back to the button; arrows, Home and End move between the choices
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'Tab') {
+        e.preventDefault()
+        e.stopPropagation()
+        close.current(true)
+        return
+      }
+      const all = items()
+      const i = all.indexOf(document.activeElement as HTMLElement)
+      const n = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? (i < 0 ? all.length - 1 : i - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : null
+      if (n === null) return
+      e.preventDefault()
+      e.stopPropagation()
+      all[(n + all.length) % all.length]?.focus()
+    }
+    window.addEventListener('keydown', h, true)
+    return () => window.removeEventListener('keydown', h, true)
+  }, [ref])
+  return (
+    <>
+      <div className="popover-catcher" onClick={() => onClose(false)} onContextMenu={(e) => (e.preventDefault(), onClose(false))} />
+      <div className="menu pl-menu diagram-menu" ref={ref} style={pos} role="menu" aria-label="Chord diagrams" onClick={(e) => e.stopPropagation()}>
+        <div className="menu-label">Chord Diagrams</div>
+        {DIAGRAM_MODES.map((mode) => (
+          <button
+            key={mode}
+            role="menuitemradio"
+            aria-checked={mode === value}
+            onClick={() => {
+              onPick(mode)
+              onClose(true)
+            }}
+          >
+            <span className="menu-check" aria-hidden>
+              {mode === value ? '✓' : ''}
+            </span>
+            <span className="menu-text">{DIAGRAM_LABELS[mode]}</span>
+          </button>
+        ))}
+      </div>
+    </>
   )
 }
 

@@ -3283,6 +3283,10 @@ input.range::-moz-range-thumb {
 .pl-menu {
   width: 250px;
 }
+/* the chord diagrams menu: short labels, as wide as the other menus */
+.pl-menu.diagram-menu {
+  width: auto;
+}
 .pl-menu button {
   display: flex;
   align-items: center;
