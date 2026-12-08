@@ -56,4 +56,4 @@ bun run build      # typecheck and production build
 
 ## License
 
-The code is MIT licensed (see `LICENSE`). The sounds, font and chord charts keep their own licenses, listed under Credits.
+The code is MIT licensed (see `LICENSE`). The sounds and the font keep their own licenses, listed under Credits.
