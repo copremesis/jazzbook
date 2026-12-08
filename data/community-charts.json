@@ -12,6 +12,102 @@
   "source": "https://forums.irealpro.com/threads/10591/"
  },
  {
+  "title": "(Used To Be A) Cha Cha",
+  "composer": "Jaco Pastorius",
+  "style": "Latin",
+  "key": "D-",
+  "transpose": 0,
+  "music": "[*A*AT22D-9   | x  |C-9,   | x  |A13b9   |A7b9#5   |Bb7#9#5   | x  |C^9#11   | x  |Eb9#11   |T34 x  |T22D-9   | x  |C-9   | x  |D-9   | x  |C-9   | x  ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/5989/"
+ },
+ {
+  "title": "A Ballad For Doll",
+  "composer": "Jackie McLean",
+  "style": "Ballad Even",
+  "key": "G",
+  "transpose": 0,
+  "music": "[*AT44C#-69   |D-69   |E7#9   |Eb-9   |F#^7   |B13   |E^7   |A13   |D^7   |G13   ]|*BC#^7 F#9sus,F#7,|B^7 E9sus,E9,||A^7 D9sus,D9,|G^7#11  Q Z        [QC#^7 F#9sus,F#7,|B^7 E9sus,E9,|A^7 D9sus,D9,|UG^7#11   Z",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/35560/"
+ },
+ {
+  "title": "A Good Man Is Hard To Find",
+  "composer": "Eddie Green",
+  "style": "Slow Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "[*AA7   | x  |D7   |p   |G7   | x  |C6,   |sC,G7,lC6, ][*BA7   | x  |D7   |p  sG7,|lC Ebo7 |D-7 G7 |C6   | x  |C6   |A-7   |D7   |D-7 G7 |C6   |UpsC7,B7,Bb7Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/31982/"
+ },
+ {
+  "title": "A House Is Not A Home",
+  "composer": "Burt Bacharach",
+  "style": "Ballad Even",
+  "key": "C",
+  "transpose": 0,
+  "music": "{*AT44C^9   D-7/C   |D-7/C,       |C^9       |G-9   C9   |F^9   E7b9   |A-9, Abo7, G-9, C9, |F^9     C/E, |D-9   C/E,   |F^9, F#-7b5, D-7/G   |N1C^9   D-7/G   }        |N2C^9   C9,   ][*BF^9   C/E   |D-9   D-7/G   |T34Co7    Bb9#11,  |A13       ||D^9/A       |E-7/A       |D^9/A       |T44D-9   fD-7/G,   }        |N3C^9   D-7/G   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/6173/"
+ },
+ {
+  "title": "A Lot of Livin' To Do",
+  "composer": "Charles Strouse",
+  "style": "Medium Up Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "{*AT44C^7   | x  |C6   | x  |C^7   |C7   |F6   |F6   ||D-7   |D#o7   |E-7   |A-7   |D-7   |G7   |N1Bb7 A7 |Ab7 G7 }        |N2C   | x  ]|*BF^7   |F-7 Bb7 |Eb^7 Ab^7/Eb |Eb^7   |F-7   |Bb7   |D-7   |G7   Z*AC^7   | x  |C6   | x  |C^7   |C7   |F6   |F6   ||D-7   |D#o7   |E-7   |A-7   |D-7   |G7   |UC   |C, G7 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/9706/"
+ },
+ {
+  "title": "Águas de Março",
+  "composer": "Antonio Carlos Jobim",
+  "style": "Bossa Nova",
+  "key": "C",
+  "transpose": 0,
+  "music": "{*iT22<4x>C/Bb   }|*AT32C/Bb   |T22A-6   |F-6/Ab   |C6/G   |Gb7#11   |F^   |F-6   |C69/G   |G-9/C   |F#h   |F-6   |C69/G   |G-9/C C7 |F#h   |F-6   |C69/G   |G-9/C C7 |F#h   |F-6   |C69/G   |G-9/C C7 |F#h   |F-6   |C69   |C/Bb   |A-6   |F-6/Ab   |C69/G   |G-9/C C7 |F#h   |F-6   |C69   |C/Bb   |A-6   |F-6/Ab   |C^7/G   |G-9/C   |F#h   |F-6   |C^/G C^ |C/Bb   |A-6   |F-6/Ab   |C69/G   |G-7 C9 |D/C   |F-/C   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/6096/"
+ },
+ {
+  "title": "Ah-Leu-Cha",
+  "composer": "Charlie Parker",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44G-7   |x   | x  |C7   |F7   |Bb7   |N1F   |A-7 D7 }        |N2F   |x   ][*BE-7   |A7   |D7   |x   |G7   |x   |G-7   |C7   ][*AG-7   |x   |x   |C7   |F7   |Bb7   |G-7 C7 |F   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/23098/"
+ },
+ {
+  "title": "Aja's Theme",
+  "composer": "Torrie Zito",
+  "style": "Ballad",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "[*AT44Eb^   |D-7   |Eb^ A7alt |Bb^   |Bb-7 Abo/Eb |Ab^   |    |G13sus G13b9 |C^   |F9sus Bbo/F |Bb^/F E9#11 |Eb^ A7alt |D^   |Ab9sus Dbo/Ab |Db^/Ab   |G-11 C13 |E-11 A7b9 ]            [*BD-7 A7b9sus |D-7 A7b9sus |D-7 Eb^ |sD-,D-^7,G7b9sus,G7b9,|lC-7 G7b9sus |C-7 G7b9sus |C-7 G7alt |C13sus C13 ][*CF9sus Bbo/F |Bb^/F E9#11 |Eb^ A7alt |D-7   |Dh G7alt,Q |C-9 Eb-6/Gb |Bb^/F Eb^ |Db^ Cb^ |Bb^   |F-7 Bb7 ]        [QC-9 Eb-6/Gb |Bb^/F Eb^ |Db^ Cb^ |fBb^   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/21101/"
+ },
+ {
   "title": "All My Life",
   "composer": "Sidney Mitchell, Sam Stept",
   "style": "Medium Swing",
@@ -22,6 +118,18 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/28812/"
+ },
+ {
+  "title": "Alto-itis",
+  "composer": "Oliver Nelson",
+  "style": "Jazz",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "{*AT44Bb^ Bo |C-7 Dbo |D-7 G7 |C-7 F7 |Bb7   |Eb7 Ab7 |N1Bb G7 |C-7 F7 }|N2Bb   |F7 Bb ][*BD7   | x  |G7   | x  |C7   | x  |F7   | x  ]*ABb^ Bo |C-7 Dbo |D-7 G7 |C-7 F7 |Bb7   |Eb7 Ab7 |Bb   |F7 Bb Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/21198/"
  },
  {
   "title": "An Affair to Remember",
@@ -48,6 +156,66 @@
   "source": "https://forums.irealpro.com/threads/17699/"
  },
  {
+  "title": "Apple Honey",
+  "composer": "Woody Herman",
+  "style": "Medium Swing",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "{*AT44Bb6 G-7 |C7 F7 |G-7 Dbo7 |C7b9 F7 |Bb6 G-7 |C7 F7 |Bb6 G-7 |sGb7#5,F7,Bb6 }[,*B,lD7   |Eb7 D7 |G-   |G-   |C7   |G-7 C7 |F7   |C-7 B7b5 ][,*C,Bb6 G-7 |C7 sGb7,F7,|lBb6 G-7, |C7 F7 |Bb6 G-7 |C7 F7 |Bb6 G-7 |sGb7#5,F7,Bb6, |lD7   |D7   |G-   |G-   |C7   |Db7 C7 |G-7 C7 |F7 F7#5 ][,*D,Bb6 G-7 |C7 sGb7,F7,|lG-7 Dbo7 |C-7 F7 |Bb6 Bb/Ab |Eb/G sGb7,F7,|p C7,F7,|lBb6   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/26119/"
+ },
+ {
+  "title": "April Showers",
+  "composer": "Silvers-DeSylva",
+  "style": "Medium Swing",
+  "key": "G",
+  "transpose": 0,
+  "music": "[*AT44A-7 D7 | x  |G^7 G69 | x  |A-7 D7 | x  |G^7 G69 | x  |E7   | x  |A-7   | x  |A7   | x  |D7   | x  |*BA-7 D7 | x  |G^7 G69 | x  |E7   | x  |A-^7   | x  |A-7   |Ah7   |G^   |E7   |A-7   |ppD13 |,U,G^7   | x  ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/23896/"
+ },
+ {
+  "title": "Arietis",
+  "composer": "Freddie Hubbard",
+  "style": "Medium Up Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "[*AT44C9   |x   |x   |x   |Bb9   |x   |x   |x   |D7#9   |Ab-7 Db7 |D7#9   |Eb-7 Ab7 |D-7 G7 |F-7 Bb7 |Eb^7   |D-7 G7 |*BC9   |x   |x   |x   |Bb9   |x   |x   |x   |D7#9   |Ab-7 Db7 |D7#9   |Eb-7 Ab7 |D-7 G7 |F-7 Bb7 |Ab-7 Db7 |UGb^7   |Eb-9   |C-7 F7 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/10000/"
+ },
+ {
+  "title": "Around The World",
+  "composer": "Harold Adamson-Victor Young",
+  "style": "Waltz",
+  "key": "C",
+  "transpose": 0,
+  "music": "{*AT34C   |C^7   |C6   |C,   |C   |C#o   |D-7  G,|G7   |D-7   |G7   |D-7  G,|G7   |G7   |G9#5   |C   | x  ][*BC   |C^7,   |C6,   |C,   |C   |A7   |D-   | x  ][*CD-   |F#o   |C   |G-6  sA7,|lD7   |G7   |N1C   |Ab,G7  }        |N2C   |,U,p,pn Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/16756/"
+ },
+ {
+  "title": "Asa (The Zoo Blues)",
+  "composer": "Djavan",
+  "style": "Samba",
+  "key": "D-",
+  "transpose": 0,
+  "music": "{,*i,T44D-7   |Bb13 A7#9#5 |D-7   |Bb13 A7#9#5, }[*AD-7   |Bb13 A7#9#5 |D-7   |Bb^7 A7#9#5, ||D-7   |Bb13 A7#9#5 |D-7   |Bb^7 A7#9#5, ][*BsG-7,C9,lD7#9, |sG-7,C9,lD7#9, |sG-7,C9,lD7#9, |sG-7,C9,lD7#9, ||sG-7,C9,lD7#9, |sG-7,C9,lD7#9, |sG-7,C9,lD7#9, |G-11 sEh7,A7#9#5,][*ClD-9   |Bb13   |G-7   |Bb13 A7#9#5, |{D-9   |Bb13   |G-7   |Eh7 A7#9#5, } ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/9543/"
+ },
+ {
   "title": "Aunt Hagar's Blues",
   "composer": "Handy, Brymn",
   "style": "Medium Swing",
@@ -60,6 +228,30 @@
   "source": "https://forums.irealpro.com/threads/10591/"
  },
  {
+  "title": "Azule Serape",
+  "composer": "Victor Feldman",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44F7   |Eb7   |F7   |Eb7   |E-7b5 A7 |D-7, G7 |G-7   |N1Eb9   }            |N2C7   ]Y[*BG-7   |C7   |F^7,   |E-7b5, A7b9 |D-7,   |G7   |G-7,   |C7,   ]Y[*AF7   |Eb7   |F7   |Eb7   |E-7b5 A7 |D-7, G7 |G-7   |C7   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/12682/"
+ },
+ {
+  "title": "B Minor Waltz (For Ellaine)",
+  "composer": "Bill Evans",
+  "style": "Waltz Ballad",
+  "key": "B-",
+  "transpose": 0,
+  "music": "[*AT34B-9   |E-69   |B-9   |E-9   |B-9   |sE9sus,lE7b13,  |sA13sus,lA7b13,  |sA5/D,lD9,  |sG13sus,lG13,  |C13   |B13   |lE7b13,   |G13   |D9   |G13   |T68C13 B7alt |T34E-11   |F#7sus F#7b13 |B-9   |E-9   |A13sus A13 |D9   |G^7   |G13   |F#13 F7#9 ]            [Bb-9   |Eb-9   |sAb13sus,lAb13,  |Db13sus sDb13, |lGb^9,   |Gb9   |G13   ][F#13   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/9312/"
+ },
+ {
   "title": "Back in Your Own Backyard",
   "composer": "Billy Rose-Al Jolson-Dave Dreyer",
   "style": "Medium Swing",
@@ -70,6 +262,30 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/2602/"
+ },
+ {
+  "title": "Ballad For Trane",
+  "composer": "Kenny Werner",
+  "style": "Ballad",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "[T44Eb^7   |Ab/Eb   |Eb^7   |Ab/Eb   |G7   |C-7 C7b9 |F-7   |Db7#11   |Eb/Bb   |Ab/Bb   |Eb^7   |Ab/Eb   |B^7/Db   |Gb^7 Ab^7/Bb |Eb^7   |Gb^7/Ab   |G7#9   |C-7   |B7#5   |Ab^7/Bb   |Eb^7   |   ,U, Z| ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/20162/"
+ },
+ {
+  "title": "Bea's Flat",
+  "composer": "Russ Freeman",
+  "style": "Up Tempo Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "[*AT44C7   |F7   |C7   | x  |F7   | x  |C7   |ppA7b9 |D-7   |G7   |C7   |UppG7 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/18928/"
  },
  {
   "title": "Beale Street Blues",
@@ -132,6 +348,66 @@
   "source": "https://forums.irealpro.com/threads/12873/"
  },
  {
+  "title": "Bossa Rokka",
+  "composer": "George Benson",
+  "style": "Bossa",
+  "key": "G",
+  "transpose": 0,
+  "music": "[*iT44Gadd9   |Fadd9   |Gadd9   |Fadd9   |{*AGadd9   |Eb^   |Gadd9   |Eb^   |Gadd9   |E7b9   |A-7   |F#7b9   |N1B-7   |E7#9   |A7   |D7   }|N2B-7   | x  |E7   | x  |A-7   |C-7   |B-7   |E7b9   |A7   |E7b9   |A7   |D7b9   |Gadd9   |Fadd9   |Gadd9   |Fadd9   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/31369/"
+ },
+ {
+  "title": "Brownie Speaks",
+  "composer": "Clifford Brown",
+  "style": "Medium Up Swing",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "{*iBb- Db7 |Gb^ F7 |Bb- Ab7 |Gb7 F7 }{*ABb Db7 |Gb7 B7 |Bb7 Ab7 |Gb7 F7 |Bb7   |Eb Eb- |D-7 G-7 |C-7 F7 }[*BD7   | x  |Db7   | x  |C7   | x  |B7   | x  ][*ABb Db7 |Gb7 B7 |Bb7 Ab7 |Gb7 F7 |Bb7   |Eb Eb- |D-7 G-7 |C-7 F7 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/1503/"
+ },
+ {
+  "title": "Bud's Idea",
+  "composer": "Bud Powell",
+  "style": "Medium Swing",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "{Eb   |Gh7 C7 |F-7   |Bb7b9   |Bb-7 Eb7 |Ab^7 Db7 |N1G-7 C7 |F-7 Bb7 }        |N2F-7 Bb7 |<Fine>Eb   ]|*BBb-7   |Eb7#5   |Ab   |Db7   |F7   |x   |<D.C. al 2nd End.>F-7   |Bb9#5   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/16760/"
+ },
+ {
+  "title": "Buster Rides Again",
+  "composer": "Bud Powell",
+  "style": "Latin",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "[T22Bb   | x  | x  | x  | x  | x  | x  | x  |Eb9   | x  | x  | x  || x  | x  |Gb7   |F7#5   |Bb   | x  | x  | x  || x  | x  | x  | x  |Eb9   | x  | x  | x  | x  | x  |Gb7 F7#5 |Bb F7 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/22833/"
+ },
+ {
+  "title": "Button Up Your Overcoat",
+  "composer": "Henderson, DeSylva, Brown",
+  "style": "Medium Swing",
+  "key": "G",
+  "transpose": 0,
+  "music": "{*AG^   |C/G,G,  |A13   |Bbo   |A-7 G#o |A-7 D7 |G^ E-7 |N1A-7 D7 }|N2D-7 G7 ]*BC6   |    |G^   |x   |E-7   |A9   |D7 D7sus |D7 sA-7/D,sC#o/D,[*AlG^   |C/G,G,  |A13   |Bbo   |A-7 G#o |A-7 D7 |G6 Bbo |A-7 D7sus }| ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/2479/"
+ },
+ {
   "title": "Buzzy",
   "composer": "Charlie Parker",
   "style": "Medium Swing",
@@ -154,6 +430,54 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/10599/"
+ },
+ {
+  "title": "Carioca",
+  "composer": "Vincent Youmans",
+  "style": "Latin",
+  "key": "C-",
+  "transpose": 0,
+  "music": "{*AT44C-   | x  |G7   | x  | x  | x  |N1C-   |G7   }        |N2C   |C   ]{*BC   |C C#o7 |D-7   |G7   |D-7   |G7   |C   | x  } ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/5997/"
+ },
+ {
+  "title": "Catching The Sun",
+  "composer": "Jay Beckenstein",
+  "style": "Samba",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*iT44F |Bb/F |F7 |Bb/F }        {*AT44F |Bb/F |F7 |<4x>Bb/F }{F |Bb/F }|F |Bb/F |F7 |Bb/F |F |Bb/F |F7 |Bb/F |F |Bb/F |F,Bb/C,F, |n  |Eb^7   | x   |A7sus  |A7    |QD- |x |G7sus  G7,|G7 |C  A7,|A7 |D-7 |G7 |C  A7,|A7, |D-7   |G7  |C  A7,|A7  |D-7  |D-7/G G7 |Bb/C  |x |C |x |Bb/C |x |C |x   Z      |QDb^7  |x |G7sus |n ,{C |A7 |D-7  |G7 <7x> }C^ |x Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/22448/"
+ },
+ {
+  "title": "Charade",
+  "composer": "Henry Mancini",
+  "style": "Waltz",
+  "key": "A-",
+  "transpose": 0,
+  "music": "{*AT34A- |A-b6 |A-6, |A-b6 |A-, |x |Bh7 |E7, |Bh7 |E7 | r|  |Bh7 |E7#9b5, ,|A- |x }[*BD-7 |G9 |C^ |A-7 |D-7 |G7 |C^ |A7b9 |D-7 |G9 |C^ |A-7 |D13 |x |Bh7 |E7 ][*AA- |A-b6 |A-6 |A-b6 |A- |x |Bh7 |E7 |Bh7 |E7 |Bh7 |E7 |Bh7,Q |E7b9#5 |A-7 |E7b9 }          |QE7b9#5 |E7b9 |x |A- |x |x |n |A- Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/1901/"
+ },
+ {
+  "title": "Chasing the Bird",
+  "composer": "Charlie Parker",
+  "style": "Up Tempo Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44F   |G-7 C7 |F D7 |G-7 C7 |F7   |Bb7 Bo |N1F D7 |G- C7 }        |N2G- C7 |F   |Y[*BE-   |A7,   |D7   | x  |G7   | x  |G-   | C7  ]Y[*AF   |G-7 C7 |F D7 |G-7 C7 |F7   |Bb7 Bo |G-7 C7 |F6   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/3168/"
  },
  {
   "title": "Cherry",
@@ -204,6 +528,18 @@
   "source": "https://forums.irealpro.com/threads/35064/"
  },
  {
+  "title": "Convergencia",
+  "composer": "Bienvenido Gutierrez",
+  "style": "Bolero",
+  "key": "G",
+  "transpose": 0,
+  "music": "[*AT44G^7   |F#7b9   |A-7   |D7sus D7 |G^7   |F#7b9   |A-7   |x   ||F#h7 B7b9 |E-7   ]|*BA-7   |E7#9   |A7   |C/D D7 ][*CG^7   |F#7b9   |A-7   |E-7   |F#h7 B7b9 |E-7   |F#7   |B7sus B7 |B7   |E-7   |D7   |D7,G^7  Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/7251/"
+ },
+ {
   "title": "Cool Blues",
   "composer": "Charlie Parker",
   "style": "Medium Up Swing",
@@ -228,6 +564,18 @@
   "source": "https://forums.irealpro.com/threads/10591/"
  },
  {
+  "title": "Country Roads",
+  "composer": "Gary Burton-Steve Swallow",
+  "style": "Medium Swing",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "[T44Bb7   |x   |Eb7   | x  |Bb7   |F9   |Bb7   | x  |Eb7   | x  | x  | x  |Bb7   | x  |Bb7 Ab7 |G7   |F#7   | x  |F7   | x  |Bb7   | x  | x  |F7   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/1451/"
+ },
+ {
   "title": "Crazeology",
   "composer": "Benny Harris",
   "style": "Up Tempo Swing",
@@ -238,6 +586,30 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/1014/"
+ },
+ {
+  "title": "Dahomey Dance",
+  "composer": "John Coltrane",
+  "style": "Medium Swing",
+  "key": "G",
+  "transpose": 0,
+  "music": "Y{T44G   |G9sus(F/G)   |G9   | x  |G/F   |F7   |G9   | x  |YDsus(G/D)   |D-7(F/D)   |G9   | x  } ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/25275/"
+ },
+ {
+  "title": "Dee's Dilemma",
+  "composer": "Mal Waldron",
+  "style": "Medium Swing",
+  "key": "D-",
+  "transpose": 0,
+  "music": "[*iT44D-7   |F7   |Bb^7   |Eb7#11,   ||Eh7,   |A7b9   |sD-^7,ln  |n   ]Y{*AD-^7   |Eh7 A7b9 |D-7   |Ah7 D7b9 |G-7   |Ah7 D7b9 |G-7 C7 |F-7 Bb7 |Eb^7   |G#-7, C#7 |Eb^7   |A-7 D7 ][G^7 G6/D |G-7 C7 |F^7 F6/C |N1A7b9   }|N2F-7 Bb7 |Eb^7 Eb6 |Eh7 A7b9,Q |D-7 |x ]Y[QD-7   |F7   |Bb^7   |Eb7#11,   ||Eh7,   |A7b9   |D-^7,   | x U ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/25177/"
  },
  {
   "title": "Deep in a Dream",
@@ -276,6 +648,54 @@
   "source": "https://forums.irealpro.com/threads/24075/"
  },
  {
+  "title": "Don't Ask Why",
+  "composer": "Alan Broadbent",
+  "style": "Medium Swing",
+  "key": "Ab",
+  "transpose": 0,
+  "music": "{*AT44sF-9(F-^7)Ab7/Eb,lDh |Gh C7alt |sF-9(F-^7)Ab7/Eb,lDh |Bb-11 Eb13b9 |Eb-9 Ab7b9, |Db-7 Gb7b9 |N1B-7 E7b9 |sA-7,Ab-7,G-7,Gb-7}        |N2lB^ E^ |F-9 Bb7b9 ][*BEb^   B^, Db^, |Eb^   B^, Db^, |Eb^   Db^, D7, |Eb^   Ab7b9/D   |Db^   A^ B^ |Db^   Ab13sus F7alt/A |Bb-7   Gb^   |Gh   C7b9   ][*CF^   D-7 D7b9 |lG-7 sC13,Eb7/Bb,|lA-7 lD-7, |Bb-11 Eb13b9 |Eb-9, Ab9sus, D-7, G7, |lDb-9 Gb13 |C-7 F7alt |Bbh Eb7b9,Q |Ab13sus   |F#-9   ][QAb13sus   |A^/G#   |D^7#11/G#   |U<FINE>Ab69   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/28748/"
+ },
+ {
+  "title": "Don't Bring Lulu",
+  "composer": "Billy Rose-Lew Brown-Ray Henderson",
+  "style": "Medium Swing",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "[T44Bb   | x  |Bb Dbo |F7   |F7   | x  | x  |Bb7   |Eb   |Eb-   |Bbo Bb |G7   |C7   |F Gbo |C7   |F F7 |Bb   | x  |Bb Dbo |F7   |F7   | x  |F7 Eb7 |D7   |Eb6   |Eb-   |Bb6   |G7,C7,F7 |Bb   |C7   |Bb,C-7, F7,| Bb  Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/12076/"
+ },
+ {
+  "title": "Down Under",
+  "composer": "Freddie Hubbard",
+  "style": "Medium Up Swing",
+  "key": "F#-",
+  "transpose": 0,
+  "music": "{*iGb-7   | x  | x  | x  |Gb-7   | x  | x  | x  }{*AGb-7   | x  | x  | x  |G7#11   | x  |Gb-7   |E-7 A7 |D-7   |Ab-7 Db7#9 |Gb-7 Eb7#9 |Ab-7 Db7#9 } ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/18975/"
+ },
+ {
+  "title": "Down With Love",
+  "composer": "Harold Arlen",
+  "style": "Medium Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "[*AT44D-7 G7 | x  |C   |pn  |D-7 G7 | x  |C7   |pn  |F6   |F7   |C6   | x  |D-7   |G7sus   |C6   |ppA7b9 ][*BD-7 G7 | x  |C   |pn  |D-7 G7 | x  |C7   |pn  |F6   |F7   |C6   | x  |D-7   |G7sus   |C6   |C9   |F^7   |ppF#o7 |C6   |C9   |A- E- |A-   |D7   |G7   |D-7 G7 | x  |F^7 E7 |A7   |D-7   |D7 G7 |,U,C6   | x  Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/15427/"
+ },
+ {
   "title": "Drop Me off in Harlem",
   "composer": "Duke Ellington",
   "style": "Medium Swing",
@@ -286,6 +706,18 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/20957/"
+ },
+ {
+  "title": "Elsa",
+  "composer": "Earl Zindars",
+  "style": "Jazz Waltz",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "[*AT34Eb-7   |Ab7   |Eb-7   |Ab7   |Db-7   |Gb7   |Db-7   |Gb7   |B-7   |E7   |Bb-7   |Eb7   |A-7   |D7   |F7#11   | x  |B-7   | x  |Bb7   | x  |*BEb^7/Bb   |Db^7/Bb,   |Eb^7/Bb   |Db^7/Bb   |Eb^7/Bb   |Db^7/Bb   |Eb^7/Bb   |Db^7/Bb   |B^7/Ab   |A^7/Ab   |B^7/Ab   |A^7/Ab   |B^7/Ab   |A^7/Ab   |Bb7alt   |n   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/8836/"
  },
  {
   "title": "Everything but You",
@@ -312,6 +744,42 @@
   "source": "https://forums.irealpro.com/threads/3829/"
  },
  {
+  "title": "Fair Weather",
+  "composer": "Kenny Dorham",
+  "style": "Ballad",
+  "key": "F",
+  "transpose": 0,
+  "music": "[*iT44Ab^9   |D^9#11   |Eb9 D9 Db7#9 C7 |[*AG-7   |G-7/F Bb13#11 |A-7   |D7add13 D7#5 |G-7 G-7/F |Eb^7 A7#5 |D-   |Bb-7 Eb7 |Ab^7   |Db^9#11   [*BC^9   |C9sus   |E7#9/C   |C9sus C7b9/Bb |A-7 D7#5 |Db^9 C13 ][*CG-7   |A-11 Bbo7 |A-7   |D13 D7#5 |G-7 G-7/F |Eb^7 A7#5 |D-7   |Bb-7 Eb7 |[*DA-7  Abo7 |Bb13#11  A-7 |D-7  B7  |Bb^7  A7#11  |Ab^7    |Db^9#11    |Eb9 D9 Db9#5 C9 |F6 Db/C |F^7   Z",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/36078/"
+ },
+ {
+  "title": "Falling In Love",
+  "composer": "Victor Feldman",
+  "style": "Ballad",
+  "key": "D",
+  "transpose": 0,
+  "music": "{*AT44E-7b5   |A13sus A13b9 |D9sus  A/C#,|B-7  D/A,|G^7  D/F#,|E-7 A9sus |D^9 G^9 |F#7#9b5 Bb13sus,B13sus,||E-7b5   |A13sus A13b9 |D9sus  A/C#,|B-7  D/A,||Ab-9   |Db9sus Db9 |Gb^7   |Db/F, Eb-7 ][*BDb13sus   |Db7b9#11  E/D,|Eb^7 G7#9#5 |C-7   ||A-9   |D9sus D7b9 |G^9  G^7#5,|B^7/F# Fh9 ][*CE-7b5   |A13sus A13b9 |D9sus  A/C#,|B-7  D/A,|G^7  D/F#,|E-7 A9sus,A7b9,|D69  G^7#5,|B^7/F# F-7b5 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/2664/"
+ },
+ {
+  "title": "Farmer's Market",
+  "composer": "Art Farmer",
+  "style": "Medium Up Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "|,*i,T44s n  | x  | x  | x  ||*AsF6   |G-9 C13 |F6   |C-7 F7 |Bb^7   |Bb-7 Eb7 |A-7   |D7b9   |G-7   |C7b9   |F6 Ab^7 |Db^7 Gb7 ][*BF6   |G-7 C7 |F6   |C-7 F7 |Bb^7   |Bb-7 Eb7 |A-7   |D7#5   |G-7,Db7  |C7#5   |F6   |F6   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/13604/"
+ },
+ {
   "title": "Five Spot After Dark",
   "composer": "Benny Golson",
   "style": "Medium Swing",
@@ -322,6 +790,78 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/18392/"
+ },
+ {
+  "title": "Forgetful",
+  "composer": "George Handy",
+  "style": "Jazz Ballad - Even",
+  "key": "C",
+  "transpose": 0,
+  "music": "{*AT44C^7 A-7 |D-7 G7 |C^7 A-7 |D-7 G7 |G-7   |C13b9   |F6 F^9 |F^ F6 |*BF-7   |Bb13   |Cadd9, B-7b5 |E-7b5 A-7b5 |A-7   |D7b9#11   |D-11   |G13b9   |*CG-7   |C7 Gb7#11 |F6   |F6   ]|A-7   |D7b9#11   |D-11   |G7 Db-7 |*AC^7 A-7 |D-7 G7 |C^7 A-7 |D-7 G7 Z|G-7   |C7b9   |F^13   |Bb11   |E-7 A-7 |D-7 G13 |C^   |C^   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/35746/"
+ },
+ {
+  "title": "Friday Night At The Cadillac Club",
+  "composer": "Bob Berg",
+  "style": "Medium Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "[C7   |Bb7   |C7   |Db13   |C7   |Bb7   |C7   |C7alt   |F7   |Eb7   |D7   |Db13   |C13   |Bb13   |A7   |Ab13   |G11   |G9sus   |G11   |G13sus   |C7   |Bb7   |Eb7   |Db13   } ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/1662/"
+ },
+ {
+  "title": "Fried Bananas",
+  "composer": "Dexter Gordon",
+  "style": "Medium Swing",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "[Eb^   |G-7b5 C7 |F-7   |A-7b5 D7 |G-7   |F-7, Bb7 |G-7   |C7   |F-7   |Ab-7 Db7 |Eb   |D-7 G7 |C-7   |F7   |F-7   |Bb7   |[Eb^   |G-7b5 C7 |F-7   |A-7b5 D7 |G-7   |F-7, Bb7 |G-7   |C7   |F-7   |Ab-7 Db7 |G-7   |G-7b5 C7 |F-7   |  E^7 |Eb   |x   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/13983/"
+ },
+ {
+  "title": "Funk Dumplin'",
+  "composer": "Johnny Coles",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "[F7   |x   |G7 C7 |F7, C |F7   |x   |G7   |C7   |F7 Gb7 |F7   |Bb7   |Bo   |F7 E7 |Eb7 D7alt |G7 C7 |F7 Gb7 | ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/31688/"
+ },
+ {
+  "title": "Gaslight",
+  "composer": "Duke Pearson",
+  "style": "Medium Swing",
+  "key": "E",
+  "transpose": 0,
+  "music": "{T44E^   |F^   |Bb^ sB-7,E7,|lA^   |C+   |C#+   |D6   |Eb-7 Ab7 |Db^   | x  |D6   | x  |Eb6   | x  |Eb6   |E6   |A^ sBb-7,Eb7,|lAb^   |D13   |x   |F#-7b5   |B7   }        [E^   |D^   |C^   |UF^   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/23025/"
+ },
+ {
+  "title": "Getting To Know You",
+  "composer": "Richard Rodgers",
+  "style": "Ballad",
+  "key": "C",
+  "transpose": 0,
+  "music": "[*AT44C   |pppsC#o7,|lD-, D-^7 |D-7 G7 |D- D-^7 |D-7 G7 |C6   |D-7 G7 ][*BC   |ppsG-7,C7,|lF^7,   |F6   |A-7   |D7   |D-7   |G7   ][*AC   |pppsC#o7,|lD-, D-^7 |D-7 G7 |D- D-^7 |D-7 G7 |C7   | x  ][*CF^7 F/E |D-7 G7 |C^7 C7 |F  sF-6,|lC/G,   |G7sus G7 |C6   |A-7 D7 |D-7   |G7   |C  Q |D-7 G7 ]|QUC   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/21321/"
  },
  {
   "title": "Gloomy Sunday",
@@ -336,6 +876,18 @@
   "source": "https://forums.irealpro.com/threads/19509/"
  },
  {
+  "title": "Gnid",
+  "composer": "Tadd Dameron",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44,sF^ Eb7 |x   |F^ G-7 |A-7 D7 |G-7 ,sBb-7,Eb7,|Ah D7b9 |N1G7   |G-7 C7 }        |N2G-7 C7 |F^   ]Bb-7 Eb7 |Ab^ F7 |Bb-7 Eb7 |Ab^   |D-7 G7 |C^ A7 |D-7 G7 |G-7 C7 ][*AF^ Eb7 |x   |F^ G-7 |A-7 D7 |G-7 Bb-7,Eb7,|Ah D7b9 |G-7 C7, |F^   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/15858/"
+ },
+ {
   "title": "Goodnight My Love",
   "composer": "Harry Revel, Mack Gordon",
   "style": "Medium Swing",
@@ -346,6 +898,30 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/24678/"
+ },
+ {
+  "title": "Groove Merchant",
+  "composer": "Jerome Richardson",
+  "style": "Medium Swing",
+  "key": "Ab",
+  "transpose": 0,
+  "music": "[Ab7   |Db7   |Ab7   | x  |Ab7 C7/G |F-7 Bb7 |Eb7 Bb7 |Eb7   |Ab7   | x  |Db7   |Do7   |Ab/Eb Eo7 |F-7 B7 |Bb7 Eb7 |Ab7 Eb7 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/14294/"
+ },
+ {
+  "title": "Groove Yard",
+  "composer": "Carl Perkins",
+  "style": "Medium Swing",
+  "key": "Eb-",
+  "transpose": 0,
+  "music": "*iT44Eb-11 Ab13, | x  | x  | x  |{*AEb-7 Ab7, | x  | x  | x  |Ab-7 Db7, |F#7#9, B7, |E^7 F-7b5, |lAh7, E7#9, }|*BEb-   | x  | x  | x  |Ab-7 Db7, |F#7b9 B7, |E^7 Bb7 |Eb-  ,U, Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/5303/"
  },
  {
   "title": "Guilty",
@@ -360,6 +936,42 @@
   "source": "https://forums.irealpro.com/threads/12717/"
  },
  {
+  "title": "He Was Too Good To Me",
+  "composer": "Rodgers-Hart",
+  "style": "Ballad",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "[,*A,T44Eb^7,   |Eb7b9   |Ab^7   |Bb9sus Bb9 |Eb^7   |G-7b5 C7b9 |F-7 Ab-6/Cb, |Bb9sus Bb9 |Eb^7/D   |Eb7/Db C-7 |Ab-6/Cb Eb/Bb |A-7b5 Bb7/Ab |G-7 C9 |F9sus F9 |F-7   |Bb7   |,*B,Eb^7   |Eb7b9   |Ab6 Ab-6 |Bb9sus Bb9 |Eb^7   |G7b9#5 C9sus |Ab-6/Cb   |Bb9sus Bb9 |Eb^7/D   |Eb7/Db   |Ab6/C   |Db9/Cb   |Eb/Bb   |F-7 Bb9 |Eb6   |F-7 Bb7 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/8669/"
+ },
+ {
+  "title": "Hey, Look Me Over",
+  "composer": "Cy Coleman",
+  "style": "Medium Swing",
+  "key": "G",
+  "transpose": 0,
+  "music": "{*AT44G   | x  |B7 F#-7 |Do B7 |E7   | x  |A-   | x  ][,*A,N1D A-7 |F-6 D7 |G B7 |E7   |A7   | x  |D7   | x  }[*BN2C^7   |F9   |G   |E7   |A-7   |D7   |G   |G   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/9709/"
+ },
+ {
+  "title": "How About Me",
+  "composer": "Irving Berlin",
+  "style": "Ballad",
+  "key": "C",
+  "transpose": 0,
+  "music": "[*AT44C^9   |C-   |G- G-/F |Eh7 A9 |D- A7 |D-9 G7b9 |N1E-7 Eb7#11 |D-9 G7b9 }        |N2C6 F^7 |C C+ ][*BF^7 sW/F,E-7,|lD-7 sG,W/F,|lE-7   |A9   |D-7   |A-7 D9 |G7sus   |sG/G,F/G,E-/G,D-/G,][*AlC^9   |C-   |G- G-/F |Eh7 A9 |D- A7 |D-9 G7b9,Q |C6   |D-7 G7 ][QC F^7 |UC   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/15898/"
+ },
+ {
   "title": "How Am I to Know?",
   "composer": "Dorothy Parker-Jack King",
   "style": "Ballad",
@@ -370,6 +982,30 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/27439/"
+ },
+ {
+  "title": "How Come You Do Me (Like You Do)",
+  "composer": "Gene Austin and Roy Bergere",
+  "style": "Walking Swing",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "[*AT44Bb A7b9 |Ab7 G7 |C7 F7 |Bb F7 |Bb A7b9 |Ab7 G7 |C7   |F7   ][*BBb7   |x   |Eb7   |Gb7 F7 |Bb A7b9 |Ab7 G7 |C-7 F7, |Bb F7 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/10791/"
+ },
+ {
+  "title": "I Am in Love",
+  "composer": "Cole Porter",
+  "style": "Samba",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "{*AT44Bb^ |Bb6 |x |Bb7 |Dh |G7 |C-7 |C-6 | x  |C-7   | x  | x  |F7   |F7b9   |N1Bb^   |C-7 F7#5 }        |N2Bb^   |Ab-7 Db7 ][*BGb6   |Ab-7 Db7 |Gb^   |F#-7 B7 |E6   |Gb-7 B7 |E^   |E-7 A7 |D^   |E-7 A7 |D^   |D-7 G7 |C6   |Gb9#11   |C-7   |F9#5   ][*CBb^ |Bb6 |x |Bb7 |Dh |G7 |C-7 |x |C9   |ppEo |Bb6/F   |F-7 Bb7 |Eb^   |Eb-6  Q |Bb6   |C-7 F7 ]        |QBb6   |U<FINE> x  Z",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/28954/"
  },
  {
   "title": "I Can't Escape from You",
@@ -384,6 +1020,42 @@
   "source": "https://forums.irealpro.com/threads/24145/"
  },
  {
+  "title": "I Don't Want To Set The World On Fire",
+  "composer": "Bennie Benjamin-Eddie Durham-Eddie Seiler-Sol Marcus",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44F   |A-7 G#-7 |G-7 C7 |G-7 C7 |C7   | x  |N1F F/F# |F/G C7 }        |N2F Bb- |F   ][*BC7 F7 | x  |Bb   | x  |D-7 G7 | x  |C7   | x  ][*AF   |A-7 G#-7 |G-7 C7 |G-7 C7 |C7   | x  |F F/F# |F/G C7 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/7548/"
+ },
+ {
+  "title": "I Had The Craziest Dream",
+  "composer": "Mack Gordon-Harry Warren",
+  "style": "Ballad Swing",
+  "key": "Ab",
+  "transpose": 0,
+  "music": "[*AT44Ab^7 Bb-7 |C-7 F7b9 |Bb-7   |Eb7   |Bb-7   |Eb7 W/Db |C-7 F7 |Bb-7 Eb7 ][*BC-7   |F7   |Bb-7 F7 |Bb-   |Dbh G7 | x  |C-7 F7 |Bb-7 Eb7 ][*CAb^7 Bb-7 |C-7 F7b9 |Bb-7   |Db-6   ||C-7 F7 |Bb-7 Eb7 |UAb^7 Ao7 |Bb-7 Eb7 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/16968/"
+ },
+ {
+  "title": "I Keep Going Back to Joe's",
+  "composer": "Fisher and Segal",
+  "style": "Ballad Even",
+  "key": "C",
+  "transpose": 0,
+  "music": "{*AT44C^9 Db9 |D9 Eb9 |A^ sDh,Db^,|lC^ sG-7,C9,|lF^ Bb13 |E-7 sA-7,W/G,|lF#h B7b9 |N1sE-7,Ebo,D-7,G7}            |N2lE^   ][*BF^ E-7 |F^ E-7 |F#h B7b9 |E^ sD-7,G7,][*AlC^9 Db9 |D9 Eb9 |A^ sDh,Db^,|lC^ sG-7,C9,|lF^ Bb13 |E-7 A9 |D9 sD-7,QG9,|C^,Db9,D9,Db9,][QlC^ Db9 |D9 Db7alt |U<FINE>C7alt   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/17189/"
+ },
+ {
   "title": "I Know That You Know",
   "composer": "Youmans-Caldwell",
   "style": "Medium Swing",
@@ -394,6 +1066,18 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/13984/"
+ },
+ {
+  "title": "I Love Lucy",
+  "composer": "Eliot Daniel",
+  "style": "Samba",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44F^7   |D-7   |G-7   |C7   |F^7   |D-7   |G13#11   |  G#o7 |N1A-7   |D-7   |E-7   |A7   ||D^7   |x   |G-9   |C13sus C7 }|N2A-7   |D-7   |G7   |x   ||G-7   |C7   |F6 D-7 |D-7(G-7) C7 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/8751/"
  },
  {
   "title": "I Must Have That Man",
@@ -418,6 +1102,42 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/26180/"
+ },
+ {
+  "title": "I Wanna Be Around",
+  "composer": "Johnny Mercer-Sadie Vimmerstedt",
+  "style": "Medium Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "[*AC^7 C6 |C^7 Co7, |D-7   |G9 Ebo7, |D-7   |G9 G7#5, |C^7 C#o7, |D-7 G7, |*BEh7 A7b9, |Eh7 A7#5, |D-7 A7, |D-7   |F#h7 F9, |F#h7 D7, |D-7 G7, |G7#5   |*AC^7 C6, |C^7 Co7, |D-7   |G9 Ebo7, |D-7   |G9 F9, |E7   | x  |*BA7b9   | x  |D9   | x  |D-7   |Dh7 G7, |C^7,   |D-7 G7, Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/9873/"
+ },
+ {
+  "title": "I'll Always Be in Love with You",
+  "composer": "Sam H. Stept-Bud Green-Herman Ruby",
+  "style": "Waltz",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "{*AT34Eb^   |Bb-7 Eb7 |Ab^   |Db7   |G-7 C7 |F-7 Bb7 |N1Eb^ C-7 |F-7 Bb7 }        |N2Eb^ Fh/Eb |Eb^ Eb7 ][*BAb-6   | x  |Eb^   |Bb-7 Eb7 |Ab-6   | x  |Eb C7 |F7 Bb7b9 ][*AEb^   |Bb-7 Eb7 |Ab^   |Db7   |G-7 C7 |F-7 Bb7,Q |Eb^ C-7 |F-7 Bb7 ][QEb^ Fh/Eb |U<FINE>Eb^   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/16788/"
+ },
+ {
+  "title": "I'll Build a Stairway to Paradise",
+  "composer": "George Gershwin",
+  "style": "Medium Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "{*AT44C G7 | x  |C   |C7   |F C7 |F7   |C/E Ebo7 |Gsus G7 |C   | x  |Ab7   | x  |C G7#5 |C7 C#o7 |D7 G7sus |N1C,sF#o7 G7,}            |N2C,Ab CZ ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/8844/"
  },
  {
   "title": "I'll String Along with You",
@@ -468,6 +1188,54 @@
   "source": "https://forums.irealpro.com/threads/26787/"
  },
  {
+  "title": "In Case You Missed It",
+  "composer": "Bobby Watson",
+  "style": "Up Tempo Swing",
+  "key": "G-",
+  "transpose": 0,
+  "music": "{*AT44G-7   |D-7   |F-7/Bb   |C-7/F   |G-7   |D-7   |F-7/Bb F-7 |Eb^7   }[*BG-7   |D-7   |F-7/Bb   |C-7/F   |G-7   |D-7   |F-7/Bb   |C-7/F   |G-7   |D-7   |F-7/Bb   |C-7/F   ][*CG-7   |F-7 Bb7 |Eb^7   |Ah7 D7#9#5 |G-7/C   |F-7/Bb   |A-7   |D7#9#5   |G-7   |F-7 Bb7 |Eb^7   |Ab7   |C-7   |D7/F#   ]        [*AG-7   |D-7   |F-7/Bb   |C-7/F   |G-7   |D-7   |F-7/Bb F-7 |Eb^7   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/15464/"
+ },
+ {
+  "title": "Intermission Riff",
+  "composer": "Ray Wetzel",
+  "style": "Medium Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "[T44C C6 |C^7   |C69   |Db69   |C C6 |C^7   |C69   |Db69   |D9   |Db9   |C69   |G7#11   | ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/22843/"
+ },
+ {
+  "title": "It Happens Every Day",
+  "composer": "Joe Sample",
+  "style": "Medium Swing",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "[*AT44Bb-7   |F-7   |Ab-7   | x  |Bb-7   |C-7   |Ab-7   |D/E   |B^   |Bb7alt   |Eb-7   |Ab13#11   |Db9sus   |G9#11   |N1Gb^   |F13b9   }        [N2Gb^ sGb,Db7/F,|lE-7 G^/A ]{*BAb^ Bb^ |C^   |F#-7 C#-7 |D^   |Gb^ Ab^ |Bb^   |N1E-7 B-7 |C^   }        |N2G#-7 C#-7 |F#-7 B-7 |E-7   |D9sus   |Eb9sus   |n   |Bb-7   |F-7   |Ab-7   |Eb/Db   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/14882/"
+ },
+ {
+  "title": "It Was a Very Good Year",
+  "composer": "Ervin Drake",
+  "style": "Ballad",
+  "key": "B-",
+  "transpose": 0,
+  "music": "{*AT44B-  sB-7,|lC   |B- D |C C^7 |B   |A   |B   |N1B- F#7 }            |N2B- F#7 }            |N3B  sB^Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/12768/"
+ },
+ {
   "title": "It's a Wonderful World",
   "composer": "H. Adamson-J. Savitt-J. Watson",
   "style": "Medium Swing",
@@ -478,6 +1246,18 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/13435/"
+ },
+ {
+  "title": "Jean De Fleur",
+  "composer": "Grant Green",
+  "style": "Medium Swing",
+  "key": "Ab",
+  "transpose": 0,
+  "music": "[T44Bb13   |x   |Ab13   |x   |Bb13   |x   |Ab13   |x   |Db13   |x   |B13   |x   |A13   |x   |G#-7   |F#-9   |G#-7   |A^7   |G#-7   |F#-9   |G#-7   |A^7   |Bb-9   |Eb7b9   |Ab^7 Db9 |Ab^7   |Ab-9   |Db7b9   |Gb^7 B9 |Gb^7   |F#-9   |B7   |E^7   |C#-7   |Bb-7b5   |Eb7b9   |Ab^7   |G-7b5 C7#9#5 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/23933/"
  },
  {
   "title": "Jelly Roll",
@@ -516,6 +1296,54 @@
   "source": "https://forums.irealpro.com/threads/1424/"
  },
  {
+  "title": "Journey to Recife",
+  "composer": "Richard Evans",
+  "style": "Bossa Nova",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "{*AT44 Eb^7  | x | F-7  |Bb7b9#5  Bb7 ||F7  |F-7 Bb7 |Bb-7  | Eb7    |*BAb^7  | x  |Db7  |C-7 G7b9   ||C-7  |N1Ao7 Ab7 |G-7 Gb7 |F-7 Bb7  }|N2Ao7 Ab7 |G-7 Gb7 |C7b9#5 E7b5 |Eb^7   ||F-7 Bb7  Z",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/35530/"
+ },
+ {
+  "title": "Juicy Lucy",
+  "composer": "Horace Silver",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44F6   |E-7b5 A7 |D-7 G7 |C-7b5 F7 |Bb7 Bb-7 |N1A-7 D7#9 |G7   |G-7 sC+,Fo}    |N2lA-7 D7b5 |G-7   |F   ]Y[*BC-11   | x  |Bb sC-7,C#o,|lBb   |Eb-7 Eb-11 | x  |Db   |G-7 C7 ]Y[*AF6   |E-7b5 A7 |D-7 G7 |C-7b5 F7 |Bb7 Bb-7 |lA-7 D7b5 |G-7   |F   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/4834/"
+ },
+ {
+  "title": "Juke Box Saturday Night",
+  "composer": "Paul McGrane",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44F   | x  | x  |F7   |Bb   | x  |sF,Abo7,G-7,C7,|lF   }[*BC-7, F7 |C-7 F7 |Bb F7#5 |Bb   |D-7 G7 |D-7 G7 |G-7   |C7   ][*AF   | x  | x  |F7   |Bb   | x  |sF,Abo7,G-7,C7,|lF   } ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/25766/"
+ },
+ {
+  "title": "Just By Myself",
+  "composer": "Benny Golson",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44F^7   |Bb^7   |Bh7   |Bb-7   |A-7   |D7#9b5   |G-7   |C7 Bb7 ][*BN1A-7   |D7   |G-7   |Bb-7 Eb7 |A-7   |D7   |G7   | x  |C7b5   | x  }        [*CN2A-7   |D7#9b5   |G-7   |Bb-7 Eb7 |A-7   |D7b9   |Gh7   |C7b9   |F^7   |G-7 C7 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/7928/"
+ },
+ {
   "title": "Keepin' Out of Mischief Now",
   "composer": "Fats Waller",
   "style": "Medium Swing",
@@ -526,6 +1354,42 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/22841/"
+ },
+ {
+  "title": "La Mesha",
+  "composer": "Kenny Dorham",
+  "style": "Ballad Swing",
+  "key": "C#-",
+  "transpose": 0,
+  "music": "{C#-6   |F#13  F#7#5,|B^9   |B7#9   |A#h   |D#7b9 D#7b9#5 |A7b5   |G#7   |C#-7/F#   |C#h/F#   |F7   |E^7   |F-7   |Bb7#5   |D#-11   |G#7b5   |C#-11   |F#13   |B^7 D^7 |G^7 C^7#11 } ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/15960/"
+ },
+ {
+  "title": "Lady's Blues",
+  "composer": "Rahsaan Roland Kirk",
+  "style": "Medium Ballad",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44F^7   |C-7 F7 | Bb^7  |Bb-7 Eb7 |A-7, D7 |G-7 C7 |N1A-7 D7 |G-7 D7 }        |N2F Bb-7 |F,Bh7, E7,][*BA7 Bb7 |A7   |D7 Eb7 |D7   |G7 Ab7 |G7   |C7 Db7 |G-7 C7 ][*AF^7   |C-7 F7 |Bb^7   |Bb-7 Eb7 ZA-7 D7 |G-7 C7 |F Bb |F   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/13144/"
+ },
+ {
+  "title": "Land's End",
+  "composer": "Harold Land",
+  "style": "Medium Swing",
+  "key": "G#-",
+  "transpose": 0,
+  "music": "{*AT44G#- Fh7 |A#h7 D#7#9 |Fh7 E^7 |A#h7 D#7#9 |G#- Fh7 |A#h7 D#7#9 |N1Fh7 E^7 |A#h7 D#7#9 }        |N2Fh7 E^7 |D#7#9 G#- ][*BC#-7   |F#7   |B^7 D#7#9 |G#- G#7b9 |C#-7   |F#7   |E7   |E-7 A7 ][*AG#- Fh7 |A#h7 D#7#9 |Fh7 E^7 |A#h7 D#7#9 |G#- Fh7 |A#h7 D#7#9 |Fh7 E^7 |D#7#9 G#- Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/14614/"
  },
  {
   "title": "Left Alone",
@@ -552,6 +1416,18 @@
   "source": "https://forums.irealpro.com/threads/2690/"
  },
  {
+  "title": "Lester Left Town",
+  "composer": "Wayne Shorter",
+  "style": "Medium Up Swing",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "{*AT44sD-7b5 |G7 |C-7, |A-7b5 |D-7b5 |G7 |C-7, |A-7b5 |F-7 |B-7, E7 |Eb-7, D7#9 |sAb^7 |sE7#9 |A7b5 |N1Bb-7, Eb7 |sAb^7   }|N2sF-7 Bb7 |sEb^7   ]|*BlF-7   |Bb7   |Eb^7   |Db^7   |C-7, Bb-7 |A-7, D7 |G-7,   |E-7   |Eb7, D7 |C#-7, F#-7 |B^7   |Bb-7, Eb7 |Ab^7   |G-7b5, C7 |F-7, Bb7 |Eb-7, Ab7 ]|*AD-7b5   |G7   |C-7,   |A-7b5   |D-7b5   |G7   |C-7,   |A-7b5   |F-7   |B-7, E7 |Eb-7, D7#9 |Ab^7   |E7#9   |A7b5   |F-7, Bb7 |Eb^7,  U Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/9654/"
+ },
+ {
   "title": "Let Me Off Uptown",
   "composer": "E. Bostic-Redd Evans",
   "style": "Medium Swing",
@@ -564,6 +1440,90 @@
   "source": "https://forums.irealpro.com/threads/29422/"
  },
  {
+  "title": "Liberated Brother",
+  "composer": "Weldon Irvine",
+  "style": "Latin jazz",
+  "key": "G-",
+  "transpose": 0,
+  "music": "Y[*iT44G-7 C7 | x  | x  | x  ]Y{*AG-7 C7 | x  | x  | x  |Bb-7 Eb7 |G-7 C7 | x  |E7#9   ]Y[*BBb-7 Eb7 |G-7 C7 |A7#5   |D7#9   |G-7 C7 |F-7 Bb7 |N1A7#5 Eb7#11 |D7#9   }        |N2A7#5 Eb7#11 |D7#9   ][*CG-7 C7 | x  | x  | x  |Bb-7 Eb7 |G-7 C7 | x  |E7#9   ]Y[*DBb-7 Eb7 |G-7 C7 |A7#5   |D7#9   |sG-7,C7,pp|lF-7 Bb7 |A7#5   |D7#9   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/18368/"
+ },
+ {
+  "title": "Linus And Lucy",
+  "composer": "Vince Guaraldi",
+  "style": "Even 8ths",
+  "key": "Ab",
+  "transpose": 0,
+  "music": "{*AAb   |Ab6   |Ab   |Ab6   |Ab   |Ab6   |B   |B6   |Ab   |Ab   }*BDb Eb |Eb   |Db Eb |Eb   |Db Eb |Eb   |Ab   |Ab   ]*AAb   |Ab6   |Ab   |Ab6   |Ab   |Ab6   |B   |B6   |Ab   |Ab  U Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/2258/"
+ },
+ {
+  "title": "Little Girl",
+  "composer": "Hyde/Henry",
+  "style": "Medium Swing",
+  "key": "G",
+  "transpose": 0,
+  "music": "[C^7   |x   |C-7   |F7   |G^7   |C7   |B-7   |E9   |A-7   | x  |D9sus   |D13b9   |B-7   |Bbo7   |A-7   |D7 G7 ]|C69   | x  |C-7   |F7   |G^7   |C7   |B-7   |E7   |A-7 A-/G |F#-7b5 B7b9 |E-   |A13   |A-7   |D13sus D13b9 |G6   |D-7 G7, Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/12861/"
+ },
+ {
+  "title": "Lonely Town",
+  "composer": "Leonard Bernstein",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44F-7 F-^7 |F-7/Eb F-6/D |E-7 A7 |Eb-7 Ab7 |Db^ Bb7, |Eb-7 D7alt |Db^ Gb7 |F-7 Bb7#5 |Eb-7 D7alt |Gh Gb7 |N1F^ Ab7 |Gh Gb7 }        |N2F69   |F69   ][*BC-7 C-^7 |C-7/Bb C-6/A |C-7 F7 |Bh E7#5 |A^   |Bb-7 Eb7 |Ab^   |G-7 C7 |Bh Bb7 |A-7 Ab7 |G-7 Gb7 |F^ Eb7 |A-7 Ab7 |G-7 Gb7,Q |F^ Ab7 |Gh C7alt ][QBh Bb7 |A-7 Ab7 |G-7 Gb^ |UF-6   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/12746/"
+ },
+ {
+  "title": "Loose Bloose",
+  "composer": "Bill Evans",
+  "style": "Medium Swing",
+  "key": "Gb",
+  "transpose": 0,
+  "music": "[T44Eb7 Gb7 |B7 Bb7 |Eb-7 Ab7 |Db-7 Gb7 |B^ Eb7b9 |Ab-7 Db7 |Gb^ Bb7 |Eb-7 Ab7 |Db-7 Gb7 |F7 Bb7 |Eb-7 Gb7 |F7 Bb7 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/11873/"
+ },
+ {
+  "title": "Love Came On Stealthy Fingers",
+  "composer": "Bob Dorough",
+  "style": "Ballad",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "[*iT44F7   |p F7b9#11 ]        [*ABb^ Dh |p G7b9 |C-7   |F13b9   |Bb^ Dh |p G7b9 |C^, sD-9,G13,|lC^ E-7 |Eb-9 Ab7alt |Db^9   |Db-9 Gb7alt |B^9   |B-9 E7alt |A^9 Gb-7 |Eb-7 Ab7#5 |Db^, sC-7,F13b9,][*BlBb^ Dh |p G7b9 |C-7   |F13b9   |Bb^ Dh |p G7b9 |C^ Db-7 |C-7, F7, ][*CBb7 sEo,Eb7,|lDh sG7,C-7,|p lF7, |Eb-7 Ab7 |Y|Bb^7   |Dh D-7 |p G7b9 |G7b9   |C-7   |C7   |F^7 D^7 |fBb^7   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/26778/"
+ },
+ {
+  "title": "Love Is a Many-Splendored Thing",
+  "composer": "Sammy Fain",
+  "style": "Medium Swing",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "[*AT44Eb^7 C-7 |A13#11 D13b9 |G-7   |Bb-7 Eb7b9 |Ab^7   |D-7b5 G7b9 |C-69   |C-69   |D7#5   |F-7/Eb   |D-7b5   |G7b9   |C-7/Bb   |A-7 D7 |G9sus   |G13b9   ][*BC-69/Bb   |A13#11 D13b9 |G-7   |Bb-7 Eb7b9 |Ab^7   |Ab^7   |G7#9   |C7b9   |F-7/Eb   |D-7b5 G7b9 |C-7 F13 |A13#11 D7#9 |G-7 C7#9 |F-7 Bb9sus |Eb6   |F-7 Bb9sus ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/10209/"
+ },
+ {
   "title": "Lullaby of Broadway",
   "composer": "Harry Warren",
   "style": "Medium Up Swing",
@@ -574,6 +1534,18 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/19580/"
+ },
+ {
+  "title": "Mamacita",
+  "composer": "Joe Henderson",
+  "style": "Medium Up Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "{T44F7   | x  | x  | x  |Bb7   | x  |F7   | x  |C7   |Bb7   |F7   |F7 Gb7 } ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/22604/"
  },
  {
   "title": "Margie",
@@ -600,6 +1572,30 @@
   "source": "https://forums.irealpro.com/threads/10560/"
  },
  {
+  "title": "Marilia",
+  "composer": "Warren Bernhardt",
+  "style": "Samba",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "[*AT44D-9   |G-9   |Eb^7 F^7 |D-9   |D-9   |G-9   |Bb^7 C^7 |D-9   ]Y[*BG-9 |D-9 |G-9 |A-9 |G-9 |D-9 |sBb^,C^,|lD-9, ]Y[*CB-9 F#-9 | x  | x  | x  |B-9 F#-9 |B-9 F^7 |D-9 A-9 | x  |Bb^7   | x  |Eb^7   |F^7   ]Y[*DG-9   |A-9   |Bb^7 C^7 |D-9   |G-9   |D-9   |Bb^7 C^7 |D-9   |F7   |Bb^7   |G-9 A-9,Q |D-7, A7 ]Y|QD-7 |C-7 F7 |Bb^7 |G-9 A-9 |D-9   |Bb^7 C^7 |D-9   |G-9 A-9 |UBb^7   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/26820/"
+ },
+ {
+  "title": "Marmaduke",
+  "composer": "Charlie Parker",
+  "style": "Up Tempo Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "[*AT44G-7 C7 |G-7 C7 |G-7 C7 |G-7 C7 |F^   |G-7 C7 |F^   |Ah, D7b9 ]|*AG-7 C7 |G-7 C7 |G-7 C7 |G-7 C7 |F^   |G-7 C7 |F^   | x  ][*BC-7   |F7,   |Bb^   | x  |D-7   |G7,   |G-7   |C7,   ][*AG-7 C7 |G-7 C7 |G-7 C7 |G-7 C7 |F^   |G-7 C7 |F^   | x  Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/23482/"
+ },
+ {
   "title": "Melody For C",
   "composer": "Sonny Clark",
   "style": "Medium Swing",
@@ -610,6 +1606,54 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/14666/"
+ },
+ {
+  "title": "Mohawk",
+  "composer": "Charlie Parker",
+  "style": "Medium Up Swing",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "{Bb7 |Eb |Bb7 |x |Eb7 |x |Bb7 |x |C-7 |F7 |Bb7 |C-7 F7 } ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/26529/"
+ },
+ {
+  "title": "Moon Over Miami",
+  "composer": "Joe Burke-Edgar Leslie",
+  "style": "Ballad",
+  "key": "G",
+  "transpose": 0,
+  "music": "[*AT44A-7   |D7   |G^7   |G G#o7 |A-7   |D7   |C^7 Eb9 |G6   }|*BB- E- |B- Bb9 |B- F#7 | x  |B- E- |B- G-6 |D Eb9 |D7sus D7 ][*AA-7   |D7   |G^7   |G G#o7 |A-7   |D7   |C^7 Eb7 |G6   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/14643/"
+ },
+ {
+  "title": "Moonlight On The Ganges",
+  "composer": "Sherman Myers-Chester Wallace",
+  "style": "Medium Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "[T44G9 F#9 |F#9 sF9,E9,|lEb9, D9 |D9b5 G7#5 |C6 C^ |C^ C7 |C6   | x  |D-7   | x  |G7   |G7 G#o |A-   |D7   |G7sus   |G7   |G9 F#9 |F#9 sF9,E9,|lEb, D9 |D9b5 G7#5 |C   |C C7#5 |F6 C+ |F6   |F#h Fo |Fo sC/E,Ebo,|lG7   |A7   |D-7   |G7   |N1C F7 |E9 Eb9 }        |N2C Eb9 |sAb7, G7,CZ ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/19462/"
+ },
+ {
+  "title": "Morning Dance",
+  "composer": "Jay Beckenstein",
+  "style": "Funk",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*iT44<4x>F^7 A-7 |Bb-7 Db6/Eb |F^7, A-7 |Bb-7 Db6/Eb }{*ASF^7 A-7 |Bb-7 Db6/Eb |F, F/A |Bb^7, C7sus |F^7 A-7 |Bb-7 Db6/Eb |D-7 sG7sus,G7,|lC7sus   }[*BEb^, D-7 |sG-7,C7,Fsus,F,|Eh7,Eb7,lD-7 |sG7sus,G7,lC7sus |Eb^, D-7 |sG-7,C7,Fsus,F,|Eh7,Eb7,D-7,G7,|lC7sus  Q | x <D.S. al Coda> ]            QC#7sus   {F#^7 A#-7 |B-7 D6/E |F#^7 A#-7 |B-7 D6/E }UF#^   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/3339/"
  },
  {
   "title": "My Blue Heaven",
@@ -684,6 +1728,54 @@
   "source": "https://forums.irealpro.com/threads/30664/"
  },
  {
+  "title": "No Smoking",
+  "composer": "Duke Ellington",
+  "style": "Slow Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "[*AT44F^9   |F6 D7 |G-7   |Bb-6   |F^/A Abo |G-7 Gb9 |F^7   |G-9 C13 ][F^9   |F6 D9 |A-   |D9 A-7 |D-7 G7 |D-7 G7 |G-7 C9 |G-7 C7 ][*BF7   |Fo F7+ |Bb^9 Bb6 |Bb^7 Bb7 |D- D-7 |D-6   |G-7   |Gh C13b9 ][*CF^9   |F6 D7 |G-7   |Bb-6   |F^7/A Abo |G-7 Eh |A7   |D7   |G-7   |Ab7+ Gb9 |F sDb6,Bb/C,|lF   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/31273/"
+ },
+ {
+  "title": "Nosotros",
+  "composer": "Pedro Junco",
+  "style": "Bolero",
+  "key": "C",
+  "transpose": 0,
+  "music": "{,*A,T44C^7 C6 |F7   |C F7 |C/E Ebo7 |G7/D G7 |D-7 G7 |G7   | x  |G7   | x  |C C#o7 |D-7 G9 |C^7 C6 |F7   |C F7 |C sC7,C+,|lF6 C9#5 |F6   | x  |p F-6 |C Eh/Bb |A7   |D-7   |G7   |N1C6 Ebo7 |D-7 G7 }        |N2C6 Bb7 |C6,U G7 ][ ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/31889/"
+ },
+ {
+  "title": "Not Like This",
+  "composer": "Jeremy Lubbock",
+  "style": "Ballad",
+  "key": "Db",
+  "transpose": 0,
+  "music": "[*iT44 n  |G-9 C^7#11 |F-11 sAb-7/B,Gb-7/Ab| |T24lDb/C  ][*AT44E/B,Gb/E  |fGb/Ab   ]        [*BGb^9   |sF-7/Bb,lBb-9  |Eb-9 F7b9 Gb^9#11 Bb7#11 |Ebsus Eb7   F7b9 ]        [*CF-7/Bb  sBb-7/Ab,|lG-7 F-7 |ppD7#5, |sDb^,lBb-11  |Eb9sus   |p p p Ab9sus ]    [*DGb^9   |sF-7/Bb,lBb-9  |Eb-9 F7#9 Gb^9#11 Bb7#11 |sEbsus,lEb7,  ]            [Db^13   |sG9sus,C^9,lB9sus |f x  |sDb/Eb,Eb/Db,Eb/B,Ab-/A,|pflB/A  |ppA^/Ab |B9/Db fDb Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/16001/"
+ },
+ {
+  "title": "Of Thee I Sing",
+  "composer": "George Gershwin",
+  "style": "Medium Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "|*AT44C   |C7#5   |F   |D- G7 |C  sC^7,|lC7   |F6   |D-7b5   ][C/G sB-/E,E+,|lA-   |A-7  sD7,|lG G/F# |E-7 C-/Eb |G/D D7/C |G/B Bb-6 |D7/A G7 ][*BC   |C7#5   |F   |D- G7 |C  sC^7,|lC7   |F6   |E7   |sA-,E7/B,A-/C,C#o,|D-,Eo,D-/F,D-6,|A-,E7/B,A-/C,C#,|D-,Eo,D-/F,lF#o,|C/G A-7 |D- G7 |C   |UC, sG7 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/8095/"
+ },
+ {
   "title": "Oh You Crazy Moon",
   "composer": "Jimmy Van Heusen",
   "style": "Ballad",
@@ -694,6 +1786,18 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/21192/"
+ },
+ {
+  "title": "On A Little Street In Singapore",
+  "composer": "Billy Hill, Peter DeRose",
+  "style": "Latin",
+  "key": "C",
+  "transpose": 0,
+  "music": "[T44C6,   |C6 D-,G7,|C6,   | x  |G,   | x  |C6,   |G9,   |C6,   |C6 D-,G7,|C6,   | x  |G,   | x  |C6,   |C9/C,W/C#,W/D,W/E,|F^7,   | x  |Db^7,   | x  |F^7,   | x  |D-,   |G7/G,W/G#,W/A,W/B,|C6,   |C6 D-,G7,|C6,   | x  |G7,   | x  |C6,   | x  ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/24856/"
  },
  {
   "title": "On the Alamo",
@@ -720,6 +1824,30 @@
   "source": "https://forums.irealpro.com/threads/1636/"
  },
  {
+  "title": "One For Helen",
+  "composer": "Bill Evans",
+  "style": "Medium Up Swing",
+  "key": "C-",
+  "transpose": 0,
+  "music": "|*ADh7   |G7b9b13   |C-9   | x  |F-9   |Bb9   |A9#11   |D7b9   |Gh7   |C7b9b13   |F-9   | x  |D7b9   |G7b9   |C13   |F9   ][*BBb7#9   |Eb9#11   |Ab9#5   |Db7#9   |Gb9#11   |B9#5   |E9#11   |A9#5   ][*CDh7   |G7b9b13   |Gh7   |C7b9b13   |F-9   |Bb7b9#5   |A9#11   |Ab9#11 G7b9b13, |C-9   | x  Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/6158/"
+ },
+ {
+  "title": "One Mint Julep",
+  "composer": "Rudy Toombs",
+  "style": "Medium Swing",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "[,*A,T44Bb7,   |x   |x   |x   |Eb7   |x   |Bb7   |x   |F7   |Eb7   |Bb7   |x   }|,*B,D6   |x   |Db6   |x   |C6   |x   |Ab-7 Db7 |C-7 F7 ]|,*A,Bb7   |x   |x   |x   |Eb7   |x   |Bb7   |x   |F7   |Eb7   |Bb7   |x   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/22582/"
+ },
+ {
   "title": "One O'clock Jump",
   "composer": "Count Basie",
   "style": "Medium Up Swing",
@@ -732,6 +1860,18 @@
   "source": "https://forums.irealpro.com/threads/23807/"
  },
  {
+  "title": "Open Your Eyes, You Can Fly",
+  "composer": "Chick Corea",
+  "style": "Latin",
+  "key": "G-",
+  "transpose": 0,
+  "music": "{*iT44G-11   | x  | x  | x  }[*AG-11   | x  | x  | x  ||G-11   |p D- |p   | x  ||Bb   | x  | x  | x  ||Bb   |C, D, |p   |pn  ][*BBb   | x  |C   | x  |Bb   | x  |C   | x  |F   |Bb/F   |C/F   |Bb/F sBb,A-,|UlG-,   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/22518/"
+ },
+ {
   "title": "Opus One",
   "composer": "Sy Oliver",
   "style": "Medium Swing",
@@ -742,6 +1882,90 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/14295/"
+ },
+ {
+  "title": "Orbits",
+  "composer": "Wayne Shorter",
+  "style": "Fast Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "[T44C7 A7b9 |Eb-7   |G-7b5   |C7 A7b9 |Eb7   |x   |C7 A7b9 |D7#9   |G-7   |Db^   |Eb^   |Eb-7   |D7#9   |Db-7   |C-7   |Gb   |Ab^   |Ab-7   |G-7   |Bb-7   |F-7   |D^7#5   |G-7   |Bb-7   |F-7   |D^7#5   |G-7   |D^7#5   |G-7   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/10001/"
+ },
+ {
+  "title": "Out of the Night",
+  "composer": "Joe Henderson",
+  "style": "Jazz",
+  "key": "F-",
+  "transpose": 0,
+  "music": "[T44F-, Eb^7 |Dh7 C7/Db |F-/C Bb7 |F-/Ab F7 |Bb-7, C-7 |Db^7 C7 |F-7 G-7 |Ab^7   |Db7   |C7   |Bb7 Gb^7 |F-   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/28347/"
+ },
+ {
+  "title": "Partido Alto",
+  "composer": "José Roberto Bertrami",
+  "style": "Funk",
+  "key": "G-",
+  "transpose": 0,
+  "music": "[G-7   |x   |x   |x   |x   |x   |x   |x Eb/Db |C-7 Bb-7 |A-7 Dsus D7#5/F# |G-7 |x Eb/Db |C-7 Bb-7 |A-7 Dsus D7#5/F# |G-7 |G-7   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/35248/"
+ },
+ {
+  "title": "Pass It On",
+  "composer": "Dave Holland",
+  "style": "Even 8ths",
+  "key": "C-",
+  "transpose": 0,
+  "music": "{C-7   |x   |Eb, F |C-   |C-7   |x   |Eb, F, |C-   }|F-   |x   |Eb-   |x   |F-7   |x   |F#-9 B7add13 |B7add13   |C-7   |x   |Eb, F |C-7   |x   |x   |Eb F, |C-   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/35528/"
+ },
+ {
+  "title": "Paul's Pal",
+  "composer": "Sonny Rollins",
+  "style": "Medium Up Swing",
+  "key": "G",
+  "transpose": 0,
+  "music": "{*AT44A-7 D7 |G E-7 |A-7 D7 |G7   |C#-7 F#7 |B-7 E7 |N1A-7 D7 |G E-7 }        |N2A-7 D7 |G E-7 ][*BA-7 D7 |G   |A-7 D7 |G   |C#-7b5 F#7 |B-7 E7 |A-7   |D7   ][*AA-7 D7 |G E-9 |A-7 D7 |G7   |C#-7 F# |B-7 E7 |A-7 D7 |G   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/11766/"
+ },
+ {
+  "title": "Please",
+  "composer": "Rainger, Robin",
+  "style": "Medium Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "[T44C   |C B7 |E+   |E7 A7 |D-   |F- sE-,G+,|lC   |C#o G7 |C   |C B7 |E+   |E7 A7 |D-   |F- G7 |C   |C C#o |G7   |C C#o |D-7 G7 |C C#o |G7   |C C- |G D7 |G7 G+ |C   |C B7 |E+   |E7 A7 |D-   |F- G7 |C   | x  Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/15818/"
+ },
+ {
+  "title": "Prince Albert",
+  "composer": "Kenny Dorham",
+  "style": "Medium Up Swing",
+  "key": "Ab",
+  "transpose": 0,
+  "music": "[*AT44F-7   |Bb-7   |Eb7   |Ab^7   |Db^7   |D-7 G7 |C^7   | x  ][*BC-7   |F-7   |Bb7   |Eb^7   |Ab^7   |A-7 D7 |G^7   | x  ][*CA-7   |D7   |G^7   | x  |F#h7   |B7b9   |E^7   |C7b13   ][*DF-7   |Bb-7   |Eb7   |Ab^7   |Db^7   |Db-^7   |C-7   |Bo7   |Bb-7   |Eb7   |UAb^7   |Gh7 C7b9 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/3404/"
  },
  {
   "title": "Ray's Idea",
@@ -780,6 +2004,42 @@
   "source": "https://forums.irealpro.com/threads/29823/"
  },
  {
+  "title": "Red's Blues",
+  "composer": "Jerry Bergonzi",
+  "style": "Medium Swing",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "[T44Bb7   |Ab-7 Db7 |F#^   |F-7 Bb7 |Eb^   |A-7 D7 |G^   |Db-7 F#7 |B^   |Ch F7b9b5 |Bb7sus   |A13   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/7018/"
+ },
+ {
+  "title": "Remember Rockefeller at Attica",
+  "composer": "Charles Mingus",
+  "style": "Medium Swing",
+  "key": "Ab",
+  "transpose": 0,
+  "music": "{*AT44Bb-7   |Eb9   |Ab^7   |F7b9   |Bb7b9b5   |Eb7b9b5   |Ab^7   |D69(D^7#11)   ]|<Fine>Db^7   |x   |C7#9#5   |x   |F7#11   |x   |Bb7#9#5   |x   |Eb-7   |x   |Ab7b13   |x   |Db^7   |x   |D69   |ppDb69 Z[*BGb^7   |G-7 C7 |F^7   |x   |E^7   |F-7 Bb7 |Eb^7   |A7b5   ]|Ab^7   |D7   |Db^7   |C7#9   |F7b9#11   |Bb7b9b5   |Eb-7   |Ab13b9   |Db^7   |<D.C. al Fine>x   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/23149/"
+ },
+ {
+  "title": "Rifftide",
+  "composer": "Coleman Hawkins",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44F^   |Bb7   |F^ Bb7 |A-7 Ab-7 |G-7   |C7   |N1F^ D7 |G-7 C7 }        |N2F^   |C-7 F7 ][*BBb7   |Bo   |F^   |Eh A7 |D-7   |G7   |G-7 C9 |Ab-7 Db7 ][*AF^   |Bb7   |F^ Bb7 |A-7 Ab-7 |G-7   |C7   |F^ D7 |G-7 C7 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/12158/"
+ },
+ {
   "title": "Rosalie",
   "composer": "Cole Porter",
   "style": "Medium Swing",
@@ -790,6 +2050,30 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/10591/"
+ },
+ {
+  "title": "Rubberneck",
+  "composer": "Frank Rosolino",
+  "style": "Medium Bop",
+  "key": "D-",
+  "transpose": 0,
+  "music": "{*AT44D-69   |Bb9 sA7b13 | x  |lD-11 A7b9 |D-69   |Bb9 sA7b13 |N1lEh   |A7b9 sD-69 }        |N2lEh   |A7b9 sD-69 ][*BlG-11   |C9   |F^7   | x  |Eh A7b9 |D-69   |Bb13   |Bb9, A7b9 ]Y|*CD-69   |Bb13 sA7b13 | x  |lD-11 A7b9 |D-69   |Bb9 sA7b13 |lEh   |A7b9 D-6, ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/20373/"
+ },
+ {
+  "title": "Samba for Carmen",
+  "composer": "Paquito D'Rivera",
+  "style": "Samba",
+  "key": "F",
+  "transpose": 0,
+  "music": "[T44F^7   |Bb-6/F   |F^7   |Bb-6/F   |F^7   |Bb-6/F   |E-   |Ab/A D7b9 |G-7   |Eb/G   |Eo/G   |Eb/G   |G-7   |C7   |A-7 D7 |G-7 C7 |F^7   |Bb-6/F   |F^7   |Bb-6/F   |F^7   |F7   |Bb^7   |x   |Bh   |E7b9   |A-7   |D7b9   |G-7   |C7   |F^7   |F7   |Bh   |E7b9   |A-7   |D7b9   |G-7   |C7   |F^7   |C7   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/24037/"
  },
  {
   "title": "Say It Isn't So",
@@ -816,6 +2100,30 @@
   "source": "https://forums.irealpro.com/threads/22236/"
  },
  {
+  "title": "Seems Like Old Times",
+  "composer": "Carmen Lombardo, John J. Loeb",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "[T44Bb+,   |D7,   |Bb+,   |D7,   |G9,   |G7   |G9,   |G7,   |G-7,   |C9,   |F6,   |D9,   |G9,   | x  |C9,   |C+,   |Bb+   |D7   |Bb+,   |D7,   |G9,   |G7   |G9,   |G7,   |Bb6,   |Bo7,   |F6,   |Bb+,   |G9,   |C7,   |F Bb6 |F D7 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/24914/"
+ },
+ {
+  "title": "Self Portrait In Three Colors",
+  "composer": "Charles Mingus",
+  "style": "Ballad",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "{*ABb-^7 Eb7 |Ab7 Db7 |Gb^7, B7 |C-7 F7#5 |Eb-7 Ab7sus  |T24E13#11  |*BEb^7 A7#9b5 |E^7   |Eb^7 G-7 |C13   |F-7   |Bb13   |F-7 Bb7#5 |N1Eb^7 Db13#11 |C-7b5 B }N2Eb^7 |x Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/8594/"
+ },
+ {
   "title": "Serenata",
   "composer": "Leroy Anderson",
   "style": "Latin",
@@ -826,6 +2134,18 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/13111/"
+ },
+ {
+  "title": "Shaker Song",
+  "composer": "Jay Beckenstein",
+  "style": "Latin",
+  "key": "C",
+  "transpose": 0,
+  "music": "{*AT44C^7   |F^7   |C^7   |F^7   |C^7   |F^7   |C^7   |F^7   ||Ab^7/Bb   |Eb^7   |Gb^7/Ab   |Db^7   |Ab^7/Bb   |Eb^7   |G9sus   |x   }[*BF^7,   |E7#9#5   |A-7   |G-7 G-7b5/C |F^7   |G9sus   |C^7   |F^7 Fh/G |F^7   |E7#9#5   |A-7   |G-7, G-7b5/C |F^7   |G9sus   |C^7   |F/G,   |C^7   |F/G,   |C^7   |F/G,   |C^7   |F/G,   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/24549/"
  },
  {
   "title": "Sheik of Araby",
@@ -864,6 +2184,54 @@
   "source": "https://forums.irealpro.com/threads/4187/"
  },
  {
+  "title": "Show-Type Tune",
+  "composer": "Bill Evans",
+  "style": "Up Tempo Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "[*AlF^7 A7#5 |D-7   |G-7   |E7/G#   |A-7 A7#9#5/C# |D-7 D-7/C |E-7b5/Bb   |A7alt   ||D-7   |F^7/C   |G-/Bb   |A-7 D-7 ||B-7b5 E7 |C#-7 F#-7 |D-7 G7 |E-7 A-7 |F-7 Bb7 |G-7 C-7 |Ab-7 Db7 |G-7 C7 ][F^7 A7#5 |D-7   |G-7   |A-7 D-7 |Bb7#11 ,Bo7 |F/C D-7 |Eb9#11   |  Eb9#11/Db |F^7 F#o |G-7 C9#5 |F^7 F7 |G/B Bb-6 |A-7 D-7 |G-7 G#o |A-7 D-7 |Bb7#11 Bo7 |F/C D-7 |G-7 C7alt |F,C7alt  |C7alt  U Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/4447/"
+ },
+ {
+  "title": "Side By Side",
+  "composer": "Harry Woods",
+  "style": "Medium Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "{*AT44C   |F C |C   |F C |F F#h7 |C A7 |N1D7 G7 |C G7 }        |N2D7 G7 |C   ][*BE7   | x  |A7   | x  |D7   | x  |G7   |G7 G+ ][*AC   |F C |C   |F C |F F#h7 |C A7 |D7 G7 |C   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/4221/"
+ },
+ {
+  "title": "Small World",
+  "composer": "Styne-Sondheim",
+  "style": "Slow Swing",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "[*AEb   | x  |ppC-7 |Fh7 Bb7 |Eb   |Ab Eb, |G-7 C7 |F-7 Bb7 ][Eb   | x  |ppC-7 |Fh7 Bb7 |Eb   |Ab Eb, |G-7   |C7   ][*BF-7 Bb7 |sEb G-7,Gb-7,|lF-7 Bb7 |Eb^7   |Eb-7 Ab7 |sDb^7 F-7,E-7,|Eb-7,Eb-7/Db,C7,F7,|lFh7 Bb7 ][*AEb,   | x  |ppC-7 |Fh7 Bb7 |Eb   |Ab Eb, |G-7 C7 |F-7 Bb7,Q ]YY|QG-7   |C7   |F7   |F-7 Bb7b9 |Eb   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/10606/"
+ },
+ {
+  "title": "So Easy",
+  "composer": "Dexter Gordon",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "[T44F13   |F13   |F13   |F13#11   |Bb13#11   |Bb13#11   |F6 G-7 |A-7 Ab-7 |G-7   |A7#5 Ab7#5 G7#5 Gb7#5 |F6, D7#5 |G9#11 C7#5,Q ]            Y[QF13 F#13 |G13 Ab13 |A13 Ab13, G13 Gb13 |F13 F9#11  Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/25353/"
+ },
+ {
   "title": "So Rare",
   "composer": "Jerry Herst, Jack Sharpe",
   "style": "Medium Swing",
@@ -874,6 +2242,30 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/24947/"
+ },
+ {
+  "title": "So What's New",
+  "composer": "John Pisano",
+  "style": "Medium Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "[*AT44sC6   | x  |A7   | x  |D7   |G7   |C^7 C#o7 |D-7 G7 |C6   | x  |A7   | x  |D7   |G7   |C6 D-7 |D#o7 C/E ][*BF6   |F-6   |E7   |A-   |D7   | x  |G7   | x  ][*AC6   | x  |A7   | x  |D7   |G7   |E-7   |A7   |D-7 D#o7 |E-,A-7,pp|D-7 D#o7 |E-,A-7,pp|D-7 D#o7 |E-7 A7 |D7,pG7,C6,|Up,p,G7,p] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/31851/"
+ },
+ {
+  "title": "Soft Lights And Sweet Music",
+  "composer": "Irving Berlin",
+  "style": "Medium Swing",
+  "key": "Db",
+  "transpose": 0,
+  "music": "{*AT44Db7   | x  |Bb7   | x  |Eb7   | x  |Eo7   | x  ][*BN1Db^7   |F-7 Eo7 |Eb-7   |Ab7   |Eb-7   |Ab7   |F-7 Bb7 |Eb-7 Ab7 }[*CN2Db^7   |Bb-7   |Eb7   | x  |Eb-7   |Ab7   |Db6   |Eb-7 Ab7 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/35268/"
  },
  {
   "title": "Soft Winds",
@@ -912,6 +2304,42 @@
   "source": "https://forums.irealpro.com/threads/27263/"
  },
  {
+  "title": "South Of The Border",
+  "composer": "Carr, Kennedy",
+  "style": "Medium Swing",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "{*AT44Eb   |Ab Bb7 |Eb   | x  |Eb   |Eb Gbo |Bb7   | x  |Eb   |Eb7   |Ab   | x  |Eb   |Bb7   |Eb   | x  }[*BEb   |F-7   |Bb7   |Eb   |Eb C7 |F- Ab |Eb Bb7 |Eb   ][*AEb   |Ab Bb7 |Eb   | x  |Eb   |Eb Gbo |Bb7   | x  |Eb   |Eb7   |Ab   | x  |Eb   |Bb7   |Eb   | x  ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/26012/"
+ },
+ {
+  "title": "Steepian Faith",
+  "composer": "Kenny Kirkland",
+  "style": "Medium Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "[*AC7sus Gb13 |A7alt B13 |Bb-9 Gb13#11 |Gb13#11   |D7alt Eb13 |F7sus Ab^7#5 |Gb^7#11 G-11 |G-11   ]|*AC7sus Gb13 |A7alt B13 |Bb-9 Gb13#11 |Gb13#11   |D7alt Eb13 |Ab7sus C/Bb |B^7#11 C7sus |C7sus   ]|*BEb7sus   |G^9/Eb Eb7alt |D-6   |D-^7   |C/Db Eb7sus |G/Ab A13b9 |E^9#11  sDb^9#11,|l Db^7#11  ]|*AC7sus Gb13 |A7alt B13 |Bb-9 Gb13/E |Gb13/E   |D7alt Eb13 |Ab7sus C/Bb |B^7#11 C7sus |C7sus   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/24837/"
+ },
+ {
+  "title": "Stockholm Sweetnin'",
+  "composer": "Quincy Jones",
+  "style": "Medium Swing",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "[*iT44n   | x  ]        {*AC-7,   |A-7 D7 |G-   |E-7   |Bb7 Bo7 |N1C-7 C#h |Bb   |D-7 G7 }    |N2C-7 F7 |Bb   |Ab7 Db7 ][*BGb Eb7 |Ab7 Ao |Bb7 Eb |Ab-7 Db9 |Gb Eb-7 |C-7   |F11 F |D-7 G7 ][*AC-7   |A-7 D7 |G-   |E-7   ||Bb7 Bo7 |C- F7 |Bb   | x  Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/17860/"
+ },
+ {
   "title": "Stranger in Paradise",
   "composer": "Robert Wright-George Forrest",
   "style": "Ballad",
@@ -934,6 +2362,18 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/26782/"
+ },
+ {
+  "title": "Sudden Samba",
+  "composer": "Neil Larsen",
+  "style": "Samba",
+  "key": "F",
+  "transpose": 0,
+  "music": "[*iT44n   |n   |n   |n   |n   |n   |n   |n   Z{*AC-7   |C-7   |Eb^7   |Ab^7   |G-7   |G-7   |N1G-7   |G-7   }        |N2G-7   |G-7   Z[*BEb^7  D-7,|D-7   |Eb^7  D-7,|D-7   |Eb^7  D-7,|D-7   |Eb^7  D-7,|D-7   |Eb^7  D-7,|D-7   |Eb^7  F,|F   |Eb^7  D-7,|D-7   |C-7  F,|F   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/10037/"
  },
  {
   "title": "Sugar Blues",
@@ -960,6 +2400,18 @@
   "source": "https://forums.irealpro.com/threads/10740/"
  },
  {
+  "title": "Swedish Pastry",
+  "composer": "Barney Kessel",
+  "style": "Medium Swing",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "{T44Bb7   |Eb7   |Bb7   | x  |Eb7   |ppEb-7 |Bb C-7, |Bb Db-7 |C-7   |F7   |Bb   | x  } ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/23395/"
+ },
+ {
   "title": "Sweethearts on Parade",
   "composer": "Carmen Lombardo, Charles Newman",
   "style": "Medium Swing",
@@ -970,6 +2422,42 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/10591/"
+ },
+ {
+  "title": "T.T.T. (Twelve Tone Tune)",
+  "composer": "Bill Evans",
+  "style": "Medium Up Swing",
+  "key": "G-",
+  "transpose": 0,
+  "music": " {T44G-^7, |C-7 F-7 |Bb-7 Eb-7 |A-7 D7  |G^7 |Gb^7 |F^7 E-7 |A-7 D-7 |    |G-7 C-7 |F-7 Bb-7 |A-7 Abo7 |Abo7   } ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/6965/"
+ },
+ {
+  "title": "That Sunday, That Summer",
+  "composer": "Sherman-Weiss",
+  "style": "Ballad",
+  "key": "C",
+  "transpose": 0,
+  "music": "[*iT44D-9 G7b9#5 |E-9 A7b9#5 |D-9 G7b9#5 |C^, n ][*AD-9 G7b9#5 |E-9 A7b9#5 |D-9 G7b9#5 |E-9 A-9 |D-9 G7b9#5 |E-9 A7b9#5 |D-9 G9 |G-7 C9 ][*BF^   |Bb13   |E-9   |A9   |F^   |Bb13   [*CF#-7 B9 |E^9 E^7 |D-9   |sE-9,Eb-9,D-9,G7b9,[*AlE-9 A-9 |D-9 G7b9#5 |E-9 A7b9#5 |D-9 G7b9#5 |E-9 A-9 |D-9 G7b9#5 |E-9 A7b9#5 |D-9 G9 |Eh7 A9 [*DD-9 F-9 |E-7 A9 |D-9   |G7b9  Q |C^   ZY|QC^ sE-9,Eb-9,|lD-9 G7b9 |fC^,U   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/11528/"
+ },
+ {
+  "title": "The Blessing",
+  "composer": "Ornette Coleman",
+  "style": "Medium Swing",
+  "key": "G",
+  "transpose": 0,
+  "music": "{*AT44F#-7   |B7   |C-6   |F#-7 B7 |E-7   |A-7   |N1D7   |G   }        |N2D7   |G   ][*BF#-7   |B7b9   |Bh7   |E7b5   |Eh7   |A7   |A-7 D7 |G C ]|*AF#-7   |B7   |C-6   |F#-7 B7 |E-7   |A-7   |N2D7   |G  U ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/20439/"
  },
  {
   "title": "The Christmas Song",
@@ -984,6 +2472,102 @@
   "source": "https://forums.irealpro.com/threads/5298/"
  },
  {
+  "title": "The Drive",
+  "composer": "Oliver Nelson",
+  "style": "Up Tempo Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "{*AT44C^7   |F^7   |E-7   |A-7   |D-7   |G7   |N1E-7 A+ |D-7 G7 }        |N2C^7   |G-7 C7 ][*BF^7   |B7   |Eh7   |A7   |Dh7   |G7   |C^7 A+ |D-7 G7 ][*AC^7   |F^7   |E-7   |A-7   |D-7   |G7   |C^7 A7 |D-7 G7 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/22256/"
+ },
+ {
+  "title": "The Face I Love",
+  "composer": "Valle and Gilbert",
+  "style": "Jazz Waltz",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "{*iT34Eb^   |F-7   |G-7   |Bb13sus   }{*AEb^   |Ab7   |Eb^   |Ab7   |Eb-7   |Ab7   |Eb-7   |Ab7   |Db^   |Gb7   |Db^   |Gb7   |Db-7   |Gb7   |C-7   |F-7   ][*BN1Bb-7   |D7alt   |Db^   |C7alt   |F-7   |G-7   |Ab^   |sA7,lBb7  }[*BN2Bb-7   |D7alt   |Db^   |F-7   |Bb-7   |Eb7sus  Q [*AAb^   |Db7   |Ab^   |Db7   |G-7   |C7   |sB^,ln  |sBb7sus,ln  ]        {Q*AAb^   |Db7   |Ab^   |Db7   }",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/29186/"
+ },
+ {
+  "title": "The Gypsy",
+  "composer": "Billy Reid",
+  "style": "Medium Swing",
+  "key": "D",
+  "transpose": 0,
+  "music": "[T44D^   |F#h B9 |E7   | x  |E-7 A7 |E-7 A7 |F#-7 B7b9 |Bb^ Eb9#11 |D^   |F#h B9 |E7 F#-7 |Go7 E7/G# |A9sus   |E-7 A7 |D6   |D6 B7b9 ,|E-7 A7 |D6 B7b9 |E-7 A7 |D^9 D6 |F#-7   |F#-7 F7 |E-7   |Bb9,A9,A7#5 |D^   |F#h B9 |E7   |E7   |E-7 A7 |E-7 A7#5 |UD6   |E-7 A7 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/35061/"
+ },
+ {
+  "title": "The Joint is Jumpin'",
+  "composer": "Fats Waller",
+  "style": "Medium Swing",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "|*AT44Bb Bo |C-7 F7 |   r|    |Bb Bb7 |Eb Eo |Bb F7 |Bb   ][D A7 | x  | x  |D C7 |F C7 |F, F#o |C6   |F7   Z|*BBb7 Eo |Bb7   |Eb Bb7 |Eb   |C7   | x  |F9 C7#5 |F7   |[Bb Bo |C-7 F7 |   r|    |Bb Bb7 |Eb Eo |Bb F7 |UBb F7 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/7998/"
+ },
+ {
+  "title": "The Midnight Sun Will Never Set",
+  "composer": "Quincy Jones",
+  "style": "Ballad",
+  "key": "G",
+  "transpose": 0,
+  "music": "[*iT44D9sus, ]              Y[*AG^7 A-7 |B-7, E7 |A-7 B-7 |C^7 D7 |D-7 G7 |C^7 C^7, F#-7, B7 |E-7 A7 |D9sus   |G^7 A-7 |B-7 E7 |A-7 B-7 |C^7 D7 |D-7 G7 |C^7   F#-7b5 B7 |E-7, A7, D9sus Ab7, |G6   ]    Y[*BG-7  |C7 |F^7  |n A-7 Bb7, B-7 |C-, Ab/C |F7, Eb7, |D9sus   |n   ]Y[*CG^7 A-7 |B-7 E7 |A-7 B-7 |C^7 D7 |D-7 G7 |C^7 sF#h,B7,|lE-7, A7, D9sus, Ab7, |G^7   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/25812/"
+ },
+ {
+  "title": "The Object of My Affection",
+  "composer": "Tomlin, Poe, and Grier",
+  "style": "Medium Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "{*AT44C C9 |C C^7 |D-   | x  |G7   | x  |N1C   |G7   }        |N2C   | x  ][*BC7   | x  |F   | x  |D7   | x  |G7   |G+   ][*AC C9 |C C^7 |D-   | x  |G7   | x  |C sD-,sG7,|lC   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/6795/"
+ },
+ {
+  "title": "The Quintessence",
+  "composer": "Quincy Jones",
+  "style": "Ballad",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44F^7 F7/A |Bb6 B-7b5 |F/C B-7b5,E7/B,|A^7   |Eb7sus,Eb7,Ab^7 |D7sus,D7,G- |N1C9sus Bb-6 |A13,D7#9,G9,C13,}{N2C9sus C13 |F6   ]|*BB-7 Eb7 |C-7 B-7b5 |Bb-7 Eb13 |Ab^7   |G-7b5 C7b9 |F-^7 F-7 ||D-7b5 G13 |C7sus C13 ]{,*C,T44F^7 F7/A |Bb6 B-7b5 |F/C B-7b5,E7/B,|A^7   |Eb7sus,Eb7,Ab^7 |D7sus,D7,G-,Q ||C9sus C13 |F6 G-7,C7]        |QC9sus E7#5 |A7 D7b9 |G-7 C13 | ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/7783/"
+ },
+ {
+  "title": "The Red Door",
+  "composer": "Gerry Mulligan-Zoot Sims",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44F^7   |Bb-7 Eb7 |F^7   |Bb-7 Eb7 |Ab6   |G-7 C7 |N1F^7   |G-7 C7 }        |N2F^7   |    ][*BBb-7   |F#7 F7 |Bb-7   |F#7 F7 |Db^7   |Eb-7 Ab7 |Db^7   |G-7 C7 ][*AF^7   |Bb-7 Eb7 |F^7   |Bb-7 Eb7 |Ab6   |G-7 C7 |F^7   |G-7 C7 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/11928/"
+ },
+ {
   "title": "The Song Is Ended",
   "composer": "Irving Berlin",
   "style": "Jazz Waltz",
@@ -994,6 +2578,42 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/15097/"
+ },
+ {
+  "title": "The Third Plane",
+  "composer": "Ron Carter",
+  "style": "Medium Swing",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "[,*A,Bb69   |x   |x   |x   |A-7 D7b9 |G-7   |C7   |F7#5   |,*B,B69   |x   |x   |x   |Eb7 Eo |Bb/F G7b9 |C7 Fsus |Bb6   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/23914/"
+ },
+ {
+  "title": "The Way We Were",
+  "composer": "Marvin Hamlisch",
+  "style": "Ballad",
+  "key": "G",
+  "transpose": 0,
+  "music": "T44{*AG B- |C C/D |E- E-/D |C sB-(B7sus)B7,|lE- E-/D |C A-/D |G   |N1A- A-/D }            Y|N2D- G7 ][*BC  sB-,|lA-   |B-   |B-/E E7 |A- A-/G# |A-/G sA-/D,D7,|lG   |A- D7 ][*CG B- |C C/D |E- E-/D |C sB-(B7sus)B7,|lE- E-/D |C sB-(B7sus)sB7,|lE- E-/D |C   |B-   |C   |   r|    |B-  (E7) |A- A-/D |G  Q |A-(G) A-/D ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/6703/"
+ },
+ {
+  "title": "The White Cliffs of Dover",
+  "composer": "Nat Burton-Walter Kent",
+  "style": "Medium Swing",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "{*AT44Eb   |G-   |Ab,   |Eb   |Ab Db9 |Bb7   |N1Eb C- |F-7, Bb7 }        |N2Eb F-7 |Eb Eb7 ][*BAb   | x  |Eb   | x  |Ab   | x  |F7   |Bb7   ][Eb   |G-   |Ab   |Eb   |Ab   |Bb7   |Eb   | x  Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/24288/"
  },
  {
   "title": "There Are Such Things",
@@ -1032,6 +2652,18 @@
   "source": "https://forums.irealpro.com/threads/35808/"
  },
  {
+  "title": "Three and One",
+  "composer": "Thad Jones",
+  "style": "Medium Swing",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "{*AT44Eb7   | x  |Eb7 Db7 |C7   |F-7   | x  |A-7   |D7   ][*BN1G7   |C7   |F7   |Bb7   |Bb-7 Eb7 |F-7 F#o7 |G-7 C7 |F-7 Bb7 }[*CN2G7   |C7   |F7   |Bb7   |Eb   | x  |G-7 C7 |F-7 Bb7 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/6600/"
+ },
+ {
   "title": "Tiger Rag",
   "composer": "Original Dixieland Jazz Band",
   "style": "Medium Up Swing",
@@ -1042,6 +2674,18 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/8490/"
+ },
+ {
+  "title": "To Each His Own",
+  "composer": "Jay Livingston-Ray Evans",
+  "style": "Medium Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "{*AT44C C/G |C^7 C/G |C C/G |D- G |D- G |D- G |N1D- G7 |sC,C#h7,D-,G7}        |N2lD- G7 |C C7 ][*BF F/C | x  |E- A7 | x  |D D/A |D7 D/A, |D- D/A |G7 G7#5 ]|*AC C/G |C^7 C/G |C C/G |D- G |D- G |D- G |D- G7 |sC,F-,C, ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/12887/"
  },
  {
   "title": "Tom Cat",
@@ -1056,6 +2700,30 @@
   "source": "https://forums.irealpro.com/threads/21473/"
  },
  {
+  "title": "Tom Thumb",
+  "composer": "Wayne Shorter",
+  "style": "Medium Swing",
+  "key": "C",
+  "transpose": 0,
+  "music": "[T44A7   |Csus   |A7   |D7   }F7   |Bh E7 |A-7   |D7   |F7   |Bh E7 |F7   |F7   |F7   |Bb7   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/18197/"
+ },
+ {
+  "title": "Tomorrow's Destiny",
+  "composer": "Woody Shaw",
+  "style": "Latin",
+  "key": "F-",
+  "transpose": 0,
+  "music": "{*iT44F-   |x   |x   |x   }{*A,S,F-   |x   |Db^7#11   |x   }{*BF7b9#5   |x   |Db^7#11   |Db^7#11 Eb7 |Eb^7#11   |x   |F- Bb-/Eb |Bb-/Eb  Q }|*CF7 G7 |B^7   |Eb7 F7 |A^7   |Db7 Eb7 |G^7   |B7 Db7 |F^7   |F-   |x   |x   |x   |F-   |x   |x   |C7#9  <D.S. al Coda> ]Y|QF-   |x   |x   |x   |x   |x   |x   |C7#9   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/26967/"
+ },
+ {
   "title": "Too Late Now",
   "composer": "Burton Lane",
   "style": "Ballad",
@@ -1068,6 +2736,78 @@
   "source": "https://forums.irealpro.com/threads/9717/"
  },
  {
+  "title": "Tootsie Roll",
+  "composer": "Stan Getz",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "|*iBh E7 |Ah D7 |Gh C7 |F6,n  ]Y{*AT44F6   |F6   |Bh E7b9 |Ah D7b9 |Abh Db7b9 |Gb^7 sG-7,C7b9,|lF6   |N1G-7 C7 }            |N2F6   ][*BBb-7   |Eb7   |Ab^7   | x  |G-7   |C7   |A-7 Ab7 |Db-7 Gb7 ]Y[*AF6   | x  |Bh E7b9 |Ah D7b9 |Abh Db7b9 |Gb^7 sG-7,C7b9,|lF6   |G-7 C7b9 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/29913/"
+ },
+ {
+  "title": "Tough Talk",
+  "composer": "Wilton Felder-Joe Sample-Wayne Henderson",
+  "style": "Jazz - Blue Note",
+  "key": "F",
+  "transpose": 0,
+  "music": "[T44F7   | x  |   r|    |Bb7   | x  |F7   | x  |sBb7,A9,Ab7,G7,|lC7sus C7 |F7   | x  Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/15739/"
+ },
+ {
+  "title": "Trav'lin' Light",
+  "composer": "Jimmy Mundy-Trummy Young",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44G-7   |C7   |Ah7   |D7b9   |G-7   |C7   |N1F   |C7 Gbo }        |N2F   | x  ][*BBb^7   | x  |A-7   |D7 A-7 |Ab7   |G-7   | x  |C7   ][*AG-7   |C7   |Ah7   |D7b9   |G-7   |C7   |F   | x  Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/5037/"
+ },
+ {
+  "title": "Try To Remember",
+  "composer": "Harvey Schmidt",
+  "style": "Waltz",
+  "key": "G",
+  "transpose": 0,
+  "music": "[,*A,T34G^7  |E-7  |A-7  |D7  |    |G^7  |E-7  |A-7  |D7,  |    |,*A,G^7  |E-7  |A-7  |D7  |    |G^7  |E-7  |A-7  |D7,  |    |,*B,B-7  |E-7  |A-7  |D7  |    |G^7  |C^7  |F^7  |D7  |    |,*A,G^7  |E-7  |A-7  |D7,  |    |G^7  |x  |A-7  |D7 Q ]    [QG  ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/10641/"
+ },
+ {
+  "title": "Tunji",
+  "composer": "John Coltrane",
+  "style": "Medium Swing",
+  "key": "B-",
+  "transpose": 0,
+  "music": "[T44B-7   | x  | x  | x  |F#-7   | x  |B-7   | x  |B-7   | x  | x  | x  |F#-7   | x  |B-7   | x  ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/14928/"
+ },
+ {
+  "title": "Twilight World",
+  "composer": "Marian McPartland",
+  "style": "Bossa Nova",
+  "key": "G",
+  "transpose": 0,
+  "music": "[T44G^9   |x   |G-7 C9sus |F^9   |F-7 Bb7sus |Eb^9 D7b9#5 |B-7 Bb7 |Eb^7 D7b9#5 |G^7   |x   |G-7 C9sus |F^9   |F-7 Bb7sus |Eb^9 D7b9#5 |B-7 Bb7 |Eb^7 D7b9#5 |[G^7   |x   |C#-7b5   |F#7b9b5   |B^7   |x   |Fh   |Bb7b9   |Eb^7   |Bb6/D   |C-7   |F9sus F7#5 |Bb^7 E7b5 |Eb^7   |A-9   |D7#5   |[G^7   |x   |G-7 C9sus |F^9   |F-7 Bb7sus |Eb^9 D7b9#5 |Bh   |E7alt   |A-7   |D9sus D7b9 |G69   |A-7 D7 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/20445/"
+ },
+ {
   "title": "Until the Real Thing Comes Along",
   "composer": "Holiner-Nichols-Cahn-Chaplin-Freeman",
   "style": "Medium Up Swing",
@@ -1078,6 +2818,18 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/3077/"
+ },
+ {
+  "title": "Waltz for A Lovely Wife",
+  "composer": "Phil Woods",
+  "style": "Jazz Waltz",
+  "key": "C",
+  "transpose": 0,
+  "music": "[*AT34C^7   |F^7   |F#-7b5   |F-6   |C/E   |F^7   |F#-7b5 Go |E7/G#   ][*BA-7   |F^7   |B-7b5   |E7   |Bb-7 Eb7 |A-7 D7 |Ab-7 Db7 |D-7 G7 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/4999/"
  },
  {
   "title": "Way Down Yonder in New Orleans",
@@ -1102,6 +2854,18 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/8617/"
+ },
+ {
+  "title": "Wee",
+  "composer": "Denzil Best",
+  "style": "Up Tempo Swing",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "{*AT44Bb^7 G-7 |C-7 F7 |D-7 G7 |C-7 F7 |Bb^ Bb7 |Eb6 Eo7 |Bb6/F F7 |Bb^   ||Bb^ G-7 |C-7 F7 |D-7 G7 |C-7, F7 ||Bb^ Bb7 |Eb6 Eo |Bb6/F F7 |Bb^   ][*BD7   | x  |G7   | x  ||C7   | x  |F7   | x  ][*CBb^ G-7 |C-7 F7 |D-7 G7 |C-7 F7 |Bb^ Bb7 |Eb6 Eo |Bb^/F F7 |Bb^   ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/4048/"
  },
  {
   "title": "What Is There to Say",
@@ -1140,6 +2904,30 @@
   "source": "https://forums.irealpro.com/threads/10591/"
  },
  {
+  "title": "Where Is Love",
+  "composer": "Lionel Bart",
+  "style": "Ballad",
+  "key": "C",
+  "transpose": 0,
+  "music": "[*AT44,sC^7 D-,G7,|C^7   |C^7 D-,G7,|C^7 C7 |F^ C-,F7,|Bb^7 Bb-,Eb7,|Ab^   |D-7 G7 }[*BC^ D-,G7,|C^ C7 |F G7 |C^ C#o |D-7 G7 |C^ C-,F7,|Bb^   |A^7 A7b9 |D-7 A-7 |D-7 F/G,G,|C^   |D-7 G7 ] ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/3387/"
+ },
+ {
+  "title": "Why Try To Change Me Now",
+  "composer": "Cy Coleman",
+  "style": "Medium Swing",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "{*AT44F-7 Bb7 |Eb^ C9 |F-7 Bb7b9 |Gh C7#5 |F-7 Db9 |G-7 F#o |F-7 Bb9 |N1G-7 C7b13 }            |N2Eb6 sC-7,B-7,][*BlBb-7 Eb13 |Ab^ F9#5 |Bb-7 Eb7 |Ab69   |C-7 F7 |Bb^ G7 |C-7 F7 |F-7 sBb7,E-7,][*AlF-7 Bb7 |Eb^ C9 |F-7 Bb7b9 |Gh C7#5 |F-7 Db9 |G-7 F#o |F-7 Bb9 |UEb^ C7b13 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/7435/"
+ },
+ {
   "title": "Why Was I Born",
   "composer": "Jerome Kern",
   "style": "Ballad",
@@ -1152,6 +2940,54 @@
   "source": "https://forums.irealpro.com/threads/34959/"
  },
  {
+  "title": "With Every Breath I Take",
+  "composer": "Cy Coleman",
+  "style": "Ballad",
+  "key": "G-",
+  "transpose": 0,
+  "music": "[T44G-7   |C-7   |F7 D7b9 |G-7   |G9sus G7b9 |C-7   |Eb/Bb F7/A |Eb7 D7b9 |G-7,   |C7   |G-7   |C7   ]Y[C-7 C-7/Bb |A-7b5 D7b9 |G-7  sG-7/F,|lEb^7   |A+   |D7b9   |G-7   |C7   |Eb^7   |G-7/D   |Ab^7   |Db^7 |sD7,Ab/D,]Y[lG-7   |C-7   |F7 D7b9 |G-7   |G9sus G7b9 |C-7   |Eb/F F/Eb |Bb/D sF-7,E7,|lEb^7   |Bb/D   |B/D   |D7#11 Ab7 |G-7   |C7   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/25484/"
+ },
+ {
+  "title": "Yama",
+  "composer": "Lee Morgan",
+  "style": "Slow Swing",
+  "key": "F-",
+  "transpose": 0,
+  "music": "[*iT44F-7 Bb7, | x  | x  | x  ]{,*A,F-9 Eb^7 |Db7 Bb7 |B7 Gb-7 |Db7 C7, ]|,*B,F-7 Eb^7#5 |Db7 Gb-7 |F-7 Eb^7 |Db7 C7, ]|,*C,F-7 Bb7 |Eb7 Ab7 |Db7 C7#5 |F-7 Bb7 |F7 Bb7 } ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/18974/"
+ },
+ {
+  "title": "You Are There",
+  "composer": "Johnny Mandel",
+  "style": "Ballad",
+  "key": "C",
+  "transpose": 0,
+  "music": "[*AT44C^ G7sus |C^ G7sus |G-7 sC7,W/Gb,|lF^ E7 |A-7 Ab7alt |G7sus G7 ]        [C^ G7sus |C^ G7sus |G-7 sC7,W/Gb,|lF^ E7 |sA-7,C/G,F#h,F7,|lE7sus E7 ]        [*BA^ E7sus |A^ E7sus |A-7 sA-7/G,F#h,|sF^,Eb7,D-7,Bh,|sE-7,Bb7,lA7 |D-7 G7 ]        [*AC^ G7sus |C^ G7sus |G-7 sC7,W/Gb,|F^ E7 |YsA-7,W/G,F#h,F-6,|lE-7 Eb-6 |D-7 sAb7,QDb7,|lC^ sAb7,Db7,][UQlC^   Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/12747/"
+ },
+ {
+  "title": "You Couldn't Be Cuter",
+  "composer": "Jerome Kern-Dorothy Fields",
+  "style": "Medium Swing",
+  "key": "Db",
+  "transpose": 0,
+  "music": "{T44Db^7   | x  |Db6   | x  |Db Bb-7 |Eb-7 Ab7 |N1F-7 Bb-7 |Eb-7 Ab7 }        |N2Db6   |Db7   ]|*BGb6   |Gb-6   |Db Db^7 |p Db7 |Gb6   |Gb-6 sGb-7,Gb-6,|lDb, A9 |Eb-7 Ab7 ]Y[*ADb^7   | x  |Db6   | x  |Db Bb-7 |Eb-7 Ab7 |F-7 Bb-7 |Gb^7 Eb-7 |Ab F-7 |Eb-7 Ab7 |Db6 U  |Eb-7 Ab9 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/30378/"
+ },
+ {
   "title": "You Leave Me Breathless",
   "composer": "Frederick K. Hollander",
   "style": "Medium Swing",
@@ -1162,6 +2998,18 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/15094/"
+ },
+ {
+  "title": "You Say You Care",
+  "composer": "Jule Styne",
+  "style": "Medium Swing",
+  "key": "F",
+  "transpose": 0,
+  "music": "{*AT44G-7   |C7   |G-7   |C7   |F^7 D-7 |G-7 C7 |N1F^7   |A-7 Ab-7 }        |N2F6, G-7,Ab7,|F6 A7 ][*BD-6   |Bb9   |D-6   |E7   |A-7   |D7   |D-11 G7 |G-7 C7 ][*AG-7   |C7   |G-7   |C7   |F^7 D-7 |G-7 C7 |A-7b5   |D7   |G9#11   |C7   |F6   |A-7 D7 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/16617/"
  },
  {
   "title": "You'll Never Know",
@@ -1210,5 +3058,29 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/10444/"
+ },
+ {
+  "title": "You're Nearer",
+  "composer": "Richard Rodgers",
+  "style": "Ballad",
+  "key": "Eb",
+  "transpose": 0,
+  "music": "|*AT44Eb^7   |C7   |F-7   |Bb7   |Eb^7   |C7   |F-7 F-7/Eb |Do7, G7, ][C-7   |F7   |Dh7 G7 |C-7   |C-7 F7 |Bb^7 Eb^7 |Ab^7 C7 |F-7 Bb7b9 ][*BEb^7   |C7   |F-7 F-7/Eb |Dh7 G7 |C-7   |F7,   |Dh7, G7, |Dh7 G7 ][C-7   |F7 F#o7 |Eb^7   |Ab-7 Db7 |G-7 C7 |F-7 Bb7 |Eb^7   |F-7 Bb7 Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/9927/"
+ },
+ {
+  "title": "You're the Cream in My Coffee",
+  "composer": "De Sylva-Brown-Henderson",
+  "style": "Medium Swing",
+  "key": "Bb",
+  "transpose": 0,
+  "music": "{*AT44Bb6   |Bb6 sD-7,Dbo,|lC-7   |F7 sD-7,Dbo,|lC-7 F7 | x  |N1C-7 F7 |lBb6, sC-7,F7,}        |N2lC-7 F7 |Bb6   ][*BBb7   |B69 Bb9 |Eb6   |Bb7#5 Eb6 |C7   |Db69 C9 | x  |F7   ][*ABb6   |Bb6 sD-7,Dbo,|lC-7   |F7 sD-7,Dbo,|lC-7 F7 | x  |C-7 F7 |UlBb6, sC-7,F7,Z ",
+  "groove": "",
+  "bpm": 0,
+  "repeats": 0,
+  "source": "https://forums.irealpro.com/threads/6048/"
  }
 ]

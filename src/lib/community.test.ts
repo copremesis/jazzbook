@@ -3,6 +3,7 @@
 // that plays as written.
 import { describe, expect, test } from 'bun:test'
 import { buildMeasures, parseMusic, playOrder } from './chart'
+import { styleFor } from '../audio/styles'
 import { titleKeys } from './library'
 
 const rows = (await Bun.file(new URL('../../data/community-charts.json', import.meta.url)).json()) as {
@@ -68,7 +69,27 @@ describe('community charts', () => {
   })
 
   test('a verse or intro is a section, not text: text-only labels replay every chorus', () => {
-    expect(problems((r) => r.music.match(/<[^>]*\b(verse|intro)\b[^>]*>/i)?.[0] ?? null)).toEqual([])
+    // "<*72Intro>": text can carry a position prefix, so no word boundary before the label
+    expect(problems((r) => r.music.match(/<[^>]*?(verse|intro|outro|vamp)[^>]*>/i)?.[0] ?? null)).toEqual([])
+  })
+
+  test('the style label picks a band feel (unknown labels fall back to medium swing)', () => {
+    expect(styleFor('', 'Ballad Even').id).toBe('Jazz-Ballad Even')
+    expect(
+      problems((r) => (styleFor(r.groove, r.style).id === 'Jazz-Medium Swing' && !/swing|medium|jazz|bop|^$/i.test(r.style) ? r.style : null)),
+    ).toEqual([])
+  })
+
+  test("the key is a chord root in the chart's first or last two bars (posters often leave it at C)", () => {
+    const NOTE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
+    const pc = (n: string) => (NOTE[n[0]] + (n[1] === '#' ? 1 : n[1] === 'b' ? 11 : 0)) % 12
+    expect(
+      problems((r) => {
+        const bars = buildMeasures(parseMusic(r.music)).filter((m) => m.chords.some((c) => c.chord && c.chord.root !== 'W'))
+        const edge = [...bars.slice(0, 2), ...bars.slice(-2)].flatMap((m) => m.chords).flatMap((c) => (c.chord && c.chord.root !== 'W' ? [c.chord.root] : []))
+        return edge.some((root) => pc(root) === pc(r.key)) ? null : `key ${r.key}, edges ${edge.join(' ')}`
+      }),
+    ).toEqual([])
   })
 
   test('no bar holds only an alternate chord (the band ignores alternates)', () => {
