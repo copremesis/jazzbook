@@ -138,7 +138,7 @@ export function styleFor(groove: string, styleText: string): StyleDef {
 // ---- generation ----
 
 export interface MeasureInput {
-  chords: { chord: Chord | null; beat: number; beats: number; cell?: number }[] // cell -1: held over from the bar before
+  chords: { chord: Chord | null; beat: number; beats: number; cell?: number; written?: Chord | null }[] // cell -1: held over from the bar before; written: before "W" is filled in
   beats: number
   next: Chord | null // first chord of next measure
   barInPhrase: number // 0-based index within the chorus (for 2-bar patterns)
@@ -696,7 +696,11 @@ function padTrack(m: MeasureInput, out: NoteEvent[]) {
 /** long notes: each change struck once and held until the next one, over the bar line when the next bars hold it */
 function longNotes(m: MeasureInput, out: NoteEvent[], track: 'chords' | 'pad', voice: (c: Chord) => number[], v: number) {
   const { heldIn, ringOn } = m.long!
-  const key = (i: number) => (m.chords[i]?.chord ? keyOf(m.chords[i].chord!) : '')
+  // the written chords decide a change, as in the engine's ringOn ("W/Bb" twice is one chord)
+  const key = (i: number) => {
+    const c = m.chords[i]?.chord && (m.chords[i].written ?? m.chords[i].chord)
+    return c ? keyOf(c) : ''
+  }
   for (const [i, ch] of m.chords.entries()) {
     if (!ch.chord || (i ? key(i - 1) === key(i) : heldIn && ch.beat === 0)) continue
     let j = i + 1
@@ -723,7 +727,7 @@ function withoutW(m: MeasureInput): MeasureInput {
     if (c.root !== 'W') return (lastReal = c)
     return lastReal ? { root: lastReal.root, quality: lastReal.quality, bass: c.bass } : { root: c.bass ?? 'C', quality: c.quality }
   }
-  const chords = m.chords.map((ch) => ({ ...ch, chord: real(ch.chord) }))
+  const chords = m.chords.map((ch) => ({ ...ch, chord: real(ch.chord), written: ch.chord }))
   const keep = lastReal
   const next = real(m.next)
   lastReal = keep

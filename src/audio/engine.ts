@@ -527,6 +527,51 @@ function loopOrder(measures: Measure[], [a, b]: [number, number], tempo: number,
 // ---------------- audio graph ----------------
 
 const sampleCache = new Map<string, AudioBuffer>()
+/** held instruments whose recordings are shorter than a long chord: they loop their steady middle */
+const SUSTAIN = new Set(['strings', 'organ', 'epiano'])
+const sampleLoops = new WeakMap<AudioBuffer, SampleLoop>()
+/** a loop in a recording, in seconds of the buffer; decay: how fast the level falls (natural log per second) */
+export interface SampleLoop {
+  start: number
+  end: number
+  decay: number
+}
+
+/**
+ * Make [from, to) of a recording loop seamlessly, in place: the loop is a whole number of periods of
+ * the note, its natural decay is taken out (the player puts it back with the gain) and its last
+ * `fade` seconds crossfade into the audio just before the loop start. Up to to - fade nothing changes.
+ */
+export function makeLoop(channels: Float32Array[], rate: number, midi: number, from = 1, to = 3, fade = 0.25): SampleLoop | null {
+  const b = Math.round(to * rate)
+  if (b > channels[0].length) return null
+  const f0 = 440 * 2 ** ((midi - 69) / 12)
+  const L = Math.round((Math.round((to - from) * f0) * rate) / f0)
+  const a = b - L
+  const F = Math.round(fade * rate)
+  if (a - F < 0) return null
+  // fit the decay over the loop: least squares on the log level of 50 ms windows
+  const w = Math.round(0.05 * rate)
+  const pts: [number, number][] = []
+  for (let i = a; i + w <= b; i += w) {
+    let e = 0
+    for (const x of channels) for (let j = i; j < i + w; j++) e += x[j] * x[j]
+    if (e > 0) pts.push([(i - a) / rate, 0.5 * Math.log(e / w / channels.length)])
+  }
+  const mx = pts.reduce((t, [x]) => t + x, 0) / pts.length
+  const my = pts.reduce((t, [, y]) => t + y, 0) / pts.length
+  const slope = pts.reduce((t, [x, y]) => t + (x - mx) * (y - my), 0) / Math.max(1e-9, pts.reduce((t, [x]) => t + (x - mx) ** 2, 0))
+  const k = Math.max(0, -slope)
+  const flat = (i: number) => Math.exp((k * (i - a)) / rate)
+  for (const x of channels) {
+    for (let i = a; i < b; i++) x[i] *= flat(i)
+    for (let i = b - F; i < b; i++) {
+      const g = (i - (b - F)) / F
+      x[i] = x[i] * (1 - g) + x[i - L] * flat(i - L) * g
+    }
+  }
+  return { start: a / rate, end: b / rate, decay: k }
+}
 const loading = new Map<string, Promise<void>>()
 
 function sampleNotes(inst: string): number[] {
@@ -547,6 +592,10 @@ export function loadInstrument(ctx: BaseAudioContext, inst: string): Promise<voi
       const r = await fetch(`/samples/${inst}/${m}.mp3`)
       const buf = await r.arrayBuffer()
       const audio = await ctx.decodeAudioData(buf)
+      if (SUSTAIN.has(inst)) {
+        const loop = makeLoop(Array.from({ length: audio.numberOfChannels }, (_, c) => audio.getChannelData(c)), audio.sampleRate, m)
+        if (loop) sampleLoops.set(audio, loop)
+      }
       sampleCache.set(id, audio)
     }),
   ).then(() => undefined)
@@ -641,13 +690,30 @@ function playSample(ctx: BaseAudioContext, out: AudioNode, inst: string, midi: n
   if (!buf) return
   const src = ctx.createBufferSource()
   src.buffer = buf
-  src.playbackRate.value = Math.pow(2, (m - base) / 12)
+  const rate = Math.pow(2, (m - base) / 12)
+  src.playbackRate.value = rate
   const g = ctx.createGain()
   const peak = 0.15 + vel * vel * 0.85
   g.gain.setValueAtTime(0, t)
   g.gain.linearRampToValueAtTime(peak, t + 0.005)
   const end = t + dur
-  g.gain.setValueAtTime(peak, end)
+  let level = peak
+  const loop = sampleLoops.get(buf)
+  if (loop) {
+    // a note held past the recording loops its steady middle, the gain carrying on its decay
+    src.loop = true
+    src.loopStart = loop.start
+    src.loopEnd = loop.end
+    const from = t + loop.start / rate
+    if (loop.decay && end > from) {
+      // strings and organ hold the level the recording ends on; an electric piano keeps dying away
+      const until = inst === 'epiano' ? end : Math.min(end, from + (loop.end - loop.start) / rate)
+      level = Math.max(0.0002, peak * Math.exp(-loop.decay * rate * (until - from)))
+      g.gain.setValueAtTime(peak, from)
+      g.gain.exponentialRampToValueAtTime(level, until)
+    }
+  }
+  g.gain.setValueAtTime(level, end)
   g.gain.exponentialRampToValueAtTime(0.0001, end + d.release)
   if (BRIGHTNESS[inst]) {
     // softer notes sound darker, as on a real piano
