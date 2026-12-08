@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { buildMeasures, parseMusic, resolvedChords } from '../lib/chart'
 import { bassNote, type Chord } from '../lib/chords'
 import type { Song } from '../lib/ireal'
-import { buildPerformance, DEFAULT_SETTINGS } from './engine'
+import { buildPerformance, DEFAULT_SETTINGS, makeLoop } from './engine'
 import { chordNotes, corpusVoice, voiceFor } from './voicing'
 
 const lib = (await Bun.file(new URL('../../public/data/library.json', import.meta.url)).json()) as {
@@ -288,6 +288,125 @@ describe('band arrangement', () => {
     // resuming at a play-order position lands on that bar
     const r = buildPerformance(song, s, lastA.order)
     expect(r.visuals.find((v) => v.order >= 0)!.measure).toBe(lastA.measure)
+  })
+})
+
+describe('long notes comping', () => {
+  /** each chord struck once when it changes (or the band comes back in), held until the next change */
+  const check = (song: Song, s: Partial<typeof DEFAULT_SETTINGS>, track = 'chords', startAt = 0, firstPass = 0) => {
+    const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', ...s, comping: 'long' }, startAt, firstPass)
+    const measures = buildMeasures(parseMusic(song.music))
+    const bars = perf.visuals.filter((v) => v.beat === 0 && (v.order >= 0 || v.intro))
+    const barLength = s.barLength ?? 1
+    // the expected attacks, each with the time it is held until
+    const want: { time: number; until: number; spb: number }[] = []
+    const keyOf = (c: Chord | null) => (c ? `${c.root}${c.quality}/${c.bass ?? ''}` : '')
+    let key = ''
+    let group: string | null = null
+    const stop = (t: number) => {
+      const last = want.at(-1)
+      if (last && last.until < 0) last.until = t
+    }
+    for (const v of bars) {
+      const spb = 60 / v.tempo
+      const g = v.intro ? 'intro' : String(v.chorus)
+      const chords = resolvedChords(measures, v.measure)
+      if (v.trade) {
+        // the piano drops out for the drummer's four
+        stop(v.time)
+        group = null
+        if (chords.length) key = keyOf(chords.at(-1)!.chord)
+        continue
+      }
+      if (g !== group) {
+        // a new chorus (or the band coming back after the drums) strikes the chord sounding at its start
+        stop(v.time)
+        group = g
+        if (key && (!chords.length || chords[0].beat > 0)) want.push({ time: v.time, until: -1, spb })
+        else key = ''
+      }
+      for (const c of chords) {
+        const k = keyOf(c.chord)
+        if (k === key) continue
+        const t = v.time + c.beat * barLength * spb
+        stop(t)
+        key = k
+        if (k) want.push({ time: t, until: -1, spb })
+      }
+    }
+    const lastBar = bars.at(-1)!
+    const end = lastBar.time + measures[lastBar.measure].beats * barLength * 60 / lastBar.tempo
+    stop(end)
+    // rolled chords (a guitar strums) count as one attack
+    const hits: { time: number; dur: number }[] = []
+    for (const e of perf.events.filter((e) => e.kind === 'note' && e.track === track && e.time < end - 0.01) as { time: number; dur: number }[]) {
+      const h = hits.at(-1)
+      if (h && e.time - h.time < 0.1) h.dur = Math.max(h.dur, e.time - h.time + e.dur)
+      else hits.push({ time: e.time, dur: e.dur })
+    }
+    expect(hits.length).toBe(want.length)
+    for (const [i, w] of want.entries()) {
+      expect(hits[i].time).toBeCloseTo(w.time, 3)
+      expect(Math.abs(hits[i].time + hits[i].dur - w.until)).toBeLessThan(0.1 * w.spb)
+    }
+    return hits.length
+  }
+  const autumn = songs.find((s) => s.title === 'Autumn Leaves')!
+  const styles = ['Jazz-Medium Swing', 'Jazz-Up Tempo Swing', 'Jazz-Ballad Swing', 'Jazz-Ballad Even', 'Jazz-Waltz', 'Jazz-Bossa Nova', 'Jazz-Latin', 'Jazz-Afro 12/8', 'Jazz-Gypsy Jazz', 'Pop-Rock', 'Pop-Funk', 'Latin-Argentina: Tango']
+  test('every style strikes each change once and holds it, at every bar length', () => {
+    for (const title of ['Autumn Leaves', 'Satin Doll', 'Someday My Prince Will Come', 'Blue Bossa', 'Giant Steps']) {
+      const song = songs.find((s) => s.title === title)!
+      for (const style of styles) for (const barLength of [0.5, 1, 2] as const) expect(check(song, { style, barLength, repeats: 2 })).toBeGreaterThan(5)
+    }
+  })
+  test('the pad holds the same long notes', () => {
+    check(autumn, { style: 'Jazz-Ballad Even', repeats: 2 }, 'pad')
+    check(autumn, { style: 'Pop-Soul', barLength: 0.5, repeats: 2 }, 'pad')
+  })
+  test('with an intro, trading fours, a loop and until stopped', () => {
+    for (const barLength of [0.5, 1] as const) {
+      check(autumn, { barLength, repeats: 4, intro: true, trade4: true })
+      check(autumn, { barLength, loop: [4, 9] })
+      const forever = buildPerformance(autumn, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 0, comping: 'long', barLength })
+      check(autumn, { barLength, repeats: 0 })
+      check(autumn, { barLength, repeats: 0, trade4: true }, 'chords', 0, forever.nextPass)
+    }
+  })
+  test('a held strings, organ or electric piano note loops its recording seamlessly, carrying on its decay', () => {
+    const rate = 16000
+    const f0 = 440 * 2 ** ((48 - 69) / 12)
+    for (const k of [0, 0.5]) {
+      const n = Math.round(3.16 * rate)
+      const orig = Float32Array.from({ length: n }, (_, i) => Math.exp(-k * i / rate) * (Math.sin(2 * Math.PI * f0 * i / rate) + 0.5 * Math.sin(4 * Math.PI * f0 * i / rate + 1) + 0.3 * Math.sin(6 * Math.PI * f0 * i / rate + 2) + 0.4 * Math.sin(2 * Math.PI * f0 * 1.013 * i / rate)))
+      const x = orig.slice()
+      const loop = makeLoop([x], rate, 48)!
+      expect(loop.decay).toBeCloseTo(k, 1)
+      const a = Math.round(loop.start * rate)
+      const b = Math.round(loop.end * rate)
+      // what the player sounds over 12 s: the loop wraps, the gain carries the decay on from the loop start
+      const play = (i: number) => {
+        const p = i < b ? i : a + ((i - a) % (b - a))
+        return x[p] * (i > a ? Math.exp(-loop.decay * (i - a) / rate) : 1)
+      }
+      // up to the crossfade it is the recording, untouched
+      for (let i = 0; i < b - 0.25 * rate; i += 7) expect(Math.abs(play(i) - orig[i])).toBeLessThan(1e-3)
+      // the level follows the decay all the way, with no gap or click at the seams
+      const peakStep = Math.max(...orig.slice(1, rate).map((v, i) => Math.abs(v - orig[i])))
+      for (let i = 1; i < 12 * rate; i++) expect(Math.abs(play(i) - play(i - 1))).toBeLessThan(peakStep * 1.05 + 1e-6)
+      for (let w = 0; w < 12 * rate; w += 0.05 * rate) {
+        let e = 0
+        for (let i = w; i < w + 0.05 * rate; i++) e += play(i) ** 2
+        // (an ensemble's slightly detuned voice beats, so the level swings by up to 6 dB)
+        const want = Math.exp(-k * (w + 0.025 * rate) / rate) * Math.sqrt((1 + 0.25 + 0.09 + 0.16) / 2)
+        expect(Math.abs(20 * Math.log10(Math.sqrt(e / (0.05 * rate)) / want))).toBeLessThan(6)
+      }
+    }
+  })
+  test('the final chord still rings after the last bar', () => {
+    const perf = buildPerformance(autumn, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 1, comping: 'long' })
+    const lastBar = perf.visuals.at(-1)!
+    const barEnd = lastBar.time + 60 / lastBar.tempo
+    expect(perf.events.some((e) => e.kind === 'note' && e.track === 'chords' && Math.abs(e.time - barEnd) < 0.01 && e.dur > 1)).toBe(true)
   })
 })
 

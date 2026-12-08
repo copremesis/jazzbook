@@ -182,7 +182,7 @@ export function mergePrefs(saved: SavedPrefs | undefined): AppPrefs {
     play.click2 = DEFAULT_SETTINGS.click2
   }
   if (typeof play.clickBackbeat !== 'boolean') play.clickBackbeat = DEFAULT_SETTINGS.clickBackbeat
-  if (!['sparse', 'normal', 'busy'].includes(play.comping)) play.comping = DEFAULT_SETTINGS.comping
+  if (!['sparse', 'normal', 'busy', 'long'].includes(play.comping)) play.comping = DEFAULT_SETTINGS.comping
   // "speed up each chorus" from before the tempo could also slow down: a step set means speed up
   if (!['up', 'down', 'updown'].includes(play.practiceTempoMode)) play.practiceTempoMode = 'up'
   if (!(Number.isInteger(play.practiceTempoUp) && play.practiceTempoUp >= 1)) play.practiceTempoUp = DEFAULT_SETTINGS.practiceTempoUp
