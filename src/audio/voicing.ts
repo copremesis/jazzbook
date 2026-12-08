@@ -269,6 +269,11 @@ function corpusShapes(c: Chord): { shape: number[]; prior: number }[] {
   const t = chordTones(q)
   const cls = compClass(t)
   const allowed = new Set([...(CLASS_ALLOWED[cls] ?? []), ...chordIntervals(q)])
+  // the plain note an alteration replaces: a b5 or #5 rules out the fifth, a b13 (b6) the 13th, a 13th the b13
+  if (t.fifth !== 7) allowed.delete(7)
+  if (t.tensions.includes(8)) allowed.delete(9)
+  if (t.tensions.includes(9)) allowed.delete(8)
+  for (const x of chordIntervals(q)) if (x !== 7 || t.fifth === 7) allowed.add(x)
   // the alterations the symbol asks for (b9, #9, #11, b13, a raised fifth): voicings that show one come first
   const asked = [...t.tensions.filter((x) => x === 1 || x === 3 || x === 6 || x === 8), ...(t.fifth !== 7 ? [t.fifth] : [])]
   const guide = [t.third ?? 5, ...(t.seventh !== null ? [t.seventh] : [])]
@@ -284,7 +289,7 @@ function corpusShapes(c: Chord): { shape: number[]; prior: number }[] {
   return out
 }
 
-export const CORPUS_TUNING = { prior: 1.2, low: 0.83, lead: 0.63, top: 0.22, anchor: 0.056, same: 0.61, noise: 1.2, minLow: 43, hold: 0.11, topSame: 0.88, rich: 2 }
+export const CORPUS_TUNING = { prior: 1.2, low: 0.83, lead: 0.63, top: 0.22, anchor: 0.056, same: 0.61, noise: 1.2, minLow: 48, hold: 0.11, topSame: 0.88, rich: 2 }
 
 /** A voicing the pianist played on this kind of chord, placed near the last one; `rich` favours his five- and six-note ones.
  * Null when the corpus has too few for the chord. */

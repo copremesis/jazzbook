@@ -495,7 +495,7 @@ function rootFifthBass(m: MeasureInput, out: NoteEvent[], pattern: [number, 'r' 
 }
 
 // Voicing sizes and spreads from scripts/swing-reference.json, for chords the corpus lacks; rhythms come from compCorpus.ts
-// (compRhythms.ts when a bar has no look-ahead).
+// (compRhythms.ts only with RHYTHM_TUNING.corpus off, which the corpus scripts use to compare).
 const COMP_SIZE = [13, 23, 38, 21, 5]
 const COMP_SPREAD = [8, 11, 12, 14, 16, 19, 22]
 let compTie = false
@@ -512,7 +512,7 @@ const FIGURES = CORPUS_RHYTHMS.map(([sig, fig, n]) => ({
   n,
 }))
 const FIGURE_MEAN = FIGURES.reduce((a, f) => a + f.hits.length * f.n, 0) / Math.max(1, FIGURES.reduce((a, f) => a + f.n, 0))
-export const RHYTHM_TUNING = { mismatch: 1.1, spread: 1.3, density: 2.6, corpus: true }
+export const RHYTHM_TUNING = { mismatch: 1.1, spread: 1.3, normalSpread: 2, energy: 2.5, density: 2.6, sparse: 1.8, corpus: true }
 const figureWeights = new Map<string, number[]>()
 
 /** the next two-bar figure: one he played over chords that changed where these do, about as busy as the moment wants */
@@ -530,8 +530,10 @@ function chooseRhythm(energy: number, head: boolean, tempo: number, density: num
       })
       figureWeights.set(key, base)
     }
-    const target = FIGURE_MEAN + (energy - .55) * 2 - (head ? .4 : 0) - Math.max(0, tempo - 200) / 60 + density * RHYTHM_TUNING.density
-    const weights = density === 0 ? base : base.map((w, i) => w * Math.exp(-((FIGURES[i].hits.length - target) ** 2) / (2 * RHYTHM_TUNING.spread ** 2)))
+    // busier as the band builds, lighter in the head and at fast tempos; the density setting moves it further and holds it tighter
+    const target = FIGURE_MEAN + (energy - .55) * RHYTHM_TUNING.energy - (head ? .5 : 0) - Math.max(0, tempo - 180) / 50 + density * (density < 0 ? RHYTHM_TUNING.sparse : RHYTHM_TUNING.density)
+    const spread = density === 0 ? RHYTHM_TUNING.normalSpread : RHYTHM_TUNING.spread
+    const weights = base.map((w, i) => w * Math.exp(-((FIGURES[i].hits.length - target) ** 2) / (2 * spread ** 2)))
     compRhythmIndex = weightedIndex(weights)
     compRhythm = FIGURES[compRhythmIndex].hits
     return
