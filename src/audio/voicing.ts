@@ -307,6 +307,14 @@ export function compChordNotes(q: string, bass: number | null = null): { allowed
   }
   if (plainHdim) return { allowed: base.allowed, required: [], anyOf: [6, 10] }
   if (plainSix) return { allowed: base.allowed, required: [], anyOf: [4, 9] }
+  // suspended chords (7sus, 9sus, 13sus, sus4) take natural 9th and 13th colours unless contradicted by b9/b13
+  if (t.sus) {
+    const susCol: number[] = []
+    if (!t.tensions.includes(1) && !t.tensions.includes(3)) susCol.push(2)
+    if (t.seventh !== null && t.fifth !== 8 && !t.tensions.includes(8)) susCol.push(9)
+    addAllowed(susCol)
+    return base
+  }
   return base
 }
 

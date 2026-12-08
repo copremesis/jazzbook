@@ -495,4 +495,44 @@ describe('voicings from the recorded pianist', () => {
       .events.filter((e) => e.kind === 'note' && e.track === 'bass')
     expect(bassOf('normal')).toEqual(bassOf('busy'))
   })
+  test('multi-style corpus comping covers sus chords, jazz waltz, bossa nova, ballads, and up-tempo swing', () => {
+    // sus chords voice from the corpus with required 4th/7th and optional 9/13 colors, while chordNotes() stays strict
+    expect(chordNotes('7sus').allowed.has(2)).toBe(false)
+    expect(compChordNotes('7sus').allowed.has(2)).toBe(true)
+    expect(compChordNotes('7sus').allowed.has(9)).toBe(true)
+    expect(compChordNotes('7b9sus').allowed.has(2)).toBe(false)
+    for (const q of ['7sus', '9sus', '13sus', 'sus']) {
+      const v = corpusVoice(ch('D' + q), null, 59, false, random, false)
+      expect(v, `D${q}`).not.toBeNull()
+      const rel = new Set(v!.map((n) => (n - 2 + 120) % 12))
+      expect(rel.has(5), `D${q} must sound the 4th`).toBe(true)
+      if (q !== 'sus') expect(rel.has(10), `D${q} must sound the b7`).toBe(true)
+    }
+    // Bossa Nova, Jazz Waltz, Jazz Ballad (<100 bpm), and Up-Tempo Swing (>=195 bpm) all comp cleanly across bar lengths
+    const cases: [string, string, number][] = [
+      ['Blue Bossa', 'Jazz-Bossa Nova', 140],
+      ['Someday My Prince Will Come', 'Jazz-Waltz', 150],
+      ['But Beautiful', 'Jazz-Ballad Swing', 70],
+      ['Giant Steps', 'Jazz-Up Tempo Swing', 240],
+    ]
+    for (const [title, style, tempo] of cases) {
+      const song = songs.find((s) => s.title === title)!
+      for (const barLength of [0.5, 1] as const) {
+        const perf = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 2, style, tempo, barLength })
+        const comp = perf.events.filter((e) => e.kind === 'note' && e.track === 'chords') as { time: number; midi: number; dur: number }[]
+        expect(comp.length, `${title} barLength=${barLength}`).toBeGreaterThan(40)
+        // no duplicate MIDI pitch struck simultaneously
+        for (let i = 1; i < comp.length; i++)
+          for (let j = i - 1; j >= 0 && comp[i].time - comp[j].time < 0.04; j--)
+            expect(comp[j].midi, `${title} dup`).not.toBe(comp[i].midi)
+        // in slow ballads, no full 4-beat bar with a new harmony goes completely silent without anticipation
+        if (style === 'Jazz-Ballad Swing' && barLength === 1) {
+          const bars = perf.visuals.filter((v) => v.beat === 0 && v.order >= 0)
+          const spb = 60 / tempo
+          const silent = bars.filter((v) => !comp.some((e) => e.time >= v.time - 0.52 * spb && e.time < v.time + 3.95 * spb))
+          expect(silent.length, `${title} silent ballad bars`).toBe(0)
+        }
+      }
+    }
+  })
 })
