@@ -123,6 +123,7 @@ export function styleFor(groove: string, styleText: string): StyleDef {
     if (/rock|pop|electro/.test(s)) return 'Pop-Rock'
     if (/even 16|smooth/.test(s)) return 'Pop-Smooth'
     if (/even 8/.test(s)) return 'Jazz-Even 8ths'
+    if (/ballad.*even|even.*ballad/.test(s)) return 'Jazz-Ballad Even'
     if (/ballad/.test(s)) return 'Jazz-Ballad Swing'
     if (/two|2.?feel/.test(s)) return 'Jazz-Swing Two/Four'
     if (/up tempo|fast|bebop/.test(s)) return 'Jazz-Up Tempo Swing'

@@ -648,18 +648,6 @@
   "source": "https://forums.irealpro.com/threads/24075/"
  },
  {
-  "title": "Do You Know What It Means To Miss New Orleans",
-  "composer": "Louis Alter",
-  "style": "Medium Swing",
-  "key": "Ab",
-  "transpose": 0,
-  "music": "{*AT44Ab Eb9#5 |Ab^ F-7 |C-9 F-7 |Bb9   |Bb-7 Bo |Ch F7b9 |N1Bb-7 E7 |Bb-7/Eb   }        |N2Bb-7 Eb13 |Ab^ C#7b9 ][*BF#-7 B7 |E C#7b9 |F#-7 B7 |E E^ |F-9 Bb7 |Eb^ C-9 |F-7 Bb9 |Bb-7 Bb-7/Eb ][*AAb Eb9#5 |Ab^ F-7 |C-9 F-7 |Bb9   |Bb-7 Bo |Ch F7b9 |Bb-7 Eb13 |Ab^9   Z ",
-  "groove": "",
-  "bpm": 0,
-  "repeats": 0,
-  "source": "https://forums.irealpro.com/threads/3655/"
- },
- {
   "title": "Don't Ask Why",
   "composer": "Alan Broadbent",
   "style": "Medium Swing",
@@ -730,18 +718,6 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/8836/"
- },
- {
-  "title": "Equipoise",
-  "composer": "Stanley Cowell",
-  "style": "Even 8's",
-  "key": "G-",
-  "transpose": 0,
-  "music": "[*iG-7 Ab^7#11 |x   |x   |G-7   ]{Eb^7 F |G-7   |Eb^7 F |G-7   |B7#9b5 C-7 |B7#9b5/D C-7/Eb |B7#9b5 C-7 |D-7 C-7 |Bb^ Ah7,D7,|G-7  F6,|ppEb^7 |N1C-7 D-7 }|N2G-7 Ab^7#11 |x   |x   |G-7   ] ",
-  "groove": "",
-  "bpm": 0,
-  "repeats": 0,
-  "source": "https://forums.irealpro.com/threads/4932/"
  },
  {
   "title": "Everything but You",
@@ -826,18 +802,6 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/35746/"
- },
- {
-  "title": "Freight Trane",
-  "composer": "Tommy Flanagan",
-  "style": "Medium Up Swing",
-  "key": "Ab",
-  "transpose": 0,
-  "music": "[T44Ab^7   |Gh C7b9 |F-7 E-7 |Eb-7 Ab7 |Db^7   |Db-7 Gb7 |C-7 F7 |B-7 E7 |Bb-7   |Eb7   |Ab7#9 F7#9,Q |Bb7#5 Eb7 ]|QsEb7#9,sG7,fsAb9,U Z| ",
-  "groove": "",
-  "bpm": 0,
-  "repeats": 0,
-  "source": "https://forums.irealpro.com/threads/7449/"
  },
  {
   "title": "Friday Night At The Cadillac Club",
@@ -1287,7 +1251,7 @@
   "title": "Jean De Fleur",
   "composer": "Grant Green",
   "style": "Medium Swing",
-  "key": "C",
+  "key": "Ab",
   "transpose": 0,
   "music": "[T44Bb13   |x   |Ab13   |x   |Bb13   |x   |Ab13   |x   |Db13   |x   |B13   |x   |A13   |x   |G#-7   |F#-9   |G#-7   |A^7   |G#-7   |F#-9   |G#-7   |A^7   |Bb-9   |Eb7b9   |Ab^7 Db9 |Ab^7   |Ab-9   |Db7b9   |Gb^7 B9 |Gb^7   |F#-9   |B7   |E^7   |C#-7   |Bb-7b5   |Eb7b9   |Ab^7   |G-7b5 C7#9#5 ] ",
   "groove": "",
@@ -1490,7 +1454,7 @@
  {
   "title": "Linus And Lucy",
   "composer": "Vince Guaraldi",
-  "style": "Medium Up Swing",
+  "style": "Even 8ths",
   "key": "Ab",
   "transpose": 0,
   "music": "{*AAb   |Ab6   |Ab   |Ab6   |Ab   |Ab6   |B   |B6   |Ab   |Ab   }*BDb Eb |Eb   |Db Eb |Eb   |Db Eb |Eb   |Ab   |Ab   ]*AAb   |Ab6   |Ab   |Ab6   |Ab   |Ab6   |B   |B6   |Ab   |Ab  U Z ",
@@ -1570,18 +1534,6 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/19580/"
- },
- {
-  "title": "Mad About the Boy",
-  "composer": "Noel Coward",
-  "style": "Medium Swing",
-  "key": "C-",
-  "transpose": 0,
-  "music": "{*AT44F-6 Ab9#11 |G7#5   |Dh Ab9#11 |G7#5   |N1C-7 Ah |Ab9 G7#5 |C-7 C-6 |Ab9 Dh/G }|N2C-7 C-6 |A-7 Ab9#11 |G^ G13 |Dh/G G7#5 ]|*BsC-6 sAh,D7b9,|lG-69   |Gh C7b9 |F-6 F-7/Eb |Dh G7#5 |C-6 C-7/Bb |Ah Ab9 |G7sus G7#5 |[*ADh Ab9#11 |G7#5   |Dh Ab9#11 |G7#5   |sC-6,C-/B,C-7/Bb,Ah,|lAb13 lG7#5,Q<D.S. al Coda> |lC-6 Ah |Dh G7#5 }|QC-6   |fUC-69   ] ",
-  "groove": "",
-  "bpm": 0,
-  "repeats": 0,
-  "source": "https://forums.irealpro.com/threads/3755/"
  },
  {
   "title": "Mamacita",
@@ -2256,30 +2208,6 @@
   "source": "https://forums.irealpro.com/threads/4221/"
  },
  {
-  "title": "Sing Me Softly of the Blues",
-  "composer": "Carla Bley",
-  "style": "Medium Swing",
-  "key": "A",
-  "transpose": 0,
-  "music": "[*iT44F7   |B7 F7 |E7   | x  |{*AA7   |D7   |A7   |D7   |C7 Gb7b5 |F7   |B7 F7 |E7   |A7   |D7   |B7 F7 |E7 Bb7 |A7 G7 |F7 E7 }|UA7 D7 |sB7,Bb7,fA7 ] ",
-  "groove": "",
-  "bpm": 0,
-  "repeats": 0,
-  "source": "https://forums.irealpro.com/threads/30659/"
- },
- {
-  "title": "Slow Boat To China",
-  "composer": "Frank Loesser",
-  "style": "Medium Swing",
-  "key": "Eb",
-  "transpose": 0,
-  "music": "{*AT44Eb^   |C9   |F-7   |F#o   |Eb^   |G7   |Ab^   |G-7 C7 ][*BN1F-7   |F#o   |G-7 Db9 |C7   |F9   |C-7 F9 |F-7 Eo |F-7 Bb7 }[*CN2F-7   |Db13   |Eb^ Db9 |C7   |F-7   |Bb13   |Eb69   |F-7 Bb7 Z ",
-  "groove": "",
-  "bpm": 0,
-  "repeats": 0,
-  "source": "https://forums.irealpro.com/threads/3967/"
- },
- {
   "title": "Small World",
   "composer": "Styne-Sondheim",
   "style": "Slow Swing",
@@ -2402,7 +2330,7 @@
  {
   "title": "Stockholm Sweetnin'",
   "composer": "Quincy Jones",
-  "style": "Moderate Bounce",
+  "style": "Medium Swing",
   "key": "Bb",
   "transpose": 0,
   "music": "[*iT44n   | x  ]        {*AC-7,   |A-7 D7 |G-   |E-7   |Bb7 Bo7 |N1C-7 C#h |Bb   |D-7 G7 }    |N2C-7 F7 |Bb   |Ab7 Db7 ][*BGb Eb7 |Ab7 Ao |Bb7 Eb |Ab-7 Db9 |Gb Eb-7 |C-7   |F11 F |D-7 G7 ][*AC-7   |A-7 D7 |G-   |E-7   ||Bb7 Bo7 |C- F7 |Bb   | x  Z ",
@@ -2499,7 +2427,7 @@
   "title": "T.T.T. (Twelve Tone Tune)",
   "composer": "Bill Evans",
   "style": "Medium Up Swing",
-  "key": "C",
+  "key": "G-",
   "transpose": 0,
   "music": " {T44G-^7, |C-7 F-7 |Bb-7 Eb-7 |A-7 D7  |G^7 |Gb^7 |F^7 E-7 |A-7 D-7 |    |G-7 C-7 |F-7 Bb-7 |A-7 Abo7 |Abo7   } ",
   "groove": "",
@@ -2878,18 +2806,6 @@
   "bpm": 0,
   "repeats": 0,
   "source": "https://forums.irealpro.com/threads/20445/"
- },
- {
-  "title": "Unquity Road",
-  "composer": "Pat Metheny",
-  "style": "Jazz Waltz",
-  "key": "A",
-  "transpose": 0,
-  "music": "{*AT34A   |B/A   |B/A   |T44E^7#11   |G-   |T34D7/A   |Bb-   |Ab6   |Gb^7#11   |G-   |B-   |A6   |C#-   |B6   |N1A^7#11   |A7   |sE6,lEsus  |lEsus   |G#-   |G#-   |F#6   |F#6   |E^7#11   |E^7   }|N2sBb7sus,lBb7  |Bb7   ][*BEb-7   |B6   |F#/A#   |B-   |E-/B   |C   |G/B   |Ab-9   | x  [Eb-7   |B6   |F#/A#   |B-   |E-/B   |C   |G/B   |A/B   | x  ] ",
-  "groove": "",
-  "bpm": 0,
-  "repeats": 0,
-  "source": "https://forums.irealpro.com/threads/7331/"
  },
  {
   "title": "Until the Real Thing Comes Along",

@@ -3,6 +3,7 @@
 // that plays as written.
 import { describe, expect, test } from 'bun:test'
 import { buildMeasures, parseMusic, playOrder } from './chart'
+import { styleFor } from '../audio/styles'
 import { titleKeys } from './library'
 
 const rows = (await Bun.file(new URL('../../data/community-charts.json', import.meta.url)).json()) as {
@@ -70,6 +71,13 @@ describe('community charts', () => {
   test('a verse or intro is a section, not text: text-only labels replay every chorus', () => {
     // "<*72Intro>": text can carry a position prefix, so no word boundary before the label
     expect(problems((r) => r.music.match(/<[^>]*?(verse|intro|outro|vamp)[^>]*>/i)?.[0] ?? null)).toEqual([])
+  })
+
+  test('the style label picks a band feel (unknown labels fall back to medium swing)', () => {
+    expect(styleFor('', 'Ballad Even').id).toBe('Jazz-Ballad Even')
+    expect(
+      problems((r) => (styleFor(r.groove, r.style).id === 'Jazz-Medium Swing' && !/swing|medium|jazz|bop|^$/i.test(r.style) ? r.style : null)),
+    ).toEqual([])
   })
 
   test("the key is a chord root in the chart's first or last two bars (posters often leave it at C)", () => {
