@@ -186,19 +186,22 @@ function swingShapes(c: Chord, size: number): number[][] {
  * allow the lower voices to thin out, double, or open up across both hands. */
 export function swingVoice(
   c: Chord, prev: number[] | null, size: number, anchor: number, spread: number, vary: boolean, random: () => number,
+  range?: [number, number],
 ): number[] {
   const root = pitchClass(c.root)
   const t = chordTones(c.quality)
   if (t.third === null && !t.sus) return voiceFor(c, prev, 'jazz')
+  const loMin = range ? Math.max(48, range[0]) : 48
+  const hiMax = range ? Math.min(85, range[1]) : 85
   let best: number[] = []
   let bestCost = Infinity
   for (const f of swingShapes(c, size)) for (let octave = 3; octave <= 6; octave++) {
     const lo = root + octave * 12 + f[0]
     // the left hand stays above the walking bass's upper range (it reaches E3)
-    if (lo < 48 || lo > 67) continue
+    if (lo < loMin || lo > 67) continue
     const notes = f.map((n) => root + octave * 12 + n)
     const top = notes[notes.length - 1]
-    if (top > 85 || (lo < 53 && notes[1] - lo <= 3)) continue
+    if (top > hiMax || (lo < 53 && notes[1] - lo <= 3)) continue
     let score = 1.8 * Math.abs(size - notes.length) + .30 * Math.abs(top - anchor) + .36 * Math.abs(top - lo - spread)
     if (prev?.length) {
       const topMove = Math.abs(top - prev[prev.length - 1])
@@ -311,7 +314,7 @@ export function compChordNotes(q: string, bass: number | null = null): { allowed
   if (t.sus) {
     const susCol: number[] = []
     if (!t.tensions.includes(1) && !t.tensions.includes(3)) susCol.push(2)
-    if (t.seventh !== null && t.fifth !== 8 && !t.tensions.includes(8)) susCol.push(9)
+    if (t.seventh !== null && t.fifth !== 8 && !t.tensions.includes(8) && !t.tensions.includes(1)) susCol.push(9)
     addAllowed(susCol)
     return base
   }
@@ -399,8 +402,8 @@ function corpusShapes(c: Chord, next: Chord | null): CorpusRow[] {
   if (t.seventh !== null) stablePcs.add(t.seventh)
   const filterRows = (src: string) => corpusClass(src).filter(({ shape }) => {
     const pcs = new Set(shape.map((x) => x % 12))
-    // at least two different notes, no harsh clashes
-    if (pcs.size < 2 || harsh(shape)) return false
+    // at least two different notes, strictly ascending, no harsh clashes
+    if (pcs.size < 2 || harsh(shape) || shape.some((x, i) => i > 0 && x <= shape[i - 1])) return false
     if (iiv && !pcs.has(10)) return false
     // preserve unmistakable chord identity on plain symbols while allowing authentic 2-note shells:
     // - plain dominant: 3+ notes require the tritone (3+b7); 2-note shells must be 3+b7 or root+guide (no bare D-F/B-D#)

@@ -501,12 +501,21 @@ describe('voicings from the recorded pianist', () => {
     expect(compChordNotes('7sus').allowed.has(2)).toBe(true)
     expect(compChordNotes('7sus').allowed.has(9)).toBe(true)
     expect(compChordNotes('7b9sus').allowed.has(2)).toBe(false)
-    for (const q of ['7sus', '9sus', '13sus', 'sus']) {
+    expect(compChordNotes('7b9sus').allowed.has(9)).toBe(false)
+    for (const q of ['7sus', '9sus', '13sus', 'sus', '6sus']) {
       const v = corpusVoice(ch('D' + q), null, 59, false, random, false)
       expect(v, `D${q}`).not.toBeNull()
+      for (let i = 1; i < v!.length; i++) expect(v![i], `D${q} ascending`).toBeGreaterThan(v![i - 1])
       const rel = new Set(v!.map((n) => (n - 2 + 120) % 12))
       expect(rel.has(5), `D${q} must sound the 4th`).toBe(true)
-      if (q !== 'sus') expect(rel.has(10), `D${q} must sound the b7`).toBe(true)
+      if (q !== 'sus' && q !== '6sus') expect(rel.has(10), `D${q} must sound the b7`).toBe(true)
+    }
+    // Bossa guitar stays inside guitar's playable range (<= 77) even on swingVoice fallbacks like Favela
+    const favela = songs.find((s) => s.title === 'Favela')!
+    const favPerf = buildPerformance(favela, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 2, style: 'Jazz-Bossa Nova' })
+    for (const e of favPerf.events) if (e.kind === 'note' && e.track === 'chords') {
+      expect(e.midi).toBeGreaterThanOrEqual(40)
+      expect(e.midi).toBeLessThanOrEqual(77)
     }
     // Bossa Nova, Jazz Waltz, Jazz Ballad (<100 bpm), and Up-Tempo Swing (>=195 bpm) all comp cleanly across bar lengths
     const cases: [string, string, number][] = [
@@ -525,12 +534,16 @@ describe('voicings from the recorded pianist', () => {
         for (let i = 1; i < comp.length; i++)
           for (let j = i - 1; j >= 0 && comp[i].time - comp[j].time < 0.04; j--)
             expect(comp[j].midi, `${title} dup`).not.toBe(comp[i].midi)
-        // in slow ballads, no full 4-beat bar with a new harmony goes completely silent without anticipation
+        // in slow ballads, no full 4-beat bar with a new harmony goes completely silent (normal or sparse)
         if (style === 'Jazz-Ballad Swing' && barLength === 1) {
-          const bars = perf.visuals.filter((v) => v.beat === 0 && v.order >= 0)
-          const spb = 60 / tempo
-          const silent = bars.filter((v) => !comp.some((e) => e.time >= v.time - 0.52 * spb && e.time < v.time + 3.95 * spb))
-          expect(silent.length, `${title} silent ballad bars`).toBe(0)
+          for (const comping of ['normal', 'sparse'] as const) {
+            const bp = buildPerformance(song, { ...DEFAULT_SETTINGS, countIn: 'off', repeats: 2, style, tempo, comping })
+            const bc = bp.events.filter((e) => e.kind === 'note' && e.track === 'chords') as { time: number }[]
+            const bars = bp.visuals.filter((v) => v.beat === 0 && v.order >= 0)
+            const spb = 60 / tempo
+            const silent = bars.filter((v) => !bc.some((e) => e.time >= v.time - 0.52 * spb && e.time < v.time + 3.95 * spb))
+            expect(silent.length, `${title} silent ballad bars (${comping})`).toBe(0)
+          }
         }
       }
     }
